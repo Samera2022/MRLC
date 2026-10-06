@@ -18,6 +18,8 @@ assert os.environ['CCR_BASE_URL'] == 'http://127.0.0.1:3456'
 assert os.environ['CCR_TOKEN'] == 'gateway-token'
 assert os.environ['CCR_CLIENT'] == 'dsh'
 assert os.environ['CCR_SESSION_ID'] == 'ses-1'
+assert os.environ['MRLC_INFRA_BASE_URL'] == 'http://127.0.0.1:8787'
+assert os.environ['MRLC_PROJECT_ID'] == 'prj-1'
 assert os.environ['DSH_PERMISSION_MODE'] == 'workspace-write'
 assert 'provider: ccr' in patch
 assert 'model: router-managed' in patch
@@ -33,7 +35,12 @@ print(json.dumps({'type': 'final', 'text': json.dumps({'summary': 'done', 'tests
     binary.chmod(0o755)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    adapter = DshAdapter(binary, ccr_base_url="http://127.0.0.1:3456", ccr_token="gateway-token")
+    adapter = DshAdapter(
+        binary,
+        ccr_base_url="http://127.0.0.1:3456",
+        ccr_token="gateway-token",
+        infra_base_url="http://127.0.0.1:8787",
+    )
     spec = WorkerSessionSpec(
         project_id="prj-1", session_id="ses-1", task_id="tsk-1", role_id="engineer",
         profile_id="dev", cwd=workspace, model_binding="router-managed", context_ref="ctx-1",

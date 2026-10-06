@@ -29,11 +29,13 @@ class DshAdapter:
         *,
         ccr_base_url: str,
         ccr_token: str | None = None,
+        infra_base_url: str | None = None,
         state_store: WorkerRunStore | None = None,
     ) -> None:
         self._binary = str(binary)
         self._ccr_base_url = ccr_base_url.rstrip("/")
         self._ccr_token = ccr_token
+        self._infra_base_url = None if infra_base_url is None else infra_base_url.rstrip("/")
         self._state_store = state_store
 
     def run(
@@ -77,7 +79,10 @@ class DshAdapter:
         environment["CCR_BASE_URL"] = self._ccr_base_url
         environment["CCR_CLIENT"] = "dsh"
         environment["CCR_SESSION_ID"] = spec.session_id
+        environment["MRLC_PROJECT_ID"] = spec.project_id
         environment["DSH_PERMISSION_MODE"] = self._permission_mode(spec.permissions)
+        if self._infra_base_url is not None:
+            environment["MRLC_INFRA_BASE_URL"] = self._infra_base_url
         if self._ccr_token is not None:
             environment["CCR_TOKEN"] = self._ccr_token
         try:
