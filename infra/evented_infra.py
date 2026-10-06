@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .events import Event, EventStore
+from .project_bank import Bank, Decision, Issue, Lesson, Progress
 from .projects import Project, ProjectRegistry
 from .sessions import Session, SessionRegistry, SessionSpec
 from .tasks import Task, TaskRegistry, TaskSpec
@@ -17,6 +18,7 @@ class EventedInfra:
         self.projects = ProjectRegistry(database_path)
         self.sessions = SessionRegistry(database_path)
         self.tasks = TaskRegistry(database_path)
+        self.bank = Bank(database_path)
 
     def event(
         self,
@@ -123,3 +125,69 @@ class EventedInfra:
             )
         )
         return task
+
+    def create_issue(self, issue: Issue, *, actor_id: str) -> Issue:
+        created = self.bank.create_issue(issue)
+        self.events.append(
+            self.event(
+                issue.project_id,
+                "ISSUE_CREATED",
+                {"issue_id": issue.issue_id, "title": issue.title, "blocking": issue.blocking},
+                actor_id=actor_id,
+                idempotency_key=f"issue:{issue.issue_id}:created",
+            )
+        )
+        return created
+
+    def record_decision(self, decision: Decision, *, actor_id: str) -> Decision:
+        recorded = self.bank.record_decision(decision)
+        self.events.append(
+            self.event(
+                decision.project_id,
+                "DECISION_RECORDED",
+                {"decision_id": decision.decision_id, "title": decision.title, "supersedes": decision.supersedes},
+                actor_id=actor_id,
+                idempotency_key=f"decision:{decision.decision_id}:recorded",
+            )
+        )
+        return recorded
+
+    def resolve_issue(self, issue_id: str, decision_id: str, *, actor_id: str) -> Issue:
+        issue = self.bank.get_issue_by_id(issue_id)
+        resolved = self.bank.resolve_issue(issue_id, decision_id)
+        self.events.append(
+            self.event(
+                issue.project_id,
+                "ISSUE_RESOLVED",
+                {"issue_id": issue_id, "decision_id": decision_id},
+                actor_id=actor_id,
+                idempotency_key=f"issue:{issue_id}:resolved:{decision_id}",
+            )
+        )
+        return resolved
+
+    def record_lesson(self, lesson: Lesson, *, actor_id: str) -> Lesson:
+        recorded = self.bank.record_lesson(lesson)
+        self.events.append(
+            self.event(
+                lesson.project_id,
+                "LESSON_RECORDED",
+                {"lesson_id": lesson.lesson_id, "title": lesson.title},
+                actor_id=actor_id,
+                idempotency_key=f"lesson:{lesson.lesson_id}:recorded",
+            )
+        )
+        return recorded
+
+    def record_progress(self, progress: Progress, *, actor_id: str) -> Progress:
+        recorded = self.bank.record_progress(progress)
+        self.events.append(
+            self.event(
+                progress.project_id,
+                "PROGRESS_RECORDED",
+                {"progress_id": progress.progress_id, "milestone": progress.milestone, "status": progress.status},
+                actor_id=actor_id,
+                idempotency_key=f"progress:{progress.progress_id}:recorded",
+            )
+        )
+        return recorded

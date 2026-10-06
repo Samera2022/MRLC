@@ -1,4 +1,5 @@
 from infra.evented_infra import EventedInfra
+from infra.project_bank import Decision, Issue, Lesson, Progress
 from infra.sessions import SessionSpec
 from infra.tasks import TaskSpec
 
@@ -41,3 +42,20 @@ def test_evented_infra_reuses_idempotency_key_without_duplicate_fact(tmp_path) -
 
     assert same.sequence == 1
     assert len(infra.events.read(project.project_id)) == 1
+
+
+def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    issue = infra.create_issue(Issue("ISS-1", "prj-1", "choose route", "soft", "engineer", True, True), actor_id="engineer")
+    decision = infra.record_decision(Decision("DEC-1", "prj-1", "use route", "engineer", "low", "portable"), actor_id="engineer")
+    infra.resolve_issue(issue.issue_id, decision.decision_id, actor_id="engineer")
+    infra.record_lesson(Lesson("LES-1", "prj-1", "keep route portable", (decision.decision_id,)), actor_id="engineer")
+    infra.record_progress(Progress("PRG-1", "prj-1", "bank events", "green", ("art-1",)), actor_id="engineer")
+
+    assert [event.event_type for event in infra.events.read("prj-1")] == [
+        "ISSUE_CREATED",
+        "DECISION_RECORDED",
+        "ISSUE_RESOLVED",
+        "LESSON_RECORDED",
+        "PROGRESS_RECORDED",
+    ]

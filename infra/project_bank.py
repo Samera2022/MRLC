@@ -130,6 +130,9 @@ class Bank:
             raise PermissionError("issue access crosses project boundary")
         return issue
 
+    def get_issue_by_id(self, issue_id: str) -> Issue:
+        return self._get_issue(issue_id)
+
     def get_decision(self, project_id: str, decision_id: str) -> Decision:
         with sqlite3.connect(self._database_path) as connection:
             row = connection.execute("SELECT * FROM bank_decisions WHERE decision_id = ?", (decision_id,)).fetchone()
@@ -170,4 +173,3 @@ class Bank:
     @staticmethod
     def _issue(row: tuple[object, ...]) -> Issue:
         return Issue(row[0], row[1], row[2], row[3], row[4], bool(row[5]), bool(row[6]), row[7], row[8])
-
