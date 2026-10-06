@@ -216,6 +216,10 @@ def test_managed_start_registers_real_process_and_cancel_converges(tmp_path, kin
     else:
         raise AssertionError("managed worker checkpoint was not projected")
     assert parked.checkpoint_ref == "checkpoint://managed/1"
+    metadata = WorkerRunStore(database).metadata(handle, fencing_token=31)
+    log_path = Path(str(metadata["log_path"]))
+    assert log_path.is_file()
+    assert '"checkpointRef": "checkpoint://managed/1"' in log_path.read_text()
     assert adapter.resume_parked(handle, fencing_token=31).status == "RUNNING"
 
     reattached = (

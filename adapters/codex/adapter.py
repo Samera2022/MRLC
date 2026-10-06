@@ -19,7 +19,7 @@ from adapters.contract import (
     WorkerHealth,
     WorkerSessionSpec,
 )
-from adapters.process_io import capture_process
+from adapters.process_io import capture_file_process, capture_process
 from adapters.worker_state import WorkerRunStore
 
 
@@ -83,6 +83,7 @@ class CodexAdapter:
         artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-codex-adapter."))
         final_path = artifact_dir / "return-package.json"
         log_path = artifact_dir / "events.jsonl"
+        diagnostics_path = artifact_dir / "diagnostics.log"
         schema_path = artifact_dir / "return-schema.json"
         schema_path.write_text(json.dumps(self._return_schema()))
         prompt = self._prompt(spec, task)
@@ -125,21 +126,32 @@ class CodexAdapter:
         if existing_handle is not None:
             command.append(existing_handle)
         command.append(prompt)
-        process = subprocess.Popen(
-            command,
-            cwd=spec.cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        if _managed_handle is not None:
-            self._store().register_process("codex", spec, _managed_handle, process.pid)
-        captured = capture_process(
-            process, timeout=180,
-            on_stdout_line=None if _managed_handle is None else lambda line: self._capture_checkpoint(
-                _managed_handle, spec.lease_token, line
-            ),
-        )
+        if _managed_handle is None:
+            process = subprocess.Popen(
+                command, cwd=spec.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            )
+            captured = capture_process(process, timeout=180)
+        else:
+            stdout_writer = log_path.open("w")
+            stderr_writer = diagnostics_path.open("w")
+            process = subprocess.Popen(
+                command, cwd=spec.cwd, stdout=stdout_writer, stderr=stderr_writer, text=True
+            )
+            stdout_writer.close()
+            stderr_writer.close()
+            self._store().register_process(
+                "codex", spec, _managed_handle, process.pid,
+                {
+                    "log_path": str(log_path), "diagnostics_path": str(diagnostics_path),
+                    "final_path": str(final_path), "cwd": str(spec.cwd),
+                },
+            )
+            captured = capture_file_process(
+                process, timeout=180, stdout_path=log_path, stderr_path=diagnostics_path,
+                on_stdout_line=lambda line: self._capture_checkpoint(
+                    _managed_handle, spec.lease_token, line
+                ),
+            )
         stdout = captured.stdout
         returncode = captured.returncode
         if _managed_handle is not None:
@@ -150,7 +162,8 @@ class CodexAdapter:
                     self._store().events(_managed_handle, 0, spec.lease_token),
                     self._store().collect_result(_managed_handle, spec.lease_token),
                 )
-        log_path.write_text(stdout)
+        if _managed_handle is None:
+            log_path.write_text(stdout)
         events, handle = self._normalize(stdout, spec)
         after = self._files(spec.cwd)
         changed_files = tuple(sorted(after - before))

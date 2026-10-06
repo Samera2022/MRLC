@@ -45,7 +45,8 @@ class WorkerRunStore:
                     result_json TEXT NOT NULL,
                     pid INTEGER,
                     process_start_ticks INTEGER,
-                    checkpoint_ref TEXT
+                    checkpoint_ref TEXT,
+                    metadata_json TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE TABLE IF NOT EXISTS worker_events (
                     handle TEXT NOT NULL,
@@ -62,9 +63,13 @@ class WorkerRunStore:
             self._ensure_column(connection, "worker_runs", "pid", "INTEGER")
             self._ensure_column(connection, "worker_runs", "process_start_ticks", "INTEGER")
             self._ensure_column(connection, "worker_runs", "checkpoint_ref", "TEXT")
+            self._ensure_column(
+                connection, "worker_runs", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"
+            )
 
     def register_process(
-        self, adapter: str, spec: WorkerSessionSpec, handle: str, pid: int
+        self, adapter: str, spec: WorkerSessionSpec, handle: str, pid: int,
+        metadata: dict[str, object] | None = None,
     ) -> None:
         package = ReturnPackage("RUNNING", "worker process is active", (), (), "")
         with self._connect() as connection:
@@ -73,20 +78,28 @@ class WorkerRunStore:
                 """
                 INSERT INTO worker_runs(
                     handle, adapter, session_id, task_id, fencing_token, status, result_json,
-                    pid, process_start_ticks, checkpoint_ref
-                ) VALUES (?, ?, ?, ?, ?, 'RUNNING', ?, ?, ?, NULL)
+                    pid, process_start_ticks, checkpoint_ref, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, 'RUNNING', ?, ?, ?, NULL, ?)
                 ON CONFLICT(handle) DO UPDATE SET
                     adapter = excluded.adapter, session_id = excluded.session_id,
                     task_id = excluded.task_id, fencing_token = excluded.fencing_token,
                     status = excluded.status, result_json = excluded.result_json,
                     pid = excluded.pid, process_start_ticks = excluded.process_start_ticks,
-                    checkpoint_ref = NULL
+                    checkpoint_ref = NULL, metadata_json = excluded.metadata_json
                 """,
                 (
                     handle, adapter, spec.session_id, spec.task_id, spec.lease_token,
                     json.dumps(asdict(package), sort_keys=True), pid, self._process_start_ticks(pid),
+                    json.dumps(metadata or {}, sort_keys=True),
                 ),
             )
+
+    def metadata(self, handle: str, fencing_token: int) -> dict[str, object]:
+        row = self._run(handle, fencing_token)
+        value = json.loads(str(row["metadata_json"]))
+        if not isinstance(value, dict):
+            raise TypeError(f"worker metadata for {handle} is not an object")
+        return value
 
     def mark_checkpoint(
         self, handle: str, fencing_token: int, checkpoint_ref: str

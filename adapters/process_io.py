@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 from dataclasses import dataclass
 from typing import Callable, TextIO
+from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,3 +57,36 @@ def capture_process(
     if callback_errors:
         raise callback_errors[0]
     return CapturedProcess("".join(stdout_lines), "".join(stderr_lines), returncode)
+
+
+def capture_file_process(
+    process: subprocess.Popen[str],
+    *,
+    stdout_path: Path,
+    stderr_path: Path,
+    timeout: float,
+    on_stdout_line: Callable[[str], None] | None = None,
+) -> CapturedProcess:
+    deadline = time.monotonic() + timeout
+    with stdout_path.open() as stdout_stream:
+        while True:
+            line = stdout_stream.readline()
+            if line:
+                if on_stdout_line is not None:
+                    on_stdout_line(line)
+                continue
+            if process.poll() is not None:
+                for remaining in stdout_stream:
+                    if on_stdout_line is not None:
+                        on_stdout_line(remaining)
+                break
+            if time.monotonic() >= deadline:
+                process.kill()
+                process.wait()
+                return CapturedProcess(
+                    stdout_path.read_text(), stderr_path.read_text(), 124
+                )
+            time.sleep(0.01)
+    return CapturedProcess(
+        stdout_path.read_text(), stderr_path.read_text(), int(process.returncode)
+    )

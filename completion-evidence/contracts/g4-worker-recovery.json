@@ -25,9 +25,11 @@
     ,"streaming stdout and stderr capture"
     ,"explicit live checkpoint projection"
     ,"managed worker park and resume before completion"
+    ,"worker-owned durable stdout and stderr artifacts"
+    ,"persisted invocation artifact metadata"
   ],
   "remaining": [
-    "real harness output reconciliation after runtime restart"
+    "reconcile API rebuilding events and return package after runtime restart"
   ],
   "authority_note": "WorkerRunStore is a rebuildable adapter replay cache; Infra remains the formal state source."
 }
