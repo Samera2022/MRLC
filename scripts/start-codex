@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'USAGE'
+Usage: scripts/start-codex [codex arguments]
+
+Starts the Codex CLI from Harness/codex using its repository justfile.
+Examples:
+  scripts/start-codex
+  scripts/start-codex --help
+USAGE
+  exit 0
+fi
+
+cd "$ROOT_DIR/Harness/codex"
+exec just --justfile "$ROOT_DIR/Harness/codex/justfile" codex "$@"

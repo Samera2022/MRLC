@@ -4,6 +4,22 @@ This directory contains workspace-level scripts for building and running various
 
 ## Quick Start
 
+### MRLC platform entrypoints
+
+From the MRLC repository root:
+
+```bash
+scripts/start-infra --port 8787
+scripts/start-codex
+scripts/start-dsh --port 3081
+```
+
+`start-infra` launches the current Infra bootstrap service on `127.0.0.1:8787`
+by default. `start-codex` delegates to the Codex source `justfile`, while
+`start-dsh` launches the DeepSeek Harness development Web runtime. These are
+source entrypoints; they do not imply that external Provider authentication or
+full cross-repository E2E has passed.
+
 ### Codex (CXA)
 
 ```bash
