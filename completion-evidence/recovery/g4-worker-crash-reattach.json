@@ -19,5 +19,5 @@
     "reconcile real harness output after runtime restart"
   ],
   "scenario": "shared worker process park resume cancel crash reattach primitive",
-  "summary": "109 passed in 3.57s"
+  "summary": "111 passed in 3.62s"
 }

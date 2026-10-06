@@ -4,7 +4,7 @@
   "contract": "worker-attach-cursor-fencing",
   "adapters": ["codex", "dsh"],
   "test_command": "python3 -m pytest -q tests/contract/test_worker_recovery.py",
-  "test_result": "6 passed",
+  "test_result": "8 passed in worker recovery; 111 passed full suite",
   "verified": [
     "completed-run attach",
     "cursor replay",
@@ -18,9 +18,12 @@
     "SIGTERM cancellation with terminal result",
     "new adapter instance reattachment",
     "controller process crash with orphan worker recovery"
+    ,"real Codex and DSH Popen registration"
+    ,"managed start and wait"
+    ,"cross-instance cancellation"
+    ,"cancelled terminal state overwrite protection"
   ],
   "remaining": [
-    "real Codex and DSH process registration in run/start",
     "real harness checkpoint streaming before completion",
     "real harness output reconciliation after runtime restart"
   ],

@@ -122,11 +122,13 @@ class WorkerRunStore:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
-                "SELECT fencing_token FROM worker_runs WHERE handle = ?",
+                "SELECT fencing_token, status FROM worker_runs WHERE handle = ?",
                 (result.handle,),
             ).fetchone()
             if existing is not None and int(existing[0]) > spec.lease_token:
                 raise FencingViolation(f"stale worker result for {result.handle}")
+            if existing is not None and str(existing[1]) == "CANCELLED":
+                return
             connection.execute(
                 """
                 INSERT INTO worker_runs(handle, adapter, session_id, task_id, fencing_token, status, result_json)

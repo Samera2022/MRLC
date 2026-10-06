@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -40,6 +41,49 @@ class DshAdapter:
         self._ccr_token = ccr_token
         self._infra_base_url = None if infra_base_url is None else infra_base_url.rstrip("/")
         self._state_store = state_store
+        self._threads: dict[str, threading.Thread] = {}
+        self._results: dict[str, AdapterResult] = {}
+        self._errors: dict[str, BaseException] = {}
+
+    def start(self, spec: WorkerSessionSpec, task: TaskPackage) -> str:
+        if self._state_store is None:
+            raise RuntimeError("worker state store is not configured")
+        handle = f"dsh:{spec.session_id}:{spec.task_id}"
+        thread = threading.Thread(
+            target=self._run_managed, args=(handle, spec, task), daemon=True
+        )
+        self._threads[handle] = thread
+        thread.start()
+        return handle
+
+    def wait(self, handle: str, *, timeout: float | None = None) -> AdapterResult:
+        thread = self._threads.get(handle)
+        if thread is None:
+            raise KeyError(handle)
+        thread.join(timeout)
+        if thread.is_alive():
+            raise TimeoutError(handle)
+        if handle in self._errors:
+            raise self._errors[handle]
+        return self._results[handle]
+
+    def _run_managed(
+        self, handle: str, spec: WorkerSessionSpec, task: TaskPackage
+    ) -> None:
+        try:
+            result = self.run(
+                spec, task, _managed_handle=handle
+            )
+            attached = self._store().attach(handle, spec.lease_token)
+            if attached.status == "CANCELLED":
+                result = AdapterResult(
+                    handle,
+                    self._store().events(handle, 0, spec.lease_token),
+                    self._store().collect_result(handle, spec.lease_token),
+                )
+            self._results[handle] = result
+        except BaseException as error:
+            self._errors[handle] = error
 
     def run(
         self,
@@ -47,6 +91,7 @@ class DshAdapter:
         task: TaskPackage,
         *,
         existing_handle: str | None = None,
+        _managed_handle: str | None = None,
     ) -> AdapterResult:
         before = self._files(spec.cwd)
         artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-dsh-adapter."))
@@ -88,23 +133,31 @@ class DshAdapter:
             environment["MRLC_INFRA_BASE_URL"] = self._infra_base_url
         if self._ccr_token is not None:
             environment["CCR_TOKEN"] = self._ccr_token
+        process = subprocess.Popen(
+            command,
+            cwd=spec.cwd,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if _managed_handle is not None:
+            self._store().register_process("dsh", spec, _managed_handle, process.pid)
         try:
-            process = subprocess.run(
-                command,
-                cwd=spec.cwd,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=300,
-            )
-            stdout = process.stdout
-            stderr = process.stderr
+            stdout, stderr = process.communicate(timeout=300)
             returncode = process.returncode
-        except subprocess.TimeoutExpired as error:
-            stdout = error.stdout.decode() if isinstance(error.stdout, bytes) else (error.stdout or "")
-            stderr = error.stderr.decode() if isinstance(error.stderr, bytes) else (error.stderr or "")
+        except subprocess.TimeoutExpired:
+            process.kill()
+            stdout, stderr = process.communicate()
             returncode = 124
+        if _managed_handle is not None:
+            attached = self._store().attach(_managed_handle, spec.lease_token)
+            if attached.status == "CANCELLED":
+                return AdapterResult(
+                    _managed_handle,
+                    self._store().events(_managed_handle, 0, spec.lease_token),
+                    self._store().collect_result(_managed_handle, spec.lease_token),
+                )
         log_path.write_text(stdout)
         diagnostics_path.write_text(stderr)
         events, handle, final_text = self._normalize(stdout, spec)
@@ -136,7 +189,7 @@ class DshAdapter:
             tests,
             str(log_path),
         )
-        result = AdapterResult(handle or existing_handle or "", tuple(events), package)
+        result = AdapterResult(_managed_handle or handle or existing_handle or "", tuple(events), package)
         if self._state_store is not None:
             self._state_store.record("dsh", spec, result)
         return result

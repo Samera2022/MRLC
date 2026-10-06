@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -40,10 +41,30 @@ print(json.dumps({'type':'final','text':json.dumps({'summary':'done','tests':[]}
     path.chmod(0o755)
 
 
+def _fake_slow_worker(path: Path, kind: str) -> None:
+    session_event = (
+        "{'type':'thread.started','thread_id':'native-codex'}"
+        if kind == "codex"
+        else "{'type':'session','sessionId':'native-dsh'}"
+    )
+    path.write_text(
+        f"""#!/usr/bin/env python3
+import json, pathlib, sys, time
+args=sys.argv
+if {kind!r} == 'codex':
+    pathlib.Path(args[args.index('-o')+1]).write_text(json.dumps({{'summary':'done','tests':[]}}))
+print(json.dumps({session_event}), flush=True)
+time.sleep(30)
+"""
+    )
+    path.chmod(0o755)
+
+
 @pytest.mark.parametrize("kind", ["codex", "dsh"])
 def test_worker_run_can_reattach_replay_cursor_and_fence_old_owner(tmp_path, kind: str) -> None:
     binary = tmp_path / f"fake-{kind}"
-    store = WorkerRunStore(tmp_path / "worker-runs.sqlite")
+    database = tmp_path / "worker-runs.sqlite"
+    store = WorkerRunStore(database)
     if kind == "codex":
         _fake_codex(binary)
         adapter = CodexAdapter(binary, state_store=store)
@@ -152,3 +173,50 @@ def test_worker_process_can_park_resume_cancel_and_reattach(tmp_path, kind: str)
         if process.poll() is None:
             process.kill()
             process.wait(timeout=5)
+
+
+@pytest.mark.parametrize("kind", ["codex", "dsh"])
+def test_managed_start_registers_real_process_and_cancel_converges(tmp_path, kind: str) -> None:
+    binary = tmp_path / f"slow-{kind}"
+    _fake_slow_worker(binary, kind)
+    database = tmp_path / "worker-runs.sqlite"
+    store = WorkerRunStore(database)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    adapter = (
+        CodexAdapter(binary, state_store=store)
+        if kind == "codex"
+        else DshAdapter(binary, ccr_base_url="http://127.0.0.1:3456", state_store=store)
+    )
+    if kind == "dsh":
+        adapter._bind_model = lambda _spec: None  # type: ignore[method-assign]
+    spec = WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-managed", task_id="tsk-managed",
+        role_id="engineer", profile_id="dev", cwd=workspace,
+        model_binding="router-managed", context_ref="ctx-1",
+        permissions=("workspace-write",), lease_token=31, event_cursor=0,
+    )
+
+    handle = adapter.start(spec, TaskPackage("wait", ()))
+    for _ in range(100):
+        try:
+            if adapter.health(handle, fencing_token=31).alive:
+                break
+        except KeyError:
+            pass
+        time.sleep(0.01)
+    else:
+        raise AssertionError("managed worker was not registered")
+
+    reattached = (
+        CodexAdapter(binary, state_store=WorkerRunStore(database))
+        if kind == "codex"
+        else DshAdapter(
+            binary, ccr_base_url="http://127.0.0.1:3456",
+            state_store=WorkerRunStore(database),
+        )
+    )
+    assert reattached.cancel(handle, reason="stop managed worker", fencing_token=31).status == "CANCELLED"
+    result = adapter.wait(handle, timeout=5)
+    assert result.handle == handle
+    assert result.return_package.status == "CANCELLED"

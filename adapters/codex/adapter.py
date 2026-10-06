@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,49 @@ class CodexAdapter:
     def __init__(self, binary: str | Path, *, state_store: WorkerRunStore | None = None) -> None:
         self._binary = str(binary)
         self._state_store = state_store
+        self._threads: dict[str, threading.Thread] = {}
+        self._results: dict[str, AdapterResult] = {}
+        self._errors: dict[str, BaseException] = {}
+
+    def start(self, spec: WorkerSessionSpec, task: TaskPackage) -> str:
+        if self._state_store is None:
+            raise RuntimeError("worker state store is not configured")
+        handle = f"codex:{spec.session_id}:{spec.task_id}"
+        thread = threading.Thread(
+            target=self._run_managed, args=(handle, spec, task), daemon=True
+        )
+        self._threads[handle] = thread
+        thread.start()
+        return handle
+
+    def wait(self, handle: str, *, timeout: float | None = None) -> AdapterResult:
+        thread = self._threads.get(handle)
+        if thread is None:
+            raise KeyError(handle)
+        thread.join(timeout)
+        if thread.is_alive():
+            raise TimeoutError(handle)
+        if handle in self._errors:
+            raise self._errors[handle]
+        return self._results[handle]
+
+    def _run_managed(
+        self, handle: str, spec: WorkerSessionSpec, task: TaskPackage
+    ) -> None:
+        try:
+            result = self.run(
+                spec, task, _managed_handle=handle
+            )
+            attached = self._store().attach(handle, spec.lease_token)
+            if attached.status == "CANCELLED":
+                result = AdapterResult(
+                    handle,
+                    self._store().events(handle, 0, spec.lease_token),
+                    self._store().collect_result(handle, spec.lease_token),
+                )
+            self._results[handle] = result
+        except BaseException as error:
+            self._errors[handle] = error
 
     def run(
         self,
@@ -32,6 +76,7 @@ class CodexAdapter:
         task: TaskPackage,
         *,
         existing_handle: str | None = None,
+        _managed_handle: str | None = None,
     ) -> AdapterResult:
         before = self._files(spec.cwd)
         artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-codex-adapter."))
@@ -79,20 +124,30 @@ class CodexAdapter:
         if existing_handle is not None:
             command.append(existing_handle)
         command.append(prompt)
+        process = subprocess.Popen(
+            command,
+            cwd=spec.cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if _managed_handle is not None:
+            self._store().register_process("codex", spec, _managed_handle, process.pid)
         try:
-            process = subprocess.run(
-                command,
-                cwd=spec.cwd,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=180,
-            )
-            stdout = process.stdout
+            stdout, _stderr = process.communicate(timeout=180)
             returncode = process.returncode
-        except subprocess.TimeoutExpired as error:
-            stdout = error.stdout.decode() if isinstance(error.stdout, bytes) else (error.stdout or "")
+        except subprocess.TimeoutExpired:
+            process.kill()
+            stdout, _stderr = process.communicate()
             returncode = 124
+        if _managed_handle is not None:
+            attached = self._store().attach(_managed_handle, spec.lease_token)
+            if attached.status == "CANCELLED":
+                return AdapterResult(
+                    _managed_handle,
+                    self._store().events(_managed_handle, 0, spec.lease_token),
+                    self._store().collect_result(_managed_handle, spec.lease_token),
+                )
         log_path.write_text(stdout)
         events, handle = self._normalize(stdout, spec)
         after = self._files(spec.cwd)
@@ -124,7 +179,7 @@ class CodexAdapter:
                 )
             )
         package = ReturnPackage(status, str(payload.get("summary", "")), changed_files, tests, str(log_path))
-        result = AdapterResult(handle, tuple(events), package)
+        result = AdapterResult(_managed_handle or handle, tuple(events), package)
         if self._state_store is not None:
             self._state_store.record("codex", spec, result)
         return result
