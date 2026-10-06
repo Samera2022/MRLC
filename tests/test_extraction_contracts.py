@@ -1,0 +1,66 @@
+from datetime import datetime, timezone
+
+import pytest
+
+from infra.artifacts import ArtifactStore
+from infra.history import HistoryStore, HistoryEntry
+from infra.mcp import McpRegistry, ToolDefinition
+from infra.model_gateway import ModelGateway, ModelRequest
+from infra.skills import SkillRegistry, SkillVersion
+from infra.workers import WorkerEvent, is_workflow_event
+
+
+def test_history_orders_messages_and_filters_session(tmp_path) -> None:
+    history = HistoryStore(tmp_path / "infra.sqlite3")
+    history.append(
+        HistoryEntry("prj_one", "ses_one", "user", "second", datetime(2026, 1, 2, tzinfo=timezone.utc))
+    )
+    history.append(
+        HistoryEntry("prj_one", "ses_one", "user", "first", datetime(2026, 1, 1, tzinfo=timezone.utc))
+    )
+
+    assert [entry.content for entry in history.query("prj_one", "ses_one")] == ["first", "second"]
+    assert history.query("prj_two", "ses_one") == []
+
+
+def test_mcp_resolution_enforces_role_and_project_acl(tmp_path) -> None:
+    registry = McpRegistry(tmp_path / "infra.sqlite3")
+    registry.register(ToolDefinition("tool.search", "search", frozenset({"dev.engineer"}), frozenset({"prj_one"})))
+
+    assert registry.resolve("tool.search", "dev.engineer", "prj_one").name == "search"
+    with pytest.raises(PermissionError):
+        registry.resolve("tool.search", "dev.pm", "prj_one")
+    with pytest.raises(PermissionError):
+        registry.resolve("tool.search", "dev.engineer", "prj_two")
+
+
+def test_skill_resolution_chooses_latest_compatible_version(tmp_path) -> None:
+    registry = SkillRegistry(tmp_path / "infra.sqlite3")
+    registry.register(SkillVersion("rust-debug", "1.0.0", frozenset({"debugging"})))
+    registry.register(SkillVersion("rust-debug", "1.2.0", frozenset({"debugging"})))
+
+    assert registry.resolve("debugging").version == "1.2.0"
+
+
+def test_artifacts_are_content_addressed(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "infra.sqlite3")
+    artifact = store.put("prj_one", "ses_one", "text/plain", b"report")
+
+    assert artifact.content_hash == store.put("prj_one", "ses_one", "text/plain", b"report").content_hash
+    assert store.get_for_project("prj_one", artifact.artifact_id) == artifact
+    with pytest.raises(PermissionError):
+        store.get_for_project("prj_two", artifact.artifact_id)
+
+
+def test_worker_contract_distinguishes_local_tools_from_workflow_events() -> None:
+    assert not is_workflow_event(WorkerEvent("TOOL_CALL", {"tool": "shell"}))
+    assert is_workflow_event(WorkerEvent("TASK_BLOCKED", {"reason": "issue"}))
+
+
+def test_model_gateway_returns_route_without_project_state_write() -> None:
+    gateway = ModelGateway({"deep_reasoning": ["local_176b", "frontier"]})
+    result = gateway.invoke(ModelRequest("deep_reasoning", "consult", "prj_one", "idem-1"))
+
+    assert result.model == "local_176b"
+    assert result.project_id == "prj_one"
+    assert gateway.project_state_writes == []
