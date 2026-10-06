@@ -1,0 +1,31 @@
+{
+  "gate": "G2-partial-pass",
+  "recorded_at": "2026-10-06",
+  "commit": "9253baa6426b561e6e739e278e130bf7c6afd07e",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux x86_64",
+    "database": "SQLite"
+  },
+  "command": "python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py",
+  "result": "3 passed in 0.49s",
+  "artifacts": {
+    "test_file": "tests/chaos/test_consistency_crash_matrix.py",
+    "test_sha256": "d84bc247ea61fb1396b8f49ef302988523ee38890bb453ef7718e6a4a35c6bd2",
+    "worker_file": "tests/chaos/consistency_crash_worker.py",
+    "worker_sha256": "8ea759933051bcf69edebe18c4161dd0c36e9a7f9eb62dc90b716a1ebed0b974"
+  },
+  "verified_crash_points": [
+    "exit before business transaction commit leaves no authoritative record",
+    "exit after aggregate and outbox commit preserves recoverable pending message",
+    "exit after external publish before published marker redelivers without duplicate effect",
+    "exit during inbox consumer transaction rolls back effect and receipt",
+    "exit after inbox commit before acknowledgement replays stored receipt without duplicate effect"
+  ],
+  "remaining": [
+    "provider and streaming crash points",
+    "live worker and return package crash points",
+    "git change integration crash points",
+    "snapshot and migration crash points"
+  ]
+}
