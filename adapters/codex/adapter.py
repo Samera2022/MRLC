@@ -3,67 +3,25 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
-@dataclass(frozen=True, slots=True)
-class WorkerSessionSpec:
-    project_id: str
-    session_id: str
-    task_id: str
-    role_id: str
-    profile_id: str
-    cwd: Path
-    model_binding: str
-    context_ref: str
-    permissions: tuple[str, ...]
-    lease_token: int
-    event_cursor: int
-
-
-@dataclass(frozen=True, slots=True)
-class TaskPackage:
-    objective: str
-    acceptance_commands: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class StandardWorkerEvent:
-    event_id: str
-    sequence: int
-    event_type: str
-    payload: dict[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
-class TestResult:
-    __test__ = False
-    command: str
-    passed: bool
-    output: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class ReturnPackage:
-    status: str
-    summary: str
-    changed_files: tuple[str, ...]
-    tests: tuple[TestResult, ...]
-    log_ref: str
-
-
-@dataclass(frozen=True, slots=True)
-class AdapterResult:
-    handle: str
-    events: tuple[StandardWorkerEvent, ...]
-    return_package: ReturnPackage
+from adapters.contract import (
+    AdapterResult,
+    AttachResult,
+    ReturnPackage,
+    StandardWorkerEvent,
+    TaskPackage,
+    TestResult,
+    WorkerSessionSpec,
+)
+from adapters.worker_state import WorkerRunStore
 
 
 class CodexAdapter:
-    def __init__(self, binary: str | Path) -> None:
+    def __init__(self, binary: str | Path, *, state_store: WorkerRunStore | None = None) -> None:
         self._binary = str(binary)
+        self._state_store = state_store
 
     def run(self, spec: WorkerSessionSpec, task: TaskPackage) -> AdapterResult:
         before = self._files(spec.cwd)
@@ -105,11 +63,40 @@ class CodexAdapter:
         accepted = returncode == 0 and all(command in passed_commands for command in task.acceptance_commands)
         status = "READY_FOR_REVIEW" if accepted else "FAILED"
         if accepted:
-            events.append(self._event(spec, len(events) + 1, "READY_FOR_REVIEW", {"changed_files": changed_files}))
+            events.append(
+                self._event(
+                    spec,
+                    len(events) + 1,
+                    "READY_FOR_REVIEW",
+                    {"changed_files": list(changed_files)},
+                )
+            )
         else:
             events.append(self._event(spec, len(events) + 1, "FAILED", {"returncode": returncode}))
         package = ReturnPackage(status, str(payload.get("summary", "")), changed_files, tests, str(log_path))
-        return AdapterResult(handle, tuple(events), package)
+        result = AdapterResult(handle, tuple(events), package)
+        if self._state_store is not None:
+            self._state_store.record("codex", spec, result)
+        return result
+
+    def attach(self, handle: str, *, fencing_token: int) -> AttachResult:
+        return self._store().attach(handle, fencing_token)
+
+    def events(
+        self, handle: str, *, cursor: int, fencing_token: int
+    ) -> tuple[StandardWorkerEvent, ...]:
+        return self._store().events(handle, cursor, fencing_token)
+
+    def collect_result(self, handle: str, *, fencing_token: int) -> ReturnPackage:
+        return self._store().collect_result(handle, fencing_token)
+
+    def advance_fence(self, handle: str, *, fencing_token: int) -> None:
+        self._store().advance_fence(handle, fencing_token)
+
+    def _store(self) -> WorkerRunStore:
+        if self._state_store is None:
+            raise RuntimeError("worker state store is not configured")
+        return self._state_store
 
     @staticmethod
     def _files(cwd: Path) -> set[str]:
@@ -175,5 +162,9 @@ class CodexAdapter:
     @staticmethod
     def _event(spec: WorkerSessionSpec, sequence: int, event_type: str, payload: dict[str, Any]) -> StandardWorkerEvent:
         return StandardWorkerEvent(
-            f"{spec.session_id}:{spec.task_id}:{sequence}", sequence, event_type, payload
+            f"{spec.session_id}:{spec.task_id}:{sequence}",
+            sequence,
+            event_type,
+            payload,
+            spec.lease_token,
         )

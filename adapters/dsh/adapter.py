@@ -7,62 +7,19 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
-@dataclass(frozen=True, slots=True)
-class WorkerSessionSpec:
-    project_id: str
-    session_id: str
-    task_id: str
-    role_id: str
-    profile_id: str
-    cwd: Path
-    model_binding: str
-    context_ref: str
-    permissions: tuple[str, ...]
-    lease_token: int
-    event_cursor: int
-
-
-@dataclass(frozen=True, slots=True)
-class TaskPackage:
-    objective: str
-    acceptance_commands: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class StandardWorkerEvent:
-    event_id: str
-    sequence: int
-    event_type: str
-    payload: dict[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
-class TestResult:
-    __test__ = False
-    command: str
-    passed: bool
-    output: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class ReturnPackage:
-    status: str
-    summary: str
-    changed_files: tuple[str, ...]
-    tests: tuple[TestResult, ...]
-    log_ref: str
-
-
-@dataclass(frozen=True, slots=True)
-class AdapterResult:
-    handle: str
-    events: tuple[StandardWorkerEvent, ...]
-    return_package: ReturnPackage
+from adapters.contract import (
+    AdapterResult,
+    AttachResult,
+    ReturnPackage,
+    StandardWorkerEvent,
+    TaskPackage,
+    TestResult,
+    WorkerSessionSpec,
+)
+from adapters.worker_state import WorkerRunStore
 
 
 class DshAdapter:
@@ -72,10 +29,12 @@ class DshAdapter:
         *,
         ccr_base_url: str,
         ccr_token: str | None = None,
+        state_store: WorkerRunStore | None = None,
     ) -> None:
         self._binary = str(binary)
         self._ccr_base_url = ccr_base_url.rstrip("/")
         self._ccr_token = ccr_token
+        self._state_store = state_store
 
     def run(
         self,
@@ -154,7 +113,7 @@ class DshAdapter:
         status = "READY_FOR_REVIEW" if accepted else "FAILED"
         terminal_payload: dict[str, Any]
         if accepted:
-            terminal_payload = {"changed_files": changed_files}
+            terminal_payload = {"changed_files": list(changed_files)}
         else:
             terminal_payload = {"returncode": returncode, "diagnostics_ref": str(diagnostics_path)}
         events.append(self._event(spec, len(events) + 1, status, terminal_payload))
@@ -165,7 +124,29 @@ class DshAdapter:
             tests,
             str(log_path),
         )
-        return AdapterResult(handle or existing_handle or "", tuple(events), package)
+        result = AdapterResult(handle or existing_handle or "", tuple(events), package)
+        if self._state_store is not None:
+            self._state_store.record("dsh", spec, result)
+        return result
+
+    def attach(self, handle: str, *, fencing_token: int) -> AttachResult:
+        return self._store().attach(handle, fencing_token)
+
+    def events(
+        self, handle: str, *, cursor: int, fencing_token: int
+    ) -> tuple[StandardWorkerEvent, ...]:
+        return self._store().events(handle, cursor, fencing_token)
+
+    def collect_result(self, handle: str, *, fencing_token: int) -> ReturnPackage:
+        return self._store().collect_result(handle, fencing_token)
+
+    def advance_fence(self, handle: str, *, fencing_token: int) -> None:
+        self._store().advance_fence(handle, fencing_token)
+
+    def _store(self) -> WorkerRunStore:
+        if self._state_store is None:
+            raise RuntimeError("worker state store is not configured")
+        return self._state_store
 
     @staticmethod
     def _permission_mode(permissions: tuple[str, ...]) -> str:
@@ -287,4 +268,5 @@ class DshAdapter:
             sequence,
             event_type,
             payload,
+            spec.lease_token,
         )

@@ -1,0 +1,23 @@
+{
+  "gate": "G4-partial-pass",
+  "recorded_at": "2026-10-06",
+  "contract": "worker-attach-cursor-fencing",
+  "adapters": ["codex", "dsh"],
+  "test_command": "python3 -m pytest -q tests/contract/test_worker_recovery.py",
+  "test_result": "2 passed",
+  "verified": [
+    "completed-run attach",
+    "cursor replay",
+    "cursor gap rejection",
+    "duplicate record idempotency",
+    "stale fencing read rejection",
+    "stale fencing result rejection"
+  ],
+  "remaining": [
+    "live worker health",
+    "park and resume",
+    "cancel",
+    "real process crash and reattach"
+  ],
+  "authority_note": "WorkerRunStore is a rebuildable adapter replay cache; Infra remains the formal state source."
+}
