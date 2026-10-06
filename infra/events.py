@@ -88,50 +88,53 @@ class EventStore:
 
     def append(self, event: Event) -> AppendReceipt:
         with self._connect() as connection:
-            existing = connection.execute(
-                "SELECT event_id, sequence, event_type, payload FROM events "
-                "WHERE project_id = ? AND idempotency_key = ?",
-                (event.project_id, event.idempotency_key),
-            ).fetchone()
-            if existing is not None:
-                if (
-                    existing["event_id"] != event.event_id
-                    or existing["event_type"] != event.event_type
-                    or json.loads(existing["payload"]) != event.payload
-                ):
-                    raise ValueError("idempotency key conflicts with an existing event")
-                return AppendReceipt(event_id=event.event_id, sequence=existing["sequence"])
+            return self.append_in_connection(connection, event)
 
-            row = connection.execute(
-                "SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence "
-                "FROM events WHERE project_id = ?",
-                (event.project_id,),
-            ).fetchone()
-            sequence = int(row["next_sequence"])
-            connection.execute(
-                "INSERT INTO events "
-                "(project_id, sequence, event_id, event_type, payload, occurred_at, idempotency_key, "
-                "schema_version, actor_type, actor_id, session_id, task_id, correlation_id, causation_id, recorded_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    event.project_id,
-                    sequence,
-                    event.event_id,
-                    event.event_type,
-                    json.dumps(event.payload, sort_keys=True),
-                    event.occurred_at.isoformat(),
-                    event.idempotency_key,
-                    event.schema_version,
-                    event.actor_type,
-                    event.actor_id,
-                    event.session_id,
-                    event.task_id,
-                    event.correlation_id,
-                    event.causation_id,
-                    event.recorded_at.isoformat(),
-                ),
-            )
-            return AppendReceipt(event_id=event.event_id, sequence=sequence)
+    def append_in_connection(self, connection: sqlite3.Connection, event: Event) -> AppendReceipt:
+        existing = connection.execute(
+            "SELECT event_id, sequence, event_type, payload FROM events "
+            "WHERE project_id = ? AND idempotency_key = ?",
+            (event.project_id, event.idempotency_key),
+        ).fetchone()
+        if existing is not None:
+            if (
+                existing["event_id"] != event.event_id
+                or existing["event_type"] != event.event_type
+                or json.loads(existing["payload"]) != event.payload
+            ):
+                raise ValueError("idempotency key conflicts with an existing event")
+            return AppendReceipt(event_id=event.event_id, sequence=existing["sequence"])
+
+        row = connection.execute(
+            "SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence "
+            "FROM events WHERE project_id = ?",
+            (event.project_id,),
+        ).fetchone()
+        sequence = int(row["next_sequence"])
+        connection.execute(
+            "INSERT INTO events "
+            "(project_id, sequence, event_id, event_type, payload, occurred_at, idempotency_key, "
+            "schema_version, actor_type, actor_id, session_id, task_id, correlation_id, causation_id, recorded_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                event.project_id,
+                sequence,
+                event.event_id,
+                event.event_type,
+                json.dumps(event.payload, sort_keys=True),
+                event.occurred_at.isoformat(),
+                event.idempotency_key,
+                event.schema_version,
+                event.actor_type,
+                event.actor_id,
+                event.session_id,
+                event.task_id,
+                event.correlation_id,
+                event.causation_id,
+                event.recorded_at.isoformat(),
+            ),
+        )
+        return AppendReceipt(event_id=event.event_id, sequence=sequence)
 
     def read(self, project_id: str, after_sequence: int = 0) -> list[Event]:
         with self._connect() as connection:

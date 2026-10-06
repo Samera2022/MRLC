@@ -1,3 +1,5 @@
+import sqlite3
+
 from infra.evented_infra import EventedInfra
 from infra.a2cm_plugin import A2CMPlugin, Observation
 from infra.dev_plugin import DevPlugin, HarnessEvent
@@ -7,6 +9,7 @@ from infra.runtime import DelegationSpec, Profile, RoleDefinition, Runtime
 from infra.scheduler import ParkDecision, Scheduler, SessionMeta
 from infra.sessions import SessionSpec
 from infra.tasks import TaskSpec
+import pytest
 
 
 def test_registry_operations_publish_project_scoped_events(tmp_path) -> None:
@@ -47,6 +50,26 @@ def test_evented_infra_reuses_idempotency_key_without_duplicate_fact(tmp_path) -
 
     assert same.sequence == 1
     assert len(infra.events.read(project.project_id)) == 1
+
+
+def test_task_transition_rolls_back_when_event_append_fails(tmp_path, monkeypatch) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    project = infra.create_project("demo", actor_id="owner")
+    task = infra.create_task(TaskSpec(project.project_id, "implement"), actor_id="owner")
+
+    def fail_append(*_args, **_kwargs):
+        raise RuntimeError("event append failed")
+
+    monkeypatch.setattr(infra.events, "append_in_connection", fail_append)
+    with pytest.raises(RuntimeError, match="event append failed"):
+        infra.transition_task(task.task_id, "CREATED", "RUNNABLE", actor_id="owner")
+
+    with sqlite3.connect(tmp_path / "infra.sqlite3") as connection:
+        assert connection.execute("SELECT state FROM tasks WHERE task_id = ?", (task.task_id,)).fetchone()[0] == "CREATED"
+    assert [event.event_type for event in infra.events.read(project.project_id)] == [
+        "PROJECT_CREATED",
+        "TASK_CREATED",
+    ]
 
 
 def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:

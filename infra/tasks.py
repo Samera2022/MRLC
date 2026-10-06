@@ -43,13 +43,21 @@ class TaskRegistry:
 
     def transition(self, task_id: str, expected_state: str, target_state: str) -> Task:
         with sqlite3.connect(self._database_path) as connection:
-            row = connection.execute(
-                "SELECT task_id, project_id, title, state FROM tasks WHERE task_id = ?", (task_id,)
-            ).fetchone()
-            if row is None:
-                raise KeyError(f"unknown task: {task_id}")
-            if row[3] != expected_state:
-                raise ValueError(f"expected state {expected_state}, found {row[3]}")
-            connection.execute("UPDATE tasks SET state = ? WHERE task_id = ?", (target_state, task_id))
-        return Task(row[0], row[1], row[2], target_state)
+            return self.transition_in_connection(connection, task_id, expected_state, target_state)
 
+    def transition_in_connection(
+        self,
+        connection: sqlite3.Connection,
+        task_id: str,
+        expected_state: str,
+        target_state: str,
+    ) -> Task:
+        row = connection.execute(
+            "SELECT task_id, project_id, title, state FROM tasks WHERE task_id = ?", (task_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"unknown task: {task_id}")
+        if row[3] != expected_state:
+            raise ValueError(f"expected state {expected_state}, found {row[3]}")
+        connection.execute("UPDATE tasks SET state = ? WHERE task_id = ?", (target_state, task_id))
+        return Task(row[0], row[1], row[2], target_state)

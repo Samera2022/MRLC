@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -20,6 +21,7 @@ from .tasks import Task, TaskRegistry, TaskSpec
 
 class EventedInfra:
     def __init__(self, database_path: str | Path) -> None:
+        self._database_path = str(database_path)
         self.events = EventStore(database_path)
         self.projects = ProjectRegistry(database_path)
         self.sessions = SessionRegistry(database_path)
@@ -118,18 +120,21 @@ class EventedInfra:
         actor_id: str,
         session_id: str | None = None,
     ) -> Task:
-        task = self.tasks.transition(task_id, expected_state, target_state)
-        self.events.append(
-            self.event(
-                task.project_id,
-                "TASK_STATE_CHANGED",
-                {"from": expected_state, "to": target_state},
-                actor_id=actor_id,
-                session_id=session_id,
-                task_id=task.task_id,
-                idempotency_key=f"task:{task.task_id}:state:{target_state}",
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            task = self.tasks.transition_in_connection(connection, task_id, expected_state, target_state)
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    task.project_id,
+                    "TASK_STATE_CHANGED",
+                    {"from": expected_state, "to": target_state},
+                    actor_id=actor_id,
+                    session_id=session_id,
+                    task_id=task.task_id,
+                    idempotency_key=f"task:{task.task_id}:state:{target_state}",
+                ),
             )
-        )
         return task
 
     def create_issue(self, issue: Issue, *, actor_id: str) -> Issue:
