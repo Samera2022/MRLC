@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .events import EventStore
 from .history import HistoryEntry, HistoryStore
+from .continuity import ContinuityCheckpoint, ContinuityStore
 
 
 class InfraHandler(BaseHTTPRequestHandler):
@@ -67,10 +68,23 @@ class InfraHandler(BaseHTTPRequestHandler):
                 }
             )
             return
+        if parsed.path == "/continuity/checkpoints/latest":
+            query = parse_qs(parsed.query)
+            project_id = query.get("project_id", [None])[0]
+            git_branch = query.get("git_branch", [None])[0]
+            if not project_id:
+                self._write_json({"error": "project_id is required"}, status=400)
+                return
+            checkpoint = self.server.continuity_store.latest(project_id, git_branch)  # type: ignore[attr-defined]
+            self._write_json({"checkpoint": None if checkpoint is None else self._checkpoint_json(checkpoint)})
+            return
         self._write_json({"error": "not found"}, status=404)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/continuity/checkpoints":
+            self._post_checkpoint()
+            return
         if parsed.path != "/history":
             self._write_json({"error": "not found"}, status=404)
             return
@@ -94,6 +108,33 @@ class InfraHandler(BaseHTTPRequestHandler):
         self.server.history_store.append(entry)  # type: ignore[attr-defined]
         self._write_json({"stored": True}, status=201)
 
+    def _post_checkpoint(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object required")
+            checkpoint = self.server.continuity_store.create(  # type: ignore[attr-defined]
+                project_id=self._required_string(payload, "project_id"),
+                session_id=self._required_string(payload, "session_id"),
+                project_directory=self._required_string(payload, "project_directory"),
+                client=self._required_string(payload, "client"),
+                git_branch=self._optional_string(payload, "git_branch"),
+                git_head_sha=self._optional_string(payload, "git_head_sha"),
+                git_dirty=bool(payload.get("git_dirty", False)),
+                objective=self._optional_string(payload, "objective"),
+                completed=self._string_tuple(payload, "completed"),
+                blockers=self._string_tuple(payload, "blockers"),
+                next_steps=self._string_tuple(payload, "next_steps"),
+                modified_files=self._string_tuple(payload, "modified_files"),
+                verification_status=self._optional_string(payload, "verification_status"),
+                created_at=datetime.fromisoformat(self._required_string(payload, "created_at")),
+            )
+        except (json.JSONDecodeError, TypeError, ValueError) as error:
+            self._write_json({"error": str(error)}, status=400)
+            return
+        self._write_json({"checkpoint": self._checkpoint_json(checkpoint)}, status=201)
+
     def log_message(self, format: str, *args: object) -> None:
         return
 
@@ -112,6 +153,36 @@ class InfraHandler(BaseHTTPRequestHandler):
             raise ValueError(f"{key} is required")
         return value
 
+    @staticmethod
+    def _optional_string(payload: dict[str, object], key: str) -> str | None:
+        value = payload.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError(f"{key} must be a string or null")
+        return value
+
+    @staticmethod
+    def _string_tuple(payload: dict[str, object], key: str) -> tuple[str, ...]:
+        value = payload.get(key, [])
+        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+            raise ValueError(f"{key} must be a string array")
+        return tuple(value)
+
+    @staticmethod
+    def _checkpoint_json(checkpoint: ContinuityCheckpoint) -> dict[str, object]:
+        return {
+            "checkpoint_id": checkpoint.checkpoint_id, "project_id": checkpoint.project_id,
+            "session_id": checkpoint.session_id, "project_directory": checkpoint.project_directory,
+            "client": checkpoint.client, "git_branch": checkpoint.git_branch,
+            "git_head_sha": checkpoint.git_head_sha, "git_dirty": checkpoint.git_dirty,
+            "objective": checkpoint.objective, "completed": list(checkpoint.completed),
+            "blockers": list(checkpoint.blockers), "next_steps": list(checkpoint.next_steps),
+            "modified_files": list(checkpoint.modified_files),
+            "verification_status": checkpoint.verification_status,
+            "created_at": checkpoint.created_at.isoformat(),
+        }
+
 
 def create_server(
     host: str, port: int, database_path: str | Path
@@ -119,6 +190,7 @@ def create_server(
     server = ThreadingHTTPServer((host, port), InfraHandler)
     server.event_store = EventStore(database_path)  # type: ignore[attr-defined]
     server.history_store = HistoryStore(database_path)  # type: ignore[attr-defined]
+    server.continuity_store = ContinuityStore(database_path)  # type: ignore[attr-defined]
     return server
 
 

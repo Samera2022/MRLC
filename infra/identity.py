@@ -11,6 +11,7 @@ _PREFIXES = {
     "artifact": "art",
     "invocation": "inv",
     "lease": "lease",
+    "checkpoint": "chk",
 }
 
 
@@ -20,4 +21,3 @@ def new_id(kind: str) -> str:
     except KeyError as error:
         raise ValueError(f"unsupported identity kind: {kind}") from error
     return f"{prefix}_{uuid4().hex}"
-
