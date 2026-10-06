@@ -1,4 +1,6 @@
 from infra.evented_infra import EventedInfra
+from infra.a2cm_plugin import A2CMPlugin, Observation
+from infra.dev_plugin import DevPlugin, HarnessEvent
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.project_bank import Decision, Issue, Lesson, Progress
 from infra.runtime import DelegationSpec, Profile, RoleDefinition, Runtime
@@ -94,3 +96,25 @@ def test_runtime_frontier_and_scheduler_publish_state_events(tmp_path) -> None:
         "SLOT_GRANTED",
         "LEASE_EXPIRED",
     ]
+
+
+def test_plugins_publish_only_workflow_and_primary_belief_events(tmp_path) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    workflow = infra.ingest_worker_event(
+        DevPlugin(), "prj-1", HarnessEvent("READY_FOR_REVIEW", {"artifact": "art-1", "harness_metadata": "private"}), actor_id="ses-worker", session_id="ses-worker", task_id="tsk-1"
+    )
+    ignored = infra.ingest_worker_event(
+        DevPlugin(), "prj-1", HarnessEvent("TOOL_CALL", {"tool": "shell"}), actor_id="ses-worker", session_id="ses-worker", task_id="tsk-1"
+    )
+    plugin = A2CMPlugin()
+    candidate = infra.observe_a2cm(plugin, Observation("obs-1", "actor-1", "likes tea", "mem-1", 0.8), "fast_tool", project_id="prj-1", actor_id="system")
+    infra.promote_belief(plugin, candidate.candidate_id, project_id="prj-1", actor_id="primary")
+
+    assert workflow is not None
+    assert ignored is None
+    assert [event.event_type for event in infra.events.read("prj-1")] == [
+        "READY_FOR_REVIEW",
+        "OBSERVATION_RECORDED",
+        "BELIEF_PROMOTED",
+    ]
+    assert "harness_metadata" not in infra.events.read("prj-1")[0].payload

@@ -6,11 +6,14 @@ from pathlib import Path
 from typing import Any
 
 from .events import Event, EventStore
+from .a2cm_plugin import A2CMPlugin, BeliefCandidate, Observation
+from .dev_plugin import DevEvent, DevPlugin, HarnessEvent
 from .frontier import FrontierRequest, FrontierResult, FrontierService
 from .project_bank import Bank, Decision, Issue, Lesson, Progress
 from .projects import Project, ProjectRegistry
 from .runtime import Delegation, DelegationSpec, Runtime
 from .scheduler import ParkDecision, Scheduler, SessionMeta
+from .workers import WorkerEvent, is_workflow_event
 from .sessions import Session, SessionRegistry, SessionSpec
 from .tasks import Task, TaskRegistry, TaskSpec
 
@@ -314,3 +317,65 @@ class EventedInfra:
                     idempotency_key=f"lease:{session_id}:expired:{now}",
                 )
             )
+
+    def ingest_worker_event(
+        self,
+        plugin: DevPlugin,
+        project_id: str,
+        event: HarnessEvent,
+        *,
+        actor_id: str,
+        session_id: str,
+        task_id: str,
+    ) -> DevEvent | None:
+        normalized = plugin.normalize_harness_event(event)
+        if not is_workflow_event(WorkerEvent(normalized.event_type, normalized.payload)):
+            return None
+        self.events.append(
+            self.event(
+                project_id,
+                normalized.event_type,
+                normalized.payload,
+                actor_id=actor_id,
+                session_id=session_id,
+                task_id=task_id,
+                idempotency_key=f"worker:{session_id}:{task_id}:{normalized.event_type}",
+            )
+        )
+        return normalized
+
+    def observe_a2cm(
+        self,
+        plugin: A2CMPlugin,
+        observation: Observation,
+        source: str,
+        *,
+        project_id: str,
+        actor_id: str,
+    ) -> BeliefCandidate:
+        candidate = plugin.observe(observation, source)
+        self.events.append(
+            self.event(
+                project_id,
+                "OBSERVATION_RECORDED",
+                {"observation_id": observation.observation_id, "candidate_id": candidate.candidate_id, "source": source},
+                actor_id=actor_id,
+                idempotency_key=f"observation:{observation.observation_id}:recorded",
+            )
+        )
+        return candidate
+
+    def promote_belief(
+        self, plugin: A2CMPlugin, candidate_id: str, *, project_id: str, actor_id: str
+    ) -> BeliefCandidate:
+        promoted = plugin.promote(candidate_id, actor_id)
+        self.events.append(
+            self.event(
+                project_id,
+                "BELIEF_PROMOTED",
+                {"candidate_id": candidate_id, "status": promoted.status},
+                actor_id=actor_id,
+                idempotency_key=f"belief:{candidate_id}:promoted",
+            )
+        )
+        return promoted
