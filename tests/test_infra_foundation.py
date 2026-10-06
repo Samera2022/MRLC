@@ -1,0 +1,122 @@
+from datetime import datetime, timezone
+
+import pytest
+
+from infra.events import Event, EventStore
+from infra.identity import new_id
+from infra.projects import ProjectRegistry
+from infra.sessions import SessionRegistry, SessionSpec
+from infra.tasks import TaskRegistry, TaskSpec
+
+
+def test_ids_use_stable_prefixes() -> None:
+    assert new_id("project").startswith("prj_")
+    assert new_id("session").startswith("ses_")
+    assert new_id("event").startswith("evt_")
+
+
+def test_event_store_is_idempotent_and_project_scoped(tmp_path) -> None:
+    store = EventStore(tmp_path / "infra.sqlite3")
+    event = Event(
+        event_id="evt_source",
+        project_id="prj_one",
+        event_type="SESSION_CREATED",
+        payload={"session_id": "ses_one"},
+        occurred_at=datetime.now(timezone.utc),
+        idempotency_key="create-session-one",
+    )
+
+    first = store.append(event)
+    second = store.append(event)
+
+    assert first.sequence == second.sequence == 1
+    assert store.read("prj_one")[0] == event
+    assert store.read("prj_two") == []
+
+
+def test_event_store_rejects_idempotency_conflict(tmp_path) -> None:
+    store = EventStore(tmp_path / "infra.sqlite3")
+    base = dict(
+        project_id="prj_one",
+        event_type="SESSION_CREATED",
+        occurred_at=datetime.now(timezone.utc),
+        idempotency_key="same-key",
+    )
+    store.append(Event(event_id="evt_one", payload={}, **base))
+
+    with pytest.raises(ValueError, match="idempotency"):
+        store.append(Event(event_id="evt_two", payload={"changed": True}, **base))
+
+
+def test_session_registry_persists_and_replays_state(tmp_path) -> None:
+    registry = SessionRegistry(tmp_path / "infra.sqlite3")
+    session = registry.create(
+        SessionSpec(project_id="prj_one", application_id="dev", role_id="dev.engineer")
+    )
+    registry.bind_runtime(session.session_id, "codex", "local_176b")
+    registry.snapshot(session.session_id, {"context": ["evt_1"]})
+    restored = registry.get(session.session_id)
+
+    assert restored.runtime_adapter == "codex"
+    assert restored.model_binding == "local_176b"
+    assert restored.snapshot == {"context": ["evt_1"]}
+
+
+def test_session_registry_isolates_projects(tmp_path) -> None:
+    registry = SessionRegistry(tmp_path / "infra.sqlite3")
+    session = registry.create(
+        SessionSpec(project_id="prj_one", application_id="dev", role_id="dev.pm")
+    )
+
+    assert registry.list_project("prj_one") == [session]
+    assert registry.list_project("prj_two") == []
+
+
+def test_project_registry_creates_stable_project(tmp_path) -> None:
+    registry = ProjectRegistry(tmp_path / "infra.sqlite3")
+    project = registry.create("demo")
+
+    assert project.project_id.startswith("prj_")
+    assert registry.get(project.project_id) == project
+
+
+def test_task_registry_requires_expected_state(tmp_path) -> None:
+    registry = TaskRegistry(tmp_path / "infra.sqlite3")
+    task = registry.create(TaskSpec(project_id="prj_one", title="baseline"))
+
+    updated = registry.transition(task.task_id, "CREATED", "RUNNABLE")
+
+    assert updated.state == "RUNNABLE"
+    with pytest.raises(ValueError, match="expected state"):
+        registry.transition(task.task_id, "CREATED", "COMPLETED")
+
+
+def test_event_store_replays_project_events(tmp_path) -> None:
+    store = EventStore(tmp_path / "infra.sqlite3")
+    for index in range(2):
+        store.append(
+            Event(
+                event_id=f"evt_{index}",
+                project_id="prj_one",
+                event_type="TASK_STATE_CHANGED",
+                payload={"index": index},
+                occurred_at=datetime.now(timezone.utc),
+                idempotency_key=f"event-{index}",
+            )
+        )
+
+    replayed: list[str] = []
+    store.replay("prj_one", lambda event: replayed.append(event.event_id))
+
+    assert replayed == ["evt_0", "evt_1"]
+
+
+def test_session_registry_denies_cross_project_lookup(tmp_path) -> None:
+    registry = SessionRegistry(tmp_path / "infra.sqlite3")
+    session = registry.create(
+        SessionSpec(project_id="prj_one", application_id="dev", role_id="dev.pm")
+    )
+
+    assert registry.get_for_project("prj_one", session.session_id) == session
+    with pytest.raises(PermissionError, match="project boundary"):
+        registry.get_for_project("prj_two", session.session_id)
