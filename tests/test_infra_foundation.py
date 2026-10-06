@@ -111,6 +111,36 @@ def test_event_store_replays_project_events(tmp_path) -> None:
     assert replayed == ["evt_0", "evt_1"]
 
 
+def test_event_envelope_preserves_actor_and_causation_metadata(tmp_path) -> None:
+    store = EventStore(tmp_path / "infra.sqlite3")
+    event = Event(
+        event_id="evt_trace",
+        project_id="prj_one",
+        event_type="TASK_STATE_CHANGED",
+        payload={"state": "RUNNABLE"},
+        occurred_at=datetime(2026, 10, 6, tzinfo=timezone.utc),
+        idempotency_key="task-state-1",
+        actor_type="role",
+        actor_id="engineer",
+        session_id="ses_one",
+        task_id="tsk_one",
+        correlation_id="corr_one",
+        causation_id="evt_task_created",
+    )
+
+    store.append(event)
+
+    restored = store.read("prj_one")[0]
+    assert restored.schema_version == 1
+    assert restored.actor_type == "role"
+    assert restored.actor_id == "engineer"
+    assert restored.session_id == "ses_one"
+    assert restored.task_id == "tsk_one"
+    assert restored.correlation_id == "corr_one"
+    assert restored.causation_id == "evt_task_created"
+    assert restored.recorded_at >= restored.occurred_at
+
+
 def test_session_registry_denies_cross_project_lookup(tmp_path) -> None:
     registry = SessionRegistry(tmp_path / "infra.sqlite3")
     session = registry.create(

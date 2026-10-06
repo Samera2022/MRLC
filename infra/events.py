@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Callable
 from typing import Any
@@ -17,6 +17,14 @@ class Event:
     payload: dict[str, Any]
     occurred_at: datetime
     idempotency_key: str
+    schema_version: int = 1
+    actor_type: str = "system"
+    actor_id: str = "system"
+    session_id: str | None = None
+    task_id: str | None = None
+    correlation_id: str | None = None
+    causation_id: str | None = None
+    recorded_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,11 +55,36 @@ class EventStore:
                     payload TEXT NOT NULL,
                     occurred_at TEXT NOT NULL,
                     idempotency_key TEXT NOT NULL,
+                    schema_version INTEGER NOT NULL DEFAULT 1,
+                    actor_type TEXT NOT NULL DEFAULT 'system',
+                    actor_id TEXT NOT NULL DEFAULT 'system',
+                    session_id TEXT,
+                    task_id TEXT,
+                    correlation_id TEXT,
+                    causation_id TEXT,
+                    recorded_at TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY (project_id, sequence),
                     UNIQUE (project_id, idempotency_key)
                 )
                 """
             )
+            columns = {
+                "schema_version": "INTEGER NOT NULL DEFAULT 1",
+                "actor_type": "TEXT NOT NULL DEFAULT 'system'",
+                "actor_id": "TEXT NOT NULL DEFAULT 'system'",
+                "session_id": "TEXT",
+                "task_id": "TEXT",
+                "correlation_id": "TEXT",
+                "causation_id": "TEXT",
+                "recorded_at": "TEXT NOT NULL DEFAULT ''",
+            }
+            existing = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(events)").fetchall()
+            }
+            for name, definition in columns.items():
+                if name not in existing:
+                    connection.execute(f"ALTER TABLE events ADD COLUMN {name} {definition}")
 
     def append(self, event: Event) -> AppendReceipt:
         with self._connect() as connection:
@@ -77,8 +110,9 @@ class EventStore:
             sequence = int(row["next_sequence"])
             connection.execute(
                 "INSERT INTO events "
-                "(project_id, sequence, event_id, event_type, payload, occurred_at, idempotency_key) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(project_id, sequence, event_id, event_type, payload, occurred_at, idempotency_key, "
+                "schema_version, actor_type, actor_id, session_id, task_id, correlation_id, causation_id, recorded_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     event.project_id,
                     sequence,
@@ -87,6 +121,14 @@ class EventStore:
                     json.dumps(event.payload, sort_keys=True),
                     event.occurred_at.isoformat(),
                     event.idempotency_key,
+                    event.schema_version,
+                    event.actor_type,
+                    event.actor_id,
+                    event.session_id,
+                    event.task_id,
+                    event.correlation_id,
+                    event.causation_id,
+                    event.recorded_at.isoformat(),
                 ),
             )
             return AppendReceipt(event_id=event.event_id, sequence=sequence)
@@ -94,7 +136,8 @@ class EventStore:
     def read(self, project_id: str, after_sequence: int = 0) -> list[Event]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT event_id, project_id, event_type, payload, occurred_at, idempotency_key "
+                "SELECT event_id, project_id, event_type, payload, occurred_at, idempotency_key, "
+                "schema_version, actor_type, actor_id, session_id, task_id, correlation_id, causation_id, recorded_at "
                 "FROM events WHERE project_id = ? AND sequence > ? ORDER BY sequence",
                 (project_id, after_sequence),
             ).fetchall()
@@ -106,6 +149,14 @@ class EventStore:
                 payload=json.loads(row["payload"]),
                 occurred_at=datetime.fromisoformat(row["occurred_at"]),
                 idempotency_key=row["idempotency_key"],
+                schema_version=row["schema_version"],
+                actor_type=row["actor_type"],
+                actor_id=row["actor_id"],
+                session_id=row["session_id"],
+                task_id=row["task_id"],
+                correlation_id=row["correlation_id"],
+                causation_id=row["causation_id"],
+                recorded_at=datetime.fromisoformat(row["recorded_at"] or row["occurred_at"]),
             )
             for row in rows
         ]
