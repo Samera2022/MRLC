@@ -56,3 +56,17 @@ def test_agent_tool_has_no_task_ownership_or_bank_write() -> None:
 
     assert result.project_id == "prj_one"
     assert runtime.project_state_writes == []
+
+
+def test_delegation_survives_runtime_restart(tmp_path) -> None:
+    database = tmp_path / "runtime.sqlite"
+    first = Runtime(profile(), database_path=database)
+    relation = first.delegate(
+        DelegationSpec("prj_one", "tsk_parent", "ses_owner", "ses_child", "implement", "patch")
+    )
+    first.complete(relation.relation_id, "patch")
+
+    restarted = Runtime(profile(), database_path=database)
+    accepted = restarted.review(relation.relation_id, "ses_owner", "ACCEPT")
+
+    assert accepted.state == "ACCEPTED"
