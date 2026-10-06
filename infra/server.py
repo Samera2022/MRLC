@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .events import EventStore
+from .history import HistoryEntry, HistoryStore
 
 
 class InfraHandler(BaseHTTPRequestHandler):
@@ -38,7 +40,59 @@ class InfraHandler(BaseHTTPRequestHandler):
                 }
             )
             return
+        if parsed.path == "/history":
+            query = parse_qs(parsed.query)
+            project_id = query.get("project_id", [None])[0]
+            session_id = query.get("session_id", [None])[0]
+            if not project_id or not session_id:
+                self._write_json(
+                    {"error": "project_id and session_id are required"}, status=400
+                )
+                return
+            entries = self.server.history_store.query(project_id, session_id)  # type: ignore[attr-defined]
+            self._write_json(
+                {
+                    "project_id": project_id,
+                    "session_id": session_id,
+                    "entries": [
+                        {
+                            "project_id": entry.project_id,
+                            "session_id": entry.session_id,
+                            "actor": entry.actor,
+                            "content": entry.content,
+                            "occurred_at": entry.occurred_at.isoformat(),
+                        }
+                        for entry in entries
+                    ],
+                }
+            )
+            return
         self._write_json({"error": "not found"}, status=404)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path != "/history":
+            self._write_json({"error": "not found"}, status=404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object required")
+            entry = HistoryEntry(
+                project_id=self._required_string(payload, "project_id"),
+                session_id=self._required_string(payload, "session_id"),
+                actor=self._required_string(payload, "actor"),
+                content=self._required_string(payload, "content"),
+                occurred_at=datetime.fromisoformat(
+                    self._required_string(payload, "occurred_at")
+                ),
+            )
+        except (json.JSONDecodeError, TypeError, ValueError) as error:
+            self._write_json({"error": str(error)}, status=400)
+            return
+        self.server.history_store.append(entry)  # type: ignore[attr-defined]
+        self._write_json({"stored": True}, status=201)
 
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -51,10 +105,25 @@ class InfraHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    @staticmethod
+    def _required_string(payload: dict[str, object], key: str) -> str:
+        value = payload.get(key)
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"{key} is required")
+        return value
 
-def serve(host: str, port: int, database_path: str | Path) -> None:
+
+def create_server(
+    host: str, port: int, database_path: str | Path
+) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer((host, port), InfraHandler)
     server.event_store = EventStore(database_path)  # type: ignore[attr-defined]
+    server.history_store = HistoryStore(database_path)  # type: ignore[attr-defined]
+    return server
+
+
+def serve(host: str, port: int, database_path: str | Path) -> None:
+    server = create_server(host, port, database_path)
     actual_port = server.server_address[1]
     print(f"infra listening on http://{host}:{actual_port}", flush=True)
     try:
