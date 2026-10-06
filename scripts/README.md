@@ -1,0 +1,71 @@
+# Toolkit Scripts
+
+This directory contains workspace-level scripts for building and running various tools in the Toolkit project.
+
+## Quick Start
+
+### Codex (CXA)
+
+```bash
+# Build and run (daemon mode - recommended)
+bcxa             # Build and install
+cxa              # Run interactive CLI with daemon
+cxa agents       # Browse all agent sessions
+```
+
+**Daemon mode** is the default and recommended for daily development:
+- ✅ Multiple terminals share one daemon
+- ✅ No duplicate "Worked for Xs" messages
+- ✅ Supports `agents` command
+- ✅ Better resource management
+
+**No-daemon mode** (for special cases):
+```bash
+bcxand           # Build no-daemon version
+cxand            # Run without daemon
+# or
+cxa --no-daemon  # Explicit flag
+```
+
+### Claude Code Router (CCR)
+
+```bash
+ccr              # Run CCR
+bccr             # Build CCR
+```
+
+### DeepSeek Harness (DSH)
+
+```bash
+dsh              # Run DSH
+bdsh             # Build DSH
+```
+
+## Script Comparison
+
+| Script | Daemon | Install Path | Use Case |
+|--------|--------|--------------|----------|
+| `cxa` / `bcxa` | ✅ Enabled | `~/.local/share/cxa/` | **Default**: Daily development |
+| `cxand` / `bcxand` | ❌ Disabled | `~/.local/share/cxand/` | Special: Debugging, isolation |
+
+## Common Issues
+
+### Multiple "Worked for Xs" Messages (FIXED)
+
+**Old problem**: Multiple independent processes caused duplicate messages.
+
+**Solution**: Use `cxa` (daemon mode) - multiple terminals share one daemon process.
+
+```bash
+# Just use cxa normally
+cxa
+
+# In another terminal
+cxa agents  # Connects to the same daemon
+```
+
+## Documentation
+
+- `pros_docs/cxa-daemon-fix.md` - Daemon mode restoration details
+- `pros_docs/toolkit-scripts-guide.md` - Complete usage guide
+- `AGENTS.md` § 8 - Development quick reference

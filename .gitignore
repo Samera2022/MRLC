@@ -1,0 +1,9 @@
+
+# Nested git repositories (separate projects)
+/Harness/
+/Router/
+/refs/
+
+pros_docs/
+pros_scripts/
+deprecated
