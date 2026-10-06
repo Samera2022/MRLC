@@ -27,10 +27,14 @@ class ProjectRegistry:
             raise ValueError("project name must not be empty")
         project = Project(new_id("project"), name)
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute(
-                "INSERT INTO projects (project_id, name) VALUES (?, ?)",
-                (project.project_id, project.name),
-            )
+            self.create_in_connection(connection, project)
+        return project
+
+    def create_in_connection(self, connection: sqlite3.Connection, project: Project) -> Project:
+        connection.execute(
+            "INSERT INTO projects (project_id, name) VALUES (?, ?)",
+            (project.project_id, project.name),
+        )
         return project
 
     def get(self, project_id: str) -> Project:
@@ -41,4 +45,3 @@ class ProjectRegistry:
         if row is None:
             raise KeyError(f"unknown project: {project_id}")
         return Project(project_id=row[0], name=row[1])
-

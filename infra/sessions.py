@@ -61,11 +61,15 @@ class SessionRegistry:
             role_id=spec.role_id,
         )
         with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO sessions "
-                "(session_id, project_id, application_id, role_id) VALUES (?, ?, ?, ?)",
-                (session.session_id, session.project_id, session.application_id, session.role_id),
-            )
+            self.create_in_connection(connection, session)
+        return session
+
+    def create_in_connection(self, connection: sqlite3.Connection, session: Session) -> Session:
+        connection.execute(
+            "INSERT INTO sessions "
+            "(session_id, project_id, application_id, role_id) VALUES (?, ?, ?, ?)",
+            (session.session_id, session.project_id, session.application_id, session.role_id),
+        )
         return session
 
     def bind_runtime(self, session_id: str, runtime_adapter: str, model_binding: str) -> Session:

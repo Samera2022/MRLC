@@ -58,30 +58,40 @@ class EventedInfra:
         )
 
     def create_project(self, name: str, *, actor_id: str, idempotency_key: str | None = None) -> Project:
-        project = self.projects.create(name)
-        self.events.append(
-            self.event(
-                project.project_id,
-                "PROJECT_CREATED",
-                {"project_id": project.project_id, "name": project.name},
-                actor_id=actor_id,
-                idempotency_key=idempotency_key or f"project:{project.project_id}:created",
+        if not name.strip():
+            raise ValueError("project name must not be empty")
+        project = Project(new_id("project"), name)
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            self.projects.create_in_connection(connection, project)
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    project.project_id,
+                    "PROJECT_CREATED",
+                    {"project_id": project.project_id, "name": project.name},
+                    actor_id=actor_id,
+                    idempotency_key=idempotency_key or f"project:{project.project_id}:created",
+                ),
             )
-        )
         return project
 
     def create_session(self, spec: SessionSpec, *, actor_id: str) -> Session:
-        session = self.sessions.create(spec)
-        self.events.append(
-            self.event(
-                session.project_id,
-                "SESSION_CREATED",
-                {"session_id": session.session_id, "role_id": session.role_id},
-                actor_id=actor_id,
-                session_id=session.session_id,
-                idempotency_key=f"session:{session.session_id}:created",
+        session = Session(new_id("session"), spec.project_id, spec.application_id, spec.role_id)
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            self.sessions.create_in_connection(connection, session)
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    session.project_id,
+                    "SESSION_CREATED",
+                    {"session_id": session.session_id, "role_id": session.role_id},
+                    actor_id=actor_id,
+                    session_id=session.session_id,
+                    idempotency_key=f"session:{session.session_id}:created",
+                ),
             )
-        )
         return session
 
     def bind_session(self, session_id: str, runtime_adapter: str, model_binding: str, *, actor_id: str) -> Session:
