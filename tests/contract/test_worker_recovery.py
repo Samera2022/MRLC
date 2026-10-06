@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -85,3 +86,69 @@ def test_worker_run_can_reattach_replay_cursor_and_fence_old_owner(tmp_path, kin
     assert adapter.attach(result.handle, fencing_token=8).last_sequence == len(result.events)
     with pytest.raises(CursorGap):
         adapter.events(result.handle, cursor=len(result.events) + 1, fencing_token=8)
+
+
+@pytest.mark.parametrize("kind", ["codex", "dsh"])
+def test_worker_process_can_park_resume_cancel_and_reattach(tmp_path, kind: str) -> None:
+    binary = tmp_path / f"fake-{kind}"
+    if kind == "codex":
+        _fake_codex(binary)
+    else:
+        _fake_dsh(binary)
+    database = tmp_path / "worker-runs.sqlite"
+    store = WorkerRunStore(database)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    spec = WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-1", task_id="tsk-live", role_id="engineer",
+        profile_id="dev", cwd=workspace, model_binding="router-managed", context_ref="ctx-1",
+        permissions=("workspace-write",), lease_token=11, event_cursor=0,
+    )
+    process = subprocess.Popen(["sleep", "30"])
+    handle = f"{kind}-live"
+    try:
+        store.register_process(kind, spec, handle, process.pid)
+        adapter = (
+            CodexAdapter(binary, state_store=store)
+            if kind == "codex"
+            else DshAdapter(binary, ccr_base_url="http://127.0.0.1:3456", state_store=store)
+        )
+
+        health = adapter.health(handle, fencing_token=11)
+        assert health.status == "RUNNING"
+        assert health.alive is True
+        deferred = adapter.request_park(handle, deadline_seconds=5, fencing_token=11)
+        assert deferred.disposition == "DEFER"
+        assert deferred.until_event == "CHECKPOINTED"
+
+        store.mark_checkpoint(handle, fencing_token=11, checkpoint_ref=f"checkpoint://{handle}/1")
+        parked = adapter.request_park(handle, deadline_seconds=5, fencing_token=11)
+        assert parked.disposition == "READY"
+        assert parked.checkpoint_ref == f"checkpoint://{handle}/1"
+        assert adapter.health(handle, fencing_token=11).status == "PARKED"
+
+        reattached = (
+            CodexAdapter(binary, state_store=WorkerRunStore(database))
+            if kind == "codex"
+            else DshAdapter(
+                binary, ccr_base_url="http://127.0.0.1:3456",
+                state_store=WorkerRunStore(database),
+            )
+        )
+        resumed = reattached.resume_parked(handle, fencing_token=11)
+        assert resumed.status == "RUNNING"
+        assert resumed.alive is True
+
+        cancelled = reattached.cancel(handle, reason="test complete", fencing_token=11)
+        assert cancelled.status == "CANCELLED"
+        process.wait(timeout=5)
+        assert reattached.health(handle, fencing_token=11).alive is False
+        assert reattached.collect_result(handle, fencing_token=11).status == "CANCELLED"
+
+        reattached.advance_fence(handle, fencing_token=12)
+        with pytest.raises(FencingViolation):
+            adapter.health(handle, fencing_token=11)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)

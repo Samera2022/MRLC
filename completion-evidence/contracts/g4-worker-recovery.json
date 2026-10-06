@@ -4,20 +4,25 @@
   "contract": "worker-attach-cursor-fencing",
   "adapters": ["codex", "dsh"],
   "test_command": "python3 -m pytest -q tests/contract/test_worker_recovery.py",
-  "test_result": "2 passed",
+  "test_result": "6 passed",
   "verified": [
     "completed-run attach",
     "cursor replay",
     "cursor gap rejection",
     "duplicate record idempotency",
     "stale fencing read rejection",
-    "stale fencing result rejection"
+    "stale fencing result rejection",
+    "live process health by pid and start identity",
+    "park deferral before checkpoint",
+    "checkpoint-gated SIGSTOP and SIGCONT",
+    "SIGTERM cancellation with terminal result",
+    "new adapter instance reattachment",
+    "controller process crash with orphan worker recovery"
   ],
   "remaining": [
-    "live worker health",
-    "park and resume",
-    "cancel",
-    "real process crash and reattach"
+    "real Codex and DSH process registration in run/start",
+    "real harness checkpoint streaming before completion",
+    "real harness output reconciliation after runtime restart"
   ],
   "authority_note": "WorkerRunStore is a rebuildable adapter replay cache; Infra remains the formal state source."
 }

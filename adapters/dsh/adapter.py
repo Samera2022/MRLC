@@ -13,10 +13,13 @@ from typing import Any
 from adapters.contract import (
     AdapterResult,
     AttachResult,
+    CancelResult,
+    ParkResult,
     ReturnPackage,
     StandardWorkerEvent,
     TaskPackage,
     TestResult,
+    WorkerHealth,
     WorkerSessionSpec,
 )
 from adapters.worker_state import WorkerRunStore
@@ -156,6 +159,20 @@ class DshAdapter:
 
     def advance_fence(self, handle: str, *, fencing_token: int) -> None:
         self._store().advance_fence(handle, fencing_token)
+
+    def health(self, handle: str, *, fencing_token: int) -> WorkerHealth:
+        return self._store().health(handle, fencing_token)
+
+    def request_park(
+        self, handle: str, *, deadline_seconds: int, fencing_token: int
+    ) -> ParkResult:
+        return self._store().request_park(handle, deadline_seconds, fencing_token)
+
+    def resume_parked(self, handle: str, *, fencing_token: int) -> WorkerHealth:
+        return self._store().resume_parked(handle, fencing_token)
+
+    def cancel(self, handle: str, *, reason: str, fencing_token: int) -> CancelResult:
+        return self._store().cancel(handle, reason, fencing_token)
 
     def _store(self) -> WorkerRunStore:
         if self._state_store is None:

@@ -65,3 +65,26 @@ class AttachResult:
     status: str
     last_sequence: int
     fencing_token: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerHealth:
+    handle: str
+    status: str
+    alive: bool
+    last_sequence: int
+
+
+@dataclass(frozen=True, slots=True)
+class ParkResult:
+    disposition: str
+    checkpoint_ref: str | None = None
+    until_event: str | None = None
+    reason: str | None = None
+    estimated_duration_seconds: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CancelResult:
+    status: str
+    reason: str
