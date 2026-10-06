@@ -1,7 +1,10 @@
 from datetime import datetime, timezone
 
 from infra.events import Event, EventStore
+from infra.artifacts import ArtifactStore
+from infra.dev_plugin import AcceptanceContract, CodingTask, DevPlugin, TestEvidence
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
+from infra.model_gateway import ModelGateway, ModelRequest
 from infra.project_bank import Bank, Decision, Issue
 from infra.projects import ProjectRegistry
 from infra.scheduler import ParkDecision, Scheduler, SessionMeta
@@ -79,3 +82,33 @@ def test_gt08_replay_reconstructs_state_after_snapshot_boundary(tmp_path) -> Non
     events.replay("prj-1", lambda event: replayed.append(event.event_type), after_sequence=0)
 
     assert replayed == ["TASK_CREATED", "TASK_STATE_CHANGED"]
+
+
+def test_gt02_dev_worker_artifact_and_acceptance(tmp_path) -> None:
+    artifacts = ArtifactStore(tmp_path / "artifacts.sqlite3")
+    artifact = artifacts.put("prj-1", "ses-worker", "text/plain", b"patch")
+    task = CodingTask(
+        "tsk-1",
+        "implement patch",
+        ("infra/",),
+        (),
+        "abc",
+        AcceptanceContract(("pytest",), ("patch-ready",)),
+        "ses-owner",
+    )
+
+    result = DevPlugin().technical_accept(task, (TestEvidence("pytest", True, "passed"),), artifact.artifact_id)
+
+    assert result.accepted
+    assert artifacts.get_for_project("prj-1", artifact.artifact_id) == artifact
+
+
+def test_gt03_model_gateway_keeps_selection_traceable() -> None:
+    gateway = ModelGateway({"deep_reasoning": ["local_176b", "frontier"]})
+    request = ModelRequest("deep_reasoning", "consult", "prj-1", "idem-1")
+
+    result = gateway.invoke(request)
+
+    assert result.model == "local_176b"
+    assert result.invocation_id == request.idempotency_key
+    assert gateway.project_state_writes == []
