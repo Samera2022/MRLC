@@ -6,8 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from .events import Event, EventStore
+from .frontier import FrontierRequest, FrontierResult, FrontierService
 from .project_bank import Bank, Decision, Issue, Lesson, Progress
 from .projects import Project, ProjectRegistry
+from .runtime import Delegation, DelegationSpec, Runtime
+from .scheduler import ParkDecision, Scheduler, SessionMeta
 from .sessions import Session, SessionRegistry, SessionSpec
 from .tasks import Task, TaskRegistry, TaskSpec
 
@@ -191,3 +194,123 @@ class EventedInfra:
             )
         )
         return recorded
+
+    def delegate(self, runtime: Runtime, spec: DelegationSpec, *, actor_id: str) -> Delegation:
+        relation = runtime.delegate(spec)
+        self.events.append(
+            self.event(
+                spec.project_id,
+                "DELEGATION_CREATED",
+                {"relation_id": relation.relation_id, "parent_task_id": spec.parent_task_id},
+                actor_id=actor_id,
+                session_id=spec.owner_session_id,
+                task_id=spec.parent_task_id,
+                idempotency_key=f"delegation:{relation.relation_id}:created",
+            )
+        )
+        return relation
+
+    def complete_delegation(self, runtime: Runtime, relation_id: str, result: str, *, actor_id: str) -> Delegation:
+        relation = runtime.complete(relation_id, result)
+        self.events.append(
+            self.event(
+                relation.project_id,
+                "CHILD_COMPLETE",
+                {"relation_id": relation_id, "result": result},
+                actor_id=actor_id,
+                session_id=relation.executor_session_id,
+                task_id=relation.parent_task_id,
+                idempotency_key=f"delegation:{relation_id}:complete",
+            )
+        )
+        return relation
+
+    def review_delegation(
+        self, runtime: Runtime, relation_id: str, reviewer_session_id: str, decision: str, *, actor_id: str
+    ) -> Delegation:
+        relation = runtime.review(relation_id, reviewer_session_id, decision)
+        event_type = "REVIEW_ACCEPTED" if decision == "ACCEPT" else "REVIEW_REWORK"
+        self.events.append(
+            self.event(
+                relation.project_id,
+                event_type,
+                {"relation_id": relation_id, "decision": decision},
+                actor_id=actor_id,
+                session_id=reviewer_session_id,
+                task_id=relation.parent_task_id,
+                idempotency_key=f"delegation:{relation_id}:review:{decision}",
+            )
+        )
+        return relation
+
+    def execute_frontier(
+        self, frontier: FrontierService, request: FrontierRequest, *, actor_id: str
+    ) -> FrontierResult:
+        prefix = "FRONTIER_CONSULT" if request.mode.value == "CONSULT" else "FRONTIER_DELEGATE"
+        self.events.append(
+            self.event(
+                request.project_id,
+                f"{prefix}_REQUESTED",
+                {"capability": request.capability, "mode": request.mode.value},
+                actor_id=actor_id,
+                session_id=request.owner_session_id,
+                task_id=request.parent_task_id,
+                idempotency_key=f"frontier:{request.parent_task_id}:{request.mode.value}:{request.capability}",
+            )
+        )
+        result = frontier.execute(request)
+        self.events.append(
+            self.event(
+                result.project_id,
+                f"{prefix}_RETURNED" if request.mode.value == "CONSULT" else "FRONTIER_DELEGATE_STARTED",
+                {"request_id": result.request_id, "child_session_id": result.child_session_id},
+                actor_id=actor_id,
+                session_id=result.owner_session_id,
+                task_id=request.parent_task_id,
+                idempotency_key=f"frontier:{result.request_id}:returned",
+            )
+        )
+        return result
+
+    def enqueue_session(self, scheduler: Scheduler, session: SessionMeta, *, actor_id: str) -> None:
+        scheduler.enqueue(session)
+        self.events.append(
+            self.event(
+                session.project_id,
+                "SLOT_REQUESTED",
+                {"session_id": session.session_id, "priority": session.priority},
+                actor_id=actor_id,
+                session_id=session.session_id,
+                idempotency_key=f"slot:{session.session_id}:requested",
+            )
+        )
+
+    def dispatch_session(self, scheduler: Scheduler, *, now: int, actor_id: str) -> SessionMeta | None:
+        session = scheduler.dispatch(now=now)
+        if session is not None:
+            self.events.append(
+                self.event(
+                    session.project_id,
+                    "SLOT_GRANTED",
+                    {"session_id": session.session_id, "lease_started": now},
+                    actor_id=actor_id,
+                    session_id=session.session_id,
+                    idempotency_key=f"slot:{session.session_id}:granted:{now}",
+                )
+            )
+        return session
+
+    def recover_lease(self, scheduler: Scheduler, session_id: str, *, now: int, actor_id: str) -> None:
+        scheduler.watchdog(now)
+        session = scheduler.get(session_id)
+        if session.slot_state == "PARKED":
+            self.events.append(
+                self.event(
+                    session.project_id,
+                    "LEASE_EXPIRED",
+                    {"session_id": session_id, "recovered_at": now},
+                    actor_id=actor_id,
+                    session_id=session_id,
+                    idempotency_key=f"lease:{session_id}:expired:{now}",
+                )
+            )

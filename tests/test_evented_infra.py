@@ -1,5 +1,8 @@
 from infra.evented_infra import EventedInfra
+from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.project_bank import Decision, Issue, Lesson, Progress
+from infra.runtime import DelegationSpec, Profile, RoleDefinition, Runtime
+from infra.scheduler import ParkDecision, Scheduler, SessionMeta
 from infra.sessions import SessionSpec
 from infra.tasks import TaskSpec
 
@@ -58,4 +61,36 @@ def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:
         "ISSUE_RESOLVED",
         "LESSON_RECORDED",
         "PROGRESS_RECORDED",
+    ]
+
+
+def test_runtime_frontier_and_scheduler_publish_state_events(tmp_path) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    runtime = Runtime(Profile("dev", {"owner": RoleDefinition("owner", frozenset(), frozenset({"delegate"}))}))
+    relation = infra.delegate(
+        runtime,
+        DelegationSpec("prj-1", "tsk-1", "ses-owner", "ses-child", "engineer", "artifact,tests"),
+        actor_id="ses-owner",
+    )
+    infra.complete_delegation(runtime, relation.relation_id, "artifact,tests", actor_id="ses-child")
+    infra.review_delegation(runtime, relation.relation_id, "ses-owner", "ACCEPT", actor_id="ses-owner")
+
+    frontier = FrontierService(FrontierPolicy(True, 2))
+    request = FrontierRequest("prj-1", "tsk-1", "ses-owner", "research", FrontierMode.CONSULT, 1)
+    infra.execute_frontier(frontier, request, actor_id="ses-owner")
+
+    scheduler = Scheduler(capacity=1, lease_ttl_seconds=1)
+    infra.enqueue_session(scheduler, SessionMeta("ses-owner", "prj-1", 10), actor_id="ses-owner")
+    infra.dispatch_session(scheduler, now=1, actor_id="ses-owner")
+    infra.recover_lease(scheduler, "ses-owner", now=3, actor_id="system")
+
+    assert [event.event_type for event in infra.events.read("prj-1")] == [
+        "DELEGATION_CREATED",
+        "CHILD_COMPLETE",
+        "REVIEW_ACCEPTED",
+        "FRONTIER_CONSULT_REQUESTED",
+        "FRONTIER_CONSULT_RETURNED",
+        "SLOT_REQUESTED",
+        "SLOT_GRANTED",
+        "LEASE_EXPIRED",
     ]

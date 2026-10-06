@@ -95,6 +95,9 @@ class Scheduler:
     def slot_state(self, session_id: str) -> str:
         return self._get(session_id).slot_state
 
+    def get(self, session_id: str) -> SessionMeta:
+        return self._get(session_id)
+
     def _eligible(self, session_id: str) -> bool:
         return self._sessions[session_id].slot_state in {"QUEUED", "RESERVED_FAMILY"}
 
