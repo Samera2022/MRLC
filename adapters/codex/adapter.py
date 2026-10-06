@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerSessionSpec:
+    project_id: str
+    session_id: str
+    task_id: str
+    role_id: str
+    profile_id: str
+    cwd: Path
+    model_binding: str
+    context_ref: str
+    permissions: tuple[str, ...]
+    lease_token: int
+    event_cursor: int
+
+
+@dataclass(frozen=True, slots=True)
+class TaskPackage:
+    objective: str
+    acceptance_commands: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StandardWorkerEvent:
+    event_id: str
+    sequence: int
+    event_type: str
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class TestResult:
+    __test__ = False
+    command: str
+    passed: bool
+    output: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ReturnPackage:
+    status: str
+    summary: str
+    changed_files: tuple[str, ...]
+    tests: tuple[TestResult, ...]
+    log_ref: str
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterResult:
+    handle: str
+    events: tuple[StandardWorkerEvent, ...]
+    return_package: ReturnPackage
+
+
+class CodexAdapter:
+    def __init__(self, binary: str | Path) -> None:
+        self._binary = str(binary)
+
+    def run(self, spec: WorkerSessionSpec, task: TaskPackage) -> AdapterResult:
+        before = self._files(spec.cwd)
+        artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-codex-adapter."))
+        final_path = artifact_dir / "return-package.json"
+        log_path = artifact_dir / "events.jsonl"
+        schema_path = artifact_dir / "return-schema.json"
+        schema_path.write_text(json.dumps(self._return_schema()))
+        prompt = self._prompt(spec, task)
+        command = [
+            self._binary, "exec", "--ephemeral", "--json", "--skip-git-repo-check",
+            "-C", str(spec.cwd),
+        ]
+        if "danger-full-access" in spec.permissions:
+            command.append("--dangerously-bypass-approvals-and-sandbox")
+        else:
+            command.extend(["-s", "workspace-write", "-c", 'approval_policy="never"'])
+        command.extend([
+            "-m", spec.model_binding,
+            "--output-schema", str(schema_path), "-o", str(final_path), prompt,
+        ])
+        try:
+            process = subprocess.run(command, capture_output=True, text=True, check=False, timeout=180)
+            stdout = process.stdout
+            returncode = process.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout = error.stdout.decode() if isinstance(error.stdout, bytes) else (error.stdout or "")
+            returncode = 124
+        log_path.write_text(stdout)
+        events, handle = self._normalize(stdout, spec)
+        after = self._files(spec.cwd)
+        changed_files = tuple(sorted(after - before))
+        payload = self._read_final(final_path, stdout)
+        tests = tuple(
+            TestResult(str(item.get("command", "")), bool(item.get("passed")), str(item.get("output", "")))
+            for item in payload.get("tests", [])
+        )
+        passed_commands = {item.command for item in tests if item.passed}
+        accepted = returncode == 0 and all(command in passed_commands for command in task.acceptance_commands)
+        status = "READY_FOR_REVIEW" if accepted else "FAILED"
+        if accepted:
+            events.append(self._event(spec, len(events) + 1, "READY_FOR_REVIEW", {"changed_files": changed_files}))
+        else:
+            events.append(self._event(spec, len(events) + 1, "FAILED", {"returncode": returncode}))
+        package = ReturnPackage(status, str(payload.get("summary", "")), changed_files, tests, str(log_path))
+        return AdapterResult(handle, tuple(events), package)
+
+    @staticmethod
+    def _files(cwd: Path) -> set[str]:
+        return {str(path.relative_to(cwd)) for path in cwd.rglob("*") if path.is_file()}
+
+    @staticmethod
+    def _return_schema() -> dict[str, Any]:
+        return {
+            "type": "object", "additionalProperties": False,
+            "required": ["summary", "tests"],
+            "properties": {
+                "summary": {"type": "string"},
+                "tests": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["command", "passed", "output"],
+                    "properties": {
+                        "command": {"type": "string"}, "passed": {"type": "boolean"},
+                        "output": {"type": "string"},
+                    },
+                }},
+            },
+        }
+
+    @staticmethod
+    def _prompt(spec: WorkerSessionSpec, task: TaskPackage) -> str:
+        commands = "\n".join(f"- {command}" for command in task.acceptance_commands)
+        return (
+            f"Task {spec.task_id}: {task.objective}\n"
+            f"Run and report these acceptance commands:\n{commands}\n"
+            "Complete the work in the current directory. End with JSON matching the supplied schema. "
+            "Do not commit. The result is for parent review."
+        )
+
+    def _normalize(self, output: str, spec: WorkerSessionSpec) -> tuple[list[StandardWorkerEvent], str]:
+        events: list[StandardWorkerEvent] = []
+        handle = ""
+        for line in output.splitlines():
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            kind = item.get("type")
+            if kind == "thread.started":
+                handle = str(item.get("thread_id", ""))
+                events.append(self._event(spec, len(events) + 1, "STARTED", {"handle": handle}))
+            elif kind == "turn.started":
+                events.append(self._event(spec, len(events) + 1, "PROGRESS", {"phase": "turn_started"}))
+            elif kind == "item.completed":
+                private = item.get("item", {})
+                if private.get("type") in {"agent_message", "command_execution", "error"}:
+                    events.append(self._event(spec, len(events) + 1, "PROGRESS", {"item_type": private.get("type")}))
+        return events, handle
+
+    @staticmethod
+    def _read_final(path: Path, output: str) -> dict[str, Any]:
+        if path.is_file():
+            try:
+                return json.loads(path.read_text())
+            except json.JSONDecodeError:
+                return {"summary": path.read_text(), "tests": []}
+        return {"summary": output, "tests": []}
+
+    @staticmethod
+    def _event(spec: WorkerSessionSpec, sequence: int, event_type: str, payload: dict[str, Any]) -> StandardWorkerEvent:
+        return StandardWorkerEvent(
+            f"{spec.session_id}:{spec.task_id}:{sequence}", sequence, event_type, payload
+        )

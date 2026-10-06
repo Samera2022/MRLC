@@ -1,0 +1,57 @@
+{
+  "gate": "G4-partial",
+  "recorded_at": "2026-10-06T11:04:16.316445+00:00",
+  "adapter": "codex",
+  "binary": "Harness/codex/codex-rs/target/debug/codex",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "task": {
+    "objective": "create result.txt and run acceptance command",
+    "acceptance": "test \"$(cat result.txt)\" = \"mrlc-g4\""
+  },
+  "result": {
+    "workspace": "/tmp/mrlc-g4-codex-ok.apKKJv",
+    "handle": "01a110e1-9422-73b0-8ded-cf19e0631b73",
+    "events": [
+      "STARTED",
+      "PROGRESS",
+      "PROGRESS",
+      "PROGRESS",
+      "PROGRESS",
+      "PROGRESS",
+      "PROGRESS",
+      "READY_FOR_REVIEW"
+    ],
+    "status": "READY_FOR_REVIEW",
+    "summary": "Created `result.txt` containing exactly `mrlc-g4` followed by a newline. Acceptance command passed.",
+    "changed_files": [
+      "result.txt"
+    ],
+    "tests": [
+      {
+        "command": "test \"$(cat result.txt)\" = \"mrlc-g4\"",
+        "passed": true,
+        "output": ""
+      }
+    ],
+    "log_ref": "/tmp/mrlc-codex-adapter.shgjw2bd/events.jsonl"
+  },
+  "scope": {
+    "passed": [
+      "real process",
+      "real provider",
+      "file tool",
+      "acceptance command",
+      "standard events",
+      "return package review boundary"
+    ],
+    "pending": [
+      "attach/resume",
+      "park/resume",
+      "cancel",
+      "crash/reattach",
+      "event reconciliation",
+      "fencing rejection",
+      "DSH contract"
+    ]
+  }
+}
