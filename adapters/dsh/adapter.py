@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerSessionSpec:
+    project_id: str
+    session_id: str
+    task_id: str
+    role_id: str
+    profile_id: str
+    cwd: Path
+    model_binding: str
+    context_ref: str
+    permissions: tuple[str, ...]
+    lease_token: int
+    event_cursor: int
+
+
+@dataclass(frozen=True, slots=True)
+class TaskPackage:
+    objective: str
+    acceptance_commands: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StandardWorkerEvent:
+    event_id: str
+    sequence: int
+    event_type: str
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class TestResult:
+    __test__ = False
+    command: str
+    passed: bool
+    output: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ReturnPackage:
+    status: str
+    summary: str
+    changed_files: tuple[str, ...]
+    tests: tuple[TestResult, ...]
+    log_ref: str
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterResult:
+    handle: str
+    events: tuple[StandardWorkerEvent, ...]
+    return_package: ReturnPackage
+
+
+class DshAdapter:
+    def __init__(
+        self,
+        binary: str | Path,
+        *,
+        ccr_base_url: str,
+        ccr_token: str | None = None,
+    ) -> None:
+        self._binary = str(binary)
+        self._ccr_base_url = ccr_base_url.rstrip("/")
+        self._ccr_token = ccr_token
+
+    def run(
+        self,
+        spec: WorkerSessionSpec,
+        task: TaskPackage,
+        *,
+        existing_handle: str | None = None,
+    ) -> AdapterResult:
+        before = self._files(spec.cwd)
+        artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-dsh-adapter."))
+        log_path = artifact_dir / "events.jsonl"
+        diagnostics_path = artifact_dir / "diagnostics.log"
+        patch_path = artifact_dir / "ccr.patch.yml"
+        patch_path.write_text(self._ccr_patch())
+        if spec.model_binding != "router-managed":
+            try:
+                self._bind_model(spec)
+            except (OSError, urllib.error.HTTPError, urllib.error.URLError, ValueError) as error:
+                diagnostics_path.write_text(str(error))
+                event = self._event(
+                    spec,
+                    1,
+                    "FAILED",
+                    {"phase": "model_binding", "diagnostics_ref": str(diagnostics_path)},
+                )
+                package = ReturnPackage("FAILED", str(error), (), (), str(log_path))
+                return AdapterResult("", (event,), package)
+        command = [
+            self._binary,
+            "--profile",
+            "headless",
+            "--patch",
+            str(patch_path),
+            "--json",
+        ]
+        if existing_handle is not None:
+            command.extend(["--session-id", existing_handle])
+        command.append(self._prompt(spec, task))
+        environment = os.environ.copy()
+        environment["CCR_BASE_URL"] = self._ccr_base_url
+        environment["CCR_CLIENT"] = "dsh"
+        environment["CCR_SESSION_ID"] = spec.session_id
+        environment["DSH_PERMISSION_MODE"] = self._permission_mode(spec.permissions)
+        if self._ccr_token is not None:
+            environment["CCR_TOKEN"] = self._ccr_token
+        try:
+            process = subprocess.run(
+                command,
+                cwd=spec.cwd,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=300,
+            )
+            stdout = process.stdout
+            stderr = process.stderr
+            returncode = process.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout = error.stdout.decode() if isinstance(error.stdout, bytes) else (error.stdout or "")
+            stderr = error.stderr.decode() if isinstance(error.stderr, bytes) else (error.stderr or "")
+            returncode = 124
+        log_path.write_text(stdout)
+        diagnostics_path.write_text(stderr)
+        events, handle, final_text = self._normalize(stdout, spec)
+        after = self._files(spec.cwd)
+        changed_files = tuple(sorted(after - before))
+        payload = self._read_final(final_text)
+        tests = tuple(
+            TestResult(str(item.get("command", "")), bool(item.get("passed")), str(item.get("output", "")))
+            for item in payload.get("tests", [])
+            if isinstance(item, dict)
+        )
+        passed_commands = {item.command for item in tests if item.passed}
+        accepted = returncode == 0 and all(command in passed_commands for command in task.acceptance_commands)
+        status = "READY_FOR_REVIEW" if accepted else "FAILED"
+        terminal_payload: dict[str, Any]
+        if accepted:
+            terminal_payload = {"changed_files": changed_files}
+        else:
+            terminal_payload = {"returncode": returncode, "diagnostics_ref": str(diagnostics_path)}
+        events.append(self._event(spec, len(events) + 1, status, terminal_payload))
+        package = ReturnPackage(
+            status,
+            str(payload.get("summary", final_text)),
+            changed_files,
+            tests,
+            str(log_path),
+        )
+        return AdapterResult(handle or existing_handle or "", tuple(events), package)
+
+    @staticmethod
+    def _permission_mode(permissions: tuple[str, ...]) -> str:
+        if "danger-full-access" in permissions:
+            return "danger-full-access"
+        if "workspace-write" in permissions:
+            return "workspace-write"
+        return "read-only"
+
+    def _bind_model(self, spec: WorkerSessionSpec) -> None:
+        body = json.dumps({
+            "sessionKey": f"dsh:{spec.session_id}",
+            "targetModel": spec.model_binding,
+            "reason": f"MRLC task {spec.task_id} model binding",
+        }).encode()
+        headers = {
+            "content-type": "application/json",
+            "x-cc-switch-client": "dsh",
+            "x-ccr-session-id": spec.session_id,
+        }
+        if self._ccr_token is not None:
+            headers["authorization"] = f"Bearer {self._ccr_token}"
+        request = urllib.request.Request(
+            f"{self._ccr_base_url}/__ccr/model-control/v1/switch",
+            data=body,
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode())
+        if not isinstance(payload, dict) or payload.get("success") is not True:
+            raise ValueError(f"CCR rejected model binding: {payload}")
+
+    @staticmethod
+    def _files(cwd: Path) -> set[str]:
+        return {str(path.relative_to(cwd)) for path in cwd.rglob("*") if path.is_file()}
+
+    @staticmethod
+    def _ccr_patch() -> str:
+        return (
+            "- id: agent-default-model\n"
+            "  config:\n"
+            "    provider: ccr\n"
+            "    model: router-managed\n"
+        )
+
+    @staticmethod
+    def _prompt(spec: WorkerSessionSpec, task: TaskPackage) -> str:
+        commands = "\n".join(f"- {command}" for command in task.acceptance_commands)
+        return (
+            f"Task {spec.task_id}: {task.objective}\n"
+            f"Run and report these acceptance commands:\n{commands}\n"
+            "Complete the work in the current directory. Do not commit. The result is for parent review. "
+            "Your final answer must be only JSON with keys summary and tests. Each tests item must contain "
+            "command, passed, and output."
+        )
+
+    def _normalize(
+        self,
+        output: str,
+        spec: WorkerSessionSpec,
+    ) -> tuple[list[StandardWorkerEvent], str, str]:
+        events: list[StandardWorkerEvent] = []
+        handle = ""
+        final_text = ""
+        for line in output.splitlines():
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("type")
+            if kind == "session":
+                handle = str(item.get("sessionId", ""))
+                events.append(self._event(spec, len(events) + 1, "STARTED", {"handle": handle}))
+            elif kind == "status":
+                events.append(self._event(spec, len(events) + 1, "PROGRESS", self._private_payload(item)))
+            elif kind == "tool_call":
+                events.append(self._event(spec, len(events) + 1, "TOOL_CALL_STARTED", self._private_payload(item)))
+            elif kind == "tool_result":
+                events.append(self._event(spec, len(events) + 1, "TOOL_CALL_FINISHED", self._private_payload(item)))
+            elif kind in {"thinking", "text"}:
+                events.append(self._event(spec, len(events) + 1, "PROGRESS", self._private_payload(item)))
+            elif kind == "final":
+                final_text = str(item.get("text", ""))
+        return events, handle, final_text
+
+    @staticmethod
+    def _private_payload(item: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in item.items() if key != "type"}
+
+    @staticmethod
+    def _read_final(text: str) -> dict[str, Any]:
+        stripped = text.strip()
+        candidates = [stripped]
+        candidates.extend(
+            match.group(1).strip()
+            for match in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.DOTALL)
+        )
+        for candidate in candidates:
+            try:
+                payload = json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict):
+                return payload
+        return {"summary": text, "tests": []}
+
+    @staticmethod
+    def _event(
+        spec: WorkerSessionSpec,
+        sequence: int,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> StandardWorkerEvent:
+        return StandardWorkerEvent(
+            f"{spec.session_id}:{spec.task_id}:{sequence}",
+            sequence,
+            event_type,
+            payload,
+        )

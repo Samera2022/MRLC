@@ -1,0 +1,37 @@
+{
+  "gate": "G4-partial-pass",
+  "recorded_at": "2026-10-06",
+  "adapter": "adapters.dsh.DshAdapter",
+  "dsh_commit": "cb00a17a27",
+  "ccr_base_url": "http://127.0.0.1:3456",
+  "session_handle": "session-76d24948-5454-4613-bb7d-2e058d3c0b72",
+  "model_binding": "[限时免费kiro-free]claude-sonnet-4-5",
+  "resolved_provider": "kbq::openai_chat_completions",
+  "resolved_model": "claude-sonnet-4-5",
+  "ccr_request_log_ids": [6751, 6752, 6754, 6755],
+  "status": "READY_FOR_REVIEW",
+  "changed_files": ["result.txt"],
+  "test_evidence": {
+    "command": "cat result.txt",
+    "passed": true,
+    "output": "dsh-through-ccr"
+  },
+  "result_text": "dsh-through-ccr\n",
+  "fresh_route_recheck": {
+    "session_handle": "session-31146626-5ed2-4219-b2cf-adcd7eb1b7d1",
+    "ccr_request_log_ids": [6836, 6838, 6839, 6840, 6841, 6843],
+    "status_codes": [200, 200, 200, 200, 200, 200],
+    "resolved_provider": "kbq::openai_chat_completions",
+    "resolved_model": "claude-sonnet-4-5",
+    "result_text": "dsh-through-ccr-live\n",
+    "events_ref": "completion-evidence/e2e/dev_dsh/g4-dsh-ccr-live-events.jsonl",
+    "observation": "CCR routing passed; workspace-write shell sandbox was unavailable, so file content was independently verified from the workspace."
+  },
+  "remaining_contracts": [
+    "attach/resume",
+    "park/cancel",
+    "crash/reattach",
+    "cursor reconciliation",
+    "fencing"
+  ]
+}
