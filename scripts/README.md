@@ -93,3 +93,13 @@ cxa agents  # Connects to the same daemon
 - `pros_docs/cxa-daemon-fix.md` - Daemon mode restoration details
 - `pros_docs/toolkit-scripts-guide.md` - Complete usage guide
 - `AGENTS.md` § 8 - Development quick reference
+
+### Completion verification
+
+```bash
+./scripts/verify-completion --environment acceptance
+```
+
+The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
+and R-001-R-036 entry, validates referenced evidence files and optional SHA-256
+digests, and exits non-zero until the evidence supports `COMPLETE`.

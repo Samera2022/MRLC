@@ -8,6 +8,7 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,13 +16,17 @@ from adapters.contract import (
     AdapterResult,
     AttachResult,
     CancelResult,
+    DispatchReceipt,
     ParkResult,
     ReturnPackage,
     StandardWorkerEvent,
     TaskPackage,
     TestResult,
     WorkerHealth,
+    WorkerCapabilities,
     WorkerSessionSpec,
+    worker_spec_from_dict,
+    worker_spec_to_dict,
 )
 from adapters.process_io import capture_file_process, capture_process
 from adapters.worker_state import WorkerRunStore
@@ -46,16 +51,47 @@ class DshAdapter:
         self._results: dict[str, AdapterResult] = {}
         self._errors: dict[str, BaseException] = {}
 
-    def start(self, spec: WorkerSessionSpec, task: TaskPackage) -> str:
+    def capabilities(self) -> WorkerCapabilities:
+        return WorkerCapabilities(
+            "dsh", ("read-only", "workspace-write", "danger-full-access")
+        )
+
+    def start(self, spec: WorkerSessionSpec, task: TaskPackage | None = None) -> str:
         if self._state_store is None:
             raise RuntimeError("worker state store is not configured")
         handle = f"dsh:{spec.session_id}:{spec.task_id}"
+        if task is None:
+            self._store().register_session(
+                "dsh", spec, handle, {"spec": worker_spec_to_dict(spec)}
+            )
+            return handle
+        self._start_thread(handle, spec, task)
+        return handle
+
+    def send_task(
+        self, handle: str, task: TaskPackage, *, fencing_token: int
+    ) -> DispatchReceipt:
+        metadata = self._store().metadata(handle, fencing_token)
+        spec_value = metadata.get("spec")
+        if not isinstance(spec_value, dict):
+            raise RuntimeError(f"worker session {handle} has no persisted spec")
+        spec = worker_spec_from_dict(spec_value)
+        cursor = self._store().attach(handle, fencing_token).last_sequence
+        spec = replace(spec, event_cursor=cursor)
+        self._start_thread(
+            handle, spec, task, existing_handle=self._store().native_handle(handle, fencing_token)
+        )
+        return DispatchReceipt(handle, True, cursor)
+
+    def _start_thread(
+        self, handle: str, spec: WorkerSessionSpec, task: TaskPackage,
+        *, existing_handle: str | None = None,
+    ) -> None:
         thread = threading.Thread(
-            target=self._run_managed, args=(handle, spec, task), daemon=True
+            target=self._run_managed, args=(handle, spec, task, existing_handle), daemon=True
         )
         self._threads[handle] = thread
         thread.start()
-        return handle
 
     def wait(self, handle: str, *, timeout: float | None = None) -> AdapterResult:
         thread = self._threads.get(handle)
@@ -69,11 +105,12 @@ class DshAdapter:
         return self._results[handle]
 
     def _run_managed(
-        self, handle: str, spec: WorkerSessionSpec, task: TaskPackage
+        self, handle: str, spec: WorkerSessionSpec, task: TaskPackage,
+        existing_handle: str | None = None,
     ) -> None:
         try:
             result = self.run(
-                spec, task, _managed_handle=handle
+                spec, task, existing_handle=existing_handle, _managed_handle=handle
             )
             attached = self._store().attach(handle, spec.lease_token)
             if attached.status == "CANCELLED":
@@ -154,12 +191,13 @@ class DshAdapter:
                 {
                     "log_path": str(log_path), "diagnostics_path": str(diagnostics_path),
                     "cwd": str(spec.cwd), "before_files": sorted(before),
+                    "spec": worker_spec_to_dict(spec),
                 },
             )
             captured = capture_file_process(
                 process, timeout=300, stdout_path=log_path, stderr_path=diagnostics_path,
                 on_stdout_line=lambda index, line: self._observe_line(
-                    _managed_handle, spec.lease_token, index, line
+                    _managed_handle, spec.lease_token, spec.event_cursor, index, line
                 ),
             )
         stdout = captured.stdout
@@ -187,9 +225,12 @@ class DshAdapter:
         )
         passed_commands = {item.command for item in tests if item.passed}
         accepted = returncode == 0 and all(command in passed_commands for command in task.acceptance_commands)
-        status = "READY_FOR_REVIEW" if accepted else "FAILED"
+        blocked = _managed_handle is not None and self._store().has_event_type_after(
+            _managed_handle, spec.lease_token, "TASK_BLOCKED", spec.event_cursor
+        )
+        status = "READY_FOR_REVIEW" if accepted else ("TASK_BLOCKED" if blocked else "FAILED")
         terminal_payload: dict[str, Any]
-        if accepted:
+        if status == "READY_FOR_REVIEW":
             terminal_payload = {"changed_files": list(changed_files)}
         else:
             terminal_payload = {"returncode": returncode, "diagnostics_ref": str(diagnostics_path)}
@@ -204,6 +245,7 @@ class DshAdapter:
             changed_files,
             tests,
             str(log_path),
+            artifact_refs=(str(log_path), str(diagnostics_path), str(patch_path)),
         )
         result = AdapterResult(_managed_handle or handle or existing_handle or "", tuple(events), package)
         if _managed_handle is not None:
@@ -254,7 +296,7 @@ class DshAdapter:
         return self._state_store
 
     def _observe_line(
-        self, handle: str, fencing_token: int, line_index: int, line: str
+        self, handle: str, fencing_token: int, event_cursor: int, line_index: int, line: str
     ) -> None:
         try:
             payload = json.loads(line)
@@ -262,8 +304,16 @@ class DshAdapter:
             return
         if not isinstance(payload, dict):
             return
-        event_id = f"{handle}:line:{line_index}"
+        event_id = f"{handle}:cursor:{event_cursor}:line:{line_index}"
         event_type = payload.get("type")
+        if event_type == "mrlc.workflow":
+            workflow_event = payload.get("event")
+            workflow_payload = payload.get("payload")
+            if isinstance(workflow_event, str) and isinstance(workflow_payload, dict):
+                self._store().observe_event(
+                    handle, fencing_token, event_id, workflow_event, workflow_payload
+                )
+            return
         if event_type == "session":
             self._store().observe_event(
                 handle, fencing_token, event_id, "STARTED",
@@ -293,7 +343,7 @@ class DshAdapter:
         log_path = Path(str(metadata["log_path"]))
         output = log_path.read_text()
         for index, line in enumerate(output.splitlines(keepends=True)):
-            self._observe_line(handle, fencing_token, index, line)
+            self._observe_line(handle, fencing_token, spec.event_cursor, index, line)
         _events, _native_handle, final_text = self._normalize(output, spec)
         payload = self._read_final(final_text)
         tests = tuple(
@@ -306,7 +356,10 @@ class DshAdapter:
         changed_files = tuple(sorted(self._files(spec.cwd) - before))
         status = "READY_FOR_REVIEW" if accepted else "FAILED"
         package = ReturnPackage(
-            status, str(payload.get("summary", final_text)), changed_files, tests, str(log_path)
+            status, str(payload.get("summary", final_text)), changed_files, tests, str(log_path),
+            artifact_refs=(
+                str(log_path), str(metadata["diagnostics_path"]),
+            ),
         )
         self._store().finalize(
             handle, fencing_token, package,

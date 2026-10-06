@@ -94,12 +94,66 @@ class WorkerRunStore:
                 ),
             )
 
+    def register_session(
+        self, adapter: str, spec: WorkerSessionSpec, handle: str, metadata: dict[str, object]
+    ) -> None:
+        package = ReturnPackage("IDLE", "worker session is ready", (), (), "")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO worker_runs(
+                    handle, adapter, session_id, task_id, fencing_token, status, result_json,
+                    pid, process_start_ticks, checkpoint_ref, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, 'IDLE', ?, NULL, NULL, NULL, ?)
+                ON CONFLICT(handle) DO UPDATE SET
+                    adapter = excluded.adapter, session_id = excluded.session_id,
+                    task_id = excluded.task_id, fencing_token = excluded.fencing_token,
+                    status = 'IDLE', result_json = excluded.result_json,
+                    pid = NULL, process_start_ticks = NULL, checkpoint_ref = NULL,
+                    metadata_json = excluded.metadata_json
+                """,
+                (
+                    handle, adapter, spec.session_id, spec.task_id, spec.lease_token,
+                    json.dumps(asdict(package), sort_keys=True),
+                    json.dumps(metadata, sort_keys=True),
+                ),
+            )
+
     def metadata(self, handle: str, fencing_token: int) -> dict[str, object]:
         row = self._run(handle, fencing_token)
         value = json.loads(str(row["metadata_json"]))
         if not isinstance(value, dict):
             raise TypeError(f"worker metadata for {handle} is not an object")
         return value
+
+    def has_event_type_after(
+        self, handle: str, fencing_token: int, event_type: str, cursor: int
+    ) -> bool:
+        self._run(handle, fencing_token)
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM worker_events WHERE handle = ? AND event_type = ? AND sequence > ? LIMIT 1",
+                (handle, event_type, cursor),
+            ).fetchone()
+        return row is not None
+
+    def native_handle(self, handle: str, fencing_token: int) -> str | None:
+        self._run(handle, fencing_token)
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT payload_json FROM worker_events
+                WHERE handle = ? AND event_type = 'STARTED'
+                ORDER BY sequence DESC LIMIT 1
+                """,
+                (handle,),
+            ).fetchone()
+        if row is None:
+            return None
+        payload = json.loads(str(row[0]))
+        native = payload.get("handle") if isinstance(payload, dict) else None
+        return native if isinstance(native, str) and native else None
 
     def mark_checkpoint(
         self, handle: str, fencing_token: int, checkpoint_ref: str
@@ -148,10 +202,15 @@ class WorkerRunStore:
                 "UPDATE worker_runs SET status = ?, result_json = ? WHERE handle = ?",
                 (package.status, json.dumps(asdict(package), sort_keys=True), handle),
             )
-            self._append_event(
-                connection, handle, fencing_token, package.status, terminal_payload,
-                event_id=f"{handle}:terminal:{package.status}",
-            )
+            latest = connection.execute(
+                "SELECT event_type FROM worker_events WHERE handle = ? ORDER BY sequence DESC LIMIT 1",
+                (handle,),
+            ).fetchone()
+            if latest is None or str(latest[0]) != package.status:
+                self._append_event(
+                    connection, handle, fencing_token, package.status, terminal_payload,
+                    event_id=f"{handle}:terminal:{package.status}",
+                )
 
     def record(
         self,
@@ -270,6 +329,9 @@ class WorkerRunStore:
             tuple(payload["changed_files"]),
             tuple(TestResult(**item) for item in payload["tests"]),
             str(payload["log_ref"]),
+            tuple(payload.get("patch_refs", ())),
+            tuple(payload.get("commit_refs", ())),
+            tuple(payload.get("artifact_refs", ())),
         )
 
     def health(self, handle: str, fencing_token: int) -> WorkerHealth:

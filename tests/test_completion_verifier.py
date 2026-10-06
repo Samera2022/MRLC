@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from scripts.verify_completion import audit_completion
+
+
+def _write_manifest(root: Path, *, gate_status: str = "PASS") -> None:
+    evidence = root / "completion-evidence" / "gates" / "g0.json"
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text(json.dumps({"gate": gate_status, "requirements": ["R-001"]}))
+    manifest = {
+        "prd_version": "2.0",
+        "commit": "abc123",
+        "gates": {f"G{i}": "PASS" for i in range(13)},
+        "requirements": {
+            f"R-{i:03d}": {"gate": "G0", "evidence": ["completion-evidence/gates/g0.json"]}
+            for i in range(1, 37)
+        },
+    }
+    (root / "completion-evidence" / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n"
+    )
+
+
+def test_audit_rejects_partial_gate_evidence(tmp_path: Path) -> None:
+    _write_manifest(tmp_path, gate_status="G0-partial-pass")
+
+    result = audit_completion(tmp_path)
+
+    assert result.status == "FAIL"
+    assert any("partial" in failure for failure in result.failures)
+
+
+def test_audit_accepts_complete_manifest_with_matching_evidence(tmp_path: Path) -> None:
+    _write_manifest(tmp_path)
+
+    result = audit_completion(tmp_path)
+
+    assert result.status == "COMPLETE"
+    assert result.failures == ()
+
+
+def test_audit_reports_missing_manifest_as_in_progress(tmp_path: Path) -> None:
+    result = audit_completion(tmp_path)
+
+    assert result.status == "IN_PROGRESS"
+    assert "completion-evidence/manifest.json is missing" in result.failures

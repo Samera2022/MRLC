@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+GATES = tuple(f"G{i}" for i in range(13))
+REQUIREMENTS = tuple(f"R-{i:03d}" for i in range(1, 37))
+
+
+@dataclass(frozen=True)
+class AuditResult:
+    status: str
+    failures: tuple[str, ...]
+    passed_gates: tuple[str, ...] = ()
+
+
+def audit_completion(root: Path) -> AuditResult:
+    evidence_root = root / "completion-evidence"
+    manifest_path = evidence_root / "manifest.json"
+    if not manifest_path.is_file():
+        return AuditResult("IN_PROGRESS", ("completion-evidence/manifest.json is missing",))
+
+    failures: list[str] = []
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        return AuditResult("FAIL", (f"invalid manifest: {error}",))
+    if not isinstance(manifest, dict):
+        return AuditResult("FAIL", ("manifest must be a JSON object",))
+
+    if manifest.get("prd_version") != "2.0":
+        failures.append("manifest prd_version must be 2.0")
+    gate_map = manifest.get("gates")
+    if not isinstance(gate_map, dict):
+        failures.append("manifest gates must be an object")
+        gate_map = {}
+    passed_gates: list[str] = []
+    for gate in GATES:
+        status = gate_map.get(gate)
+        if status != "PASS":
+            failures.append(f"{gate} is not PASS: {status!r}")
+        else:
+            passed_gates.append(gate)
+
+    requirement_map = manifest.get("requirements")
+    if not isinstance(requirement_map, dict):
+        failures.append("manifest requirements must be an object")
+        requirement_map = {}
+    for requirement in REQUIREMENTS:
+        entry = requirement_map.get(requirement)
+        if not isinstance(entry, dict):
+            failures.append(f"{requirement} is missing from manifest")
+            continue
+        refs = entry.get("evidence")
+        if not isinstance(refs, list) or not refs:
+            failures.append(f"{requirement} has no evidence references")
+            continue
+        for ref in refs:
+            _verify_evidence(root, requirement, ref, entry, failures)
+
+    if any("BLOCKED_EXTERNAL" in failure for failure in failures):
+        status = "BLOCKED_EXTERNAL"
+    elif failures:
+        status = "FAIL"
+    else:
+        status = "COMPLETE"
+    return AuditResult(status, tuple(failures), tuple(passed_gates))
+
+
+def _verify_evidence(
+    root: Path,
+    requirement: str,
+    ref: Any,
+    manifest_entry: dict[str, Any],
+    failures: list[str],
+) -> None:
+    if not isinstance(ref, str):
+        failures.append(f"{requirement} has a non-string evidence reference")
+        return
+    path = root / ref
+    if not path.is_file():
+        failures.append(f"{requirement} evidence is missing: {ref}")
+        return
+    digest_map = manifest_entry.get("sha256", {})
+    expected = digest_map.get(ref) if isinstance(digest_map, dict) else None
+    if expected is not None:
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != expected:
+            failures.append(f"{requirement} evidence hash mismatch: {ref}")
+    try:
+        payload = json.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return
+    if not isinstance(payload, dict):
+        failures.append(f"{requirement} evidence is not an object: {ref}")
+        return
+    gate = payload.get("gate")
+    if isinstance(gate, str) and gate != "PASS":
+        failures.append(f"{requirement} evidence gate is not PASS: {gate} ({ref})")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify MRLC PRD v2.0 completion evidence")
+    parser.add_argument("--environment", default="acceptance")
+    args = parser.parse_args(argv)
+    result = audit_completion(Path(__file__).resolve().parents[1])
+    print(json.dumps({"environment": args.environment, "status": result.status,
+                      "passed_gates": list(result.passed_gates),
+                      "failures": list(result.failures)}, indent=2))
+    return 0 if result.status == "COMPLETE" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
