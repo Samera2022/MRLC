@@ -7,3 +7,8 @@
 pros_docs/
 pros_scripts/
 deprecated
+
+# Python test and runtime residue
+__pycache__/
+*.py[cod]
+.pytest_cache/
