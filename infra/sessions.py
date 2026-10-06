@@ -74,11 +74,23 @@ class SessionRegistry:
 
     def bind_runtime(self, session_id: str, runtime_adapter: str, model_binding: str) -> Session:
         with self._connect() as connection:
-            connection.execute(
-                "UPDATE sessions SET runtime_adapter = ?, model_binding = ? WHERE session_id = ?",
-                (runtime_adapter, model_binding, session_id),
-            )
-        return self.get(session_id)
+            return self.bind_runtime_in_connection(connection, session_id, runtime_adapter, model_binding)
+
+    def bind_runtime_in_connection(
+        self,
+        connection: sqlite3.Connection,
+        session_id: str,
+        runtime_adapter: str,
+        model_binding: str,
+    ) -> Session:
+        connection.execute(
+            "UPDATE sessions SET runtime_adapter = ?, model_binding = ? WHERE session_id = ?",
+            (runtime_adapter, model_binding, session_id),
+        )
+        row = connection.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"unknown session: {session_id}")
+        return self._session_from_row(row)
 
     def snapshot(self, session_id: str, snapshot: dict[str, Any]) -> Session:
         with self._connect() as connection:

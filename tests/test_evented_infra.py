@@ -106,6 +106,23 @@ def test_project_and_session_creation_roll_back_with_event_failure(tmp_path, mon
         assert connection.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
 
 
+def test_session_binding_rolls_back_when_event_append_fails(tmp_path, monkeypatch) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    project = infra.create_project("demo", actor_id="owner")
+    session = infra.create_session(SessionSpec(project.project_id, "codex", "owner"), actor_id="owner")
+
+    def fail_append(*_args, **_kwargs):
+        raise RuntimeError("event append failed")
+
+    monkeypatch.setattr(infra.events, "append_in_connection", fail_append)
+    with pytest.raises(RuntimeError, match="event append failed"):
+        infra.bind_session(session.session_id, "codex", "local_176b", actor_id="owner")
+
+    restored = infra.sessions.get(session.session_id)
+    assert restored.runtime_adapter is None
+    assert restored.model_binding is None
+
+
 def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:
     infra = EventedInfra(tmp_path / "infra.sqlite3")
     issue = infra.create_issue(Issue("ISS-1", "prj-1", "choose route", "soft", "engineer", True, True), actor_id="engineer")

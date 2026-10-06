@@ -95,17 +95,22 @@ class EventedInfra:
         return session
 
     def bind_session(self, session_id: str, runtime_adapter: str, model_binding: str, *, actor_id: str) -> Session:
-        session = self.sessions.bind_runtime(session_id, runtime_adapter, model_binding)
-        self.events.append(
-            self.event(
-                session.project_id,
-                "SESSION_BOUND",
-                {"runtime_adapter": runtime_adapter, "model_binding": model_binding},
-                actor_id=actor_id,
-                session_id=session.session_id,
-                idempotency_key=f"session:{session.session_id}:bound:{runtime_adapter}:{model_binding}",
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            session = self.sessions.bind_runtime_in_connection(
+                connection, session_id, runtime_adapter, model_binding
             )
-        )
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    session.project_id,
+                    "SESSION_BOUND",
+                    {"runtime_adapter": runtime_adapter, "model_binding": model_binding},
+                    actor_id=actor_id,
+                    session_id=session.session_id,
+                    idempotency_key=f"session:{session.session_id}:bound:{runtime_adapter}:{model_binding}",
+                ),
+            )
         return session
 
     def create_task(self, spec: TaskSpec, *, actor_id: str) -> Task:
