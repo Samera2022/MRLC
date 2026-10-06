@@ -64,3 +64,32 @@ def test_model_gateway_returns_route_without_project_state_write() -> None:
     assert result.model == "local_176b"
     assert result.project_id == "prj_one"
     assert gateway.project_state_writes == []
+
+
+def test_model_gateway_is_idempotent_across_restart_and_records_fallback(tmp_path) -> None:
+    database = tmp_path / "gateway.sqlite"
+    first = ModelGateway(
+        {"fast": ["fast_backend", "local_176b"]},
+        unavailable_models={"fast_backend"},
+        database_path=database,
+    )
+    request = ModelRequest("fast", "consult", "prj_one", "idem-restart")
+
+    result = first.invoke(request)
+    restarted = ModelGateway(
+        {"fast": ["fast_backend", "local_176b"]},
+        unavailable_models={"fast_backend"},
+        database_path=database,
+    )
+    replay = restarted.invoke(request)
+
+    assert result == replay
+    assert result.model == "local_176b"
+    assert result.fallback_reason == "fast_backend unavailable"
+
+
+def test_model_gateway_rejects_hard_budget_before_invocation() -> None:
+    gateway = ModelGateway({"fast": ["local_176b"]}, hard_budget=1)
+
+    with pytest.raises(RuntimeError, match="budget"):
+        gateway.invoke(ModelRequest("fast", "consult", "prj_one", "idem-budget", estimated_cost=2))
