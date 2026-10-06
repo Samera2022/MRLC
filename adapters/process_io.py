@@ -65,20 +65,23 @@ def capture_file_process(
     stdout_path: Path,
     stderr_path: Path,
     timeout: float,
-    on_stdout_line: Callable[[str], None] | None = None,
+    on_stdout_line: Callable[[int, str], None] | None = None,
 ) -> CapturedProcess:
     deadline = time.monotonic() + timeout
+    line_index = 0
     with stdout_path.open() as stdout_stream:
         while True:
             line = stdout_stream.readline()
             if line:
                 if on_stdout_line is not None:
-                    on_stdout_line(line)
+                    on_stdout_line(line_index, line)
+                line_index += 1
                 continue
             if process.poll() is not None:
                 for remaining in stdout_stream:
                     if on_stdout_line is not None:
-                        on_stdout_line(remaining)
+                        on_stdout_line(line_index, remaining)
+                    line_index += 1
                 break
             if time.monotonic() >= deadline:
                 process.kill()

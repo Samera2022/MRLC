@@ -153,13 +153,13 @@ class DshAdapter:
                 "dsh", spec, _managed_handle, process.pid,
                 {
                     "log_path": str(log_path), "diagnostics_path": str(diagnostics_path),
-                    "cwd": str(spec.cwd),
+                    "cwd": str(spec.cwd), "before_files": sorted(before),
                 },
             )
             captured = capture_file_process(
                 process, timeout=300, stdout_path=log_path, stderr_path=diagnostics_path,
-                on_stdout_line=lambda line: self._capture_checkpoint(
-                    _managed_handle, spec.lease_token, line
+                on_stdout_line=lambda index, line: self._observe_line(
+                    _managed_handle, spec.lease_token, index, line
                 ),
             )
         stdout = captured.stdout
@@ -206,7 +206,12 @@ class DshAdapter:
             str(log_path),
         )
         result = AdapterResult(_managed_handle or handle or existing_handle or "", tuple(events), package)
-        if self._state_store is not None:
+        if _managed_handle is not None:
+            self._store().finalize(_managed_handle, spec.lease_token, package, terminal_payload)
+            result = AdapterResult(
+                _managed_handle, self._store().events(_managed_handle, 0, spec.lease_token), package
+            )
+        elif self._state_store is not None:
             self._state_store.record("dsh", spec, result)
         return result
 
@@ -248,16 +253,66 @@ class DshAdapter:
             raise RuntimeError("worker state store is not configured")
         return self._state_store
 
-    def _capture_checkpoint(self, handle: str, fencing_token: int, line: str) -> None:
+    def _observe_line(
+        self, handle: str, fencing_token: int, line_index: int, line: str
+    ) -> None:
         try:
             payload = json.loads(line)
         except json.JSONDecodeError:
             return
-        if not isinstance(payload, dict) or payload.get("type") not in {"checkpoint", "checkpointed"}:
+        if not isinstance(payload, dict):
+            return
+        event_id = f"{handle}:line:{line_index}"
+        event_type = payload.get("type")
+        if event_type == "session":
+            self._store().observe_event(
+                handle, fencing_token, event_id, "STARTED",
+                {"handle": str(payload.get("sessionId", ""))},
+            )
+            return
+        if event_type not in {"checkpoint", "checkpointed"}:
             return
         checkpoint_ref = payload.get("checkpointRef", payload.get("checkpoint_ref"))
         if isinstance(checkpoint_ref, str) and checkpoint_ref:
-            self._store().mark_checkpoint(handle, fencing_token, checkpoint_ref)
+            self._store().observe_checkpoint(
+                handle, fencing_token, checkpoint_ref, event_id=event_id
+            )
+
+    def reconcile(
+        self, handle: str, *, spec: WorkerSessionSpec, task: TaskPackage, fencing_token: int
+    ) -> AdapterResult:
+        health = self.health(handle, fencing_token=fencing_token)
+        if health.alive:
+            raise RuntimeError(f"worker {handle} is still alive")
+        if health.status in {"CANCELLED", "FAILED", "READY_FOR_REVIEW", "COMPLETED"}:
+            return AdapterResult(
+                handle, self.events(handle, cursor=0, fencing_token=fencing_token),
+                self.collect_result(handle, fencing_token=fencing_token),
+            )
+        metadata = self._store().metadata(handle, fencing_token)
+        log_path = Path(str(metadata["log_path"]))
+        output = log_path.read_text()
+        for index, line in enumerate(output.splitlines(keepends=True)):
+            self._observe_line(handle, fencing_token, index, line)
+        _events, _native_handle, final_text = self._normalize(output, spec)
+        payload = self._read_final(final_text)
+        tests = tuple(
+            TestResult(str(item.get("command", "")), bool(item.get("passed")), str(item.get("output", "")))
+            for item in payload.get("tests", []) if isinstance(item, dict)
+        )
+        passed = {item.command for item in tests if item.passed}
+        accepted = bool(final_text) and all(command in passed for command in task.acceptance_commands)
+        before = {str(item) for item in metadata.get("before_files", [])}
+        changed_files = tuple(sorted(self._files(spec.cwd) - before))
+        status = "READY_FOR_REVIEW" if accepted else "FAILED"
+        package = ReturnPackage(
+            status, str(payload.get("summary", final_text)), changed_files, tests, str(log_path)
+        )
+        self._store().finalize(
+            handle, fencing_token, package,
+            {"changed_files": list(changed_files)} if accepted else {"reason": "reconciliation failed"},
+        )
+        return AdapterResult(handle, self.events(handle, cursor=0, fencing_token=fencing_token), package)
 
     @staticmethod
     def _permission_mode(permissions: tuple[str, ...]) -> str:

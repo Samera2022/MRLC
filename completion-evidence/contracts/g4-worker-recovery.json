@@ -4,7 +4,7 @@
   "contract": "worker-attach-cursor-fencing",
   "adapters": ["codex", "dsh"],
   "test_command": "python3 -m pytest -q tests/contract/test_worker_recovery.py",
-  "test_result": "8 passed in worker recovery; 111 passed full suite",
+  "test_result": "10 passed in worker recovery; 113 passed full suite",
   "verified": [
     "completed-run attach",
     "cursor replay",
@@ -27,9 +27,16 @@
     ,"managed worker park and resume before completion"
     ,"worker-owned durable stdout and stderr artifacts"
     ,"persisted invocation artifact metadata"
+    ,"stable observed event idempotency keys"
+    ,"Codex and DSH post-crash result reconciliation"
+    ,"structured acceptance validation during reconciliation"
   ],
   "remaining": [
-    "reconcile API rebuilding events and return package after runtime restart"
+    "capabilities and send_task contract",
+    "Need Expert, Need User, and Block Resume events",
+    "Context Rollover",
+    "Permission Denial",
+    "Worktree isolation"
   ],
   "authority_note": "WorkerRunStore is a rebuildable adapter replay cache; Infra remains the formal state source."
 }

@@ -104,6 +104,14 @@ class WorkerRunStore:
     def mark_checkpoint(
         self, handle: str, fencing_token: int, checkpoint_ref: str
     ) -> None:
+        self.observe_checkpoint(
+            handle, fencing_token, checkpoint_ref,
+            event_id=f"{handle}:checkpoint:{checkpoint_ref}",
+        )
+
+    def observe_checkpoint(
+        self, handle: str, fencing_token: int, checkpoint_ref: str, *, event_id: str
+    ) -> None:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             self._run_in(connection, handle, fencing_token)
@@ -113,7 +121,36 @@ class WorkerRunStore:
             )
             self._append_event(
                 connection, handle, fencing_token, "CHECKPOINTED",
-                {"checkpoint_ref": checkpoint_ref},
+                {"checkpoint_ref": checkpoint_ref}, event_id=event_id,
+            )
+
+    def observe_event(
+        self, handle: str, fencing_token: int, event_id: str, event_type: str,
+        payload: dict[str, object],
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._run_in(connection, handle, fencing_token)
+            self._append_event(
+                connection, handle, fencing_token, event_type, payload, event_id=event_id
+            )
+
+    def finalize(
+        self, handle: str, fencing_token: int, package: ReturnPackage,
+        terminal_payload: dict[str, object],
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = self._run_in(connection, handle, fencing_token)
+            if str(row["status"]) == "CANCELLED":
+                return
+            connection.execute(
+                "UPDATE worker_runs SET status = ?, result_json = ? WHERE handle = ?",
+                (package.status, json.dumps(asdict(package), sort_keys=True), handle),
+            )
+            self._append_event(
+                connection, handle, fencing_token, package.status, terminal_payload,
+                event_id=f"{handle}:terminal:{package.status}",
             )
 
     def record(
@@ -355,8 +392,14 @@ class WorkerRunStore:
 
     def _append_event(
         self, connection: sqlite3.Connection, handle: str, fencing_token: int,
-        event_type: str, payload: dict[str, object],
+        event_type: str, payload: dict[str, object], *, event_id: str | None = None,
     ) -> None:
+        if event_id is not None:
+            existing = connection.execute(
+                "SELECT 1 FROM worker_events WHERE event_id = ?", (event_id,)
+            ).fetchone()
+            if existing is not None:
+                return
         row = connection.execute(
             "SELECT COALESCE(MAX(sequence), 0) FROM worker_events WHERE handle = ?",
             (handle,),
@@ -369,7 +412,7 @@ class WorkerRunStore:
             ) VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
-                handle, sequence, f"{handle}:{sequence}:{event_type.lower()}", event_type,
+                handle, sequence, event_id or f"{handle}:{sequence}:{event_type.lower()}", event_type,
                 json.dumps(payload, sort_keys=True), fencing_token,
             ),
         )

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from adapters.codex.adapter import CodexAdapter
+from adapters.contract import TaskPackage, WorkerSessionSpec
 from adapters.dsh.adapter import DshAdapter
 from adapters.worker_state import WorkerRunStore
 
@@ -92,3 +93,120 @@ def _wait_for_exit(pid: int) -> None:
 
         time.sleep(0.01)
     raise AssertionError(f"worker process {pid} did not exit")
+
+
+@pytest.mark.parametrize("kind", ["codex", "dsh"])
+def test_runtime_crash_reconciles_completed_managed_worker(tmp_path: Path, kind: str) -> None:
+    database = tmp_path / "managed.sqlite"
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    binary = tmp_path / f"reconcile-{kind}"
+    _write_reconcile_worker(binary, kind)
+    handle_file = tmp_path / "handle.txt"
+    launcher = subprocess.run(
+        [
+            sys.executable, "-c", _managed_launcher_script(),
+            kind, str(binary), str(database), str(workspace), str(handle_file),
+        ],
+        cwd=Path(__file__).parents[2],
+        check=False,
+    )
+    assert launcher.returncode == 19
+    handle = handle_file.read_text()
+    spec = _managed_spec(workspace)
+    adapter = (
+        CodexAdapter(binary, state_store=WorkerRunStore(database))
+        if kind == "codex"
+        else DshAdapter(
+            binary, ccr_base_url="http://127.0.0.1:3456",
+            state_store=WorkerRunStore(database),
+        )
+    )
+    for _ in range(200):
+        if not adapter.health(handle, fencing_token=41).alive:
+            break
+        import time
+
+        time.sleep(0.01)
+    else:
+        raise AssertionError("orphan worker did not finish")
+
+    result = adapter.reconcile(
+        handle, spec=spec, task=TaskPackage("complete", ("check",)), fencing_token=41
+    )
+
+    assert result.handle == handle
+    assert result.return_package.status == "READY_FOR_REVIEW"
+    assert result.return_package.tests[0].command == "check"
+    assert result.return_package.tests[0].passed is True
+    assert adapter.attach(handle, fencing_token=41).status == "READY_FOR_REVIEW"
+    assert [event.event_type for event in result.events][0] == "STARTED"
+    assert [event.event_type for event in result.events][-1] == "READY_FOR_REVIEW"
+
+
+def _managed_spec(workspace: Path) -> WorkerSessionSpec:
+    return WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-reconcile", task_id="tsk-reconcile",
+        role_id="engineer", profile_id="dev", cwd=workspace,
+        model_binding="router-managed", context_ref="ctx-1",
+        permissions=("workspace-write",), lease_token=41, event_cursor=0,
+    )
+
+
+def _write_reconcile_worker(path: Path, kind: str) -> None:
+    session_event = (
+        "{'type':'thread.started','thread_id':'native-reconcile'}"
+        if kind == "codex"
+        else "{'type':'session','sessionId':'native-reconcile'}"
+    )
+    final_event = (
+        "{'type':'turn.completed','usage':{}}"
+        if kind == "codex"
+        else "{'type':'final','text':json.dumps(result)}"
+    )
+    path.write_text(
+        f"""#!/usr/bin/env python3
+import json, pathlib, sys, time
+args=sys.argv
+result={{'summary':'reconciled','tests':[{{'command':'check','passed':True,'output':'ok'}}]}}
+print(json.dumps({session_event}), flush=True)
+print(json.dumps({{'type':'checkpoint','checkpointRef':'checkpoint://reconcile/1'}}), flush=True)
+time.sleep(0.3)
+if {kind!r} == 'codex':
+    pathlib.Path(args[args.index('-o')+1]).write_text(json.dumps(result))
+print(json.dumps({final_event}), flush=True)
+"""
+    )
+    path.chmod(0o755)
+
+
+def _managed_launcher_script() -> str:
+    return """
+import os, sys, time
+from pathlib import Path
+from adapters.codex.adapter import CodexAdapter
+from adapters.contract import TaskPackage, WorkerSessionSpec
+from adapters.dsh.adapter import DshAdapter
+from adapters.worker_state import WorkerRunStore
+kind, binary, database, workspace, handle_file = sys.argv[1:]
+store = WorkerRunStore(database)
+adapter = CodexAdapter(binary, state_store=store) if kind == 'codex' else DshAdapter(
+    binary, ccr_base_url='http://127.0.0.1:3456', state_store=store
+)
+if kind == 'dsh': adapter._bind_model = lambda _spec: None
+spec = WorkerSessionSpec(
+    project_id='prj-1', session_id='ses-reconcile', task_id='tsk-reconcile', role_id='engineer',
+    profile_id='dev', cwd=Path(workspace), model_binding='router-managed', context_ref='ctx-1',
+    permissions=('workspace-write',), lease_token=41, event_cursor=0,
+)
+handle = adapter.start(spec, TaskPackage('complete', ('check',)))
+Path(handle_file).write_text(handle)
+for _ in range(200):
+    try:
+        if store.metadata(handle, 41).get('log_path') and store.attach(handle, 41).last_sequence > 0:
+            break
+    except KeyError:
+        pass
+    time.sleep(0.005)
+os._exit(19)
+"""
