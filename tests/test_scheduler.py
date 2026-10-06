@@ -72,3 +72,18 @@ def test_unknown_park_decision_is_rejected() -> None:
     scheduler = Scheduler(capacity=1)
     with pytest.raises(ValueError):
         scheduler.park("missing", "invalid", "reason")
+
+
+def test_scheduler_state_survives_controller_restart(tmp_path) -> None:
+    database = tmp_path / "scheduler.sqlite"
+    first = Scheduler(capacity=1, database_path=database)
+    first.enqueue(SessionMeta("ses_one", "prj_one", priority=10))
+    first.enqueue(SessionMeta("ses_two", "prj_one", priority=5))
+    assert first.dispatch(now=100).session_id == "ses_one"
+
+    restarted = Scheduler(capacity=1, database_path=database)
+
+    assert restarted.slot_state("ses_one") == "ACTIVE"
+    assert restarted.dispatch(now=100) is None
+    restarted.park("ses_one", ParkDecision.ACCEPT, "controller restart")
+    assert restarted.dispatch(now=101).session_id == "ses_two"
