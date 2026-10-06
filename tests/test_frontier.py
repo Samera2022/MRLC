@@ -62,3 +62,16 @@ def test_review_accepts_only_owner_and_completed_return() -> None:
     accepted = service.review(result.request_id, "ses_owner", "ACCEPT", completed=True)
 
     assert accepted.review_state == "ACCEPTED"
+
+
+def test_frontier_review_survives_service_restart(tmp_path) -> None:
+    database = tmp_path / "frontier.sqlite"
+    first = FrontierService(FrontierPolicy(allow_delegation=True, budget=10), database_path=database)
+    result = first.execute(
+        FrontierRequest("prj_one", "tsk_parent", "ses_owner", "deep_reasoning", FrontierMode.DELEGATE, 2)
+    )
+
+    restarted = FrontierService(FrontierPolicy(allow_delegation=True, budget=10), database_path=database)
+    accepted = restarted.review(result.request_id, "ses_owner", "ACCEPT", completed=True)
+
+    assert accepted.review_state == "ACCEPTED"

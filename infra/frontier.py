@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
+import sqlite3
+from pathlib import Path
 from uuid import uuid4
 
 
@@ -43,9 +45,13 @@ class FrontierResult:
 
 
 class FrontierService:
-    def __init__(self, policy: FrontierPolicy) -> None:
+    def __init__(self, policy: FrontierPolicy, database_path: str | Path | None = None) -> None:
         self.policy = policy
+        self._database_path = str(database_path) if database_path is not None else None
         self._requests: dict[str, FrontierResult] = {}
+        if self._database_path is not None:
+            self._initialize_persistence()
+            self._load_requests()
 
     def execute(self, request: FrontierRequest) -> FrontierResult:
         if request.mode is FrontierMode.CONSULT:
@@ -62,6 +68,7 @@ class FrontierService:
                 budget_used=request.budget,
             )
             self._requests[result.request_id] = result
+            self._persist(result)
             return result
 
         if not self.policy.allow_delegation:
@@ -83,6 +90,7 @@ class FrontierService:
             budget_used=request.budget,
         )
         self._requests[result.request_id] = result
+        self._persist(result)
         return result
 
     def review(self, request_id: str, reviewer_session_id: str, decision: str, completed: bool) -> FrontierResult:
@@ -101,5 +109,70 @@ class FrontierService:
         state = {"ACCEPT": "ACCEPTED", "REWORK": "REWORK", "REJECT": "REJECTED"}[decision]
         updated = replace(result, review_state=state)
         self._requests[request_id] = updated
+        self._persist(updated)
         return updated
 
+    def _connect(self) -> sqlite3.Connection:
+        if self._database_path is None:
+            raise RuntimeError("frontier persistence is not configured")
+        connection = sqlite3.connect(self._database_path, timeout=30.0)
+        connection.execute("PRAGMA busy_timeout = 30000")
+        return connection
+
+    def _initialize_persistence(self) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS frontier_requests (
+                    request_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    owner_session_id TEXT NOT NULL,
+                    task_owner_session_id TEXT NOT NULL,
+                    child_session_id TEXT,
+                    advice TEXT,
+                    return_contract TEXT,
+                    review_state TEXT NOT NULL,
+                    budget_used INTEGER NOT NULL
+                )
+                """
+            )
+
+    def _persist(self, result: FrontierResult) -> None:
+        if self._database_path is None:
+            return
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO frontier_requests(
+                    request_id, project_id, mode, owner_session_id, task_owner_session_id,
+                    child_session_id, advice, return_contract, review_state, budget_used
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO UPDATE SET review_state = excluded.review_state
+                """,
+                (
+                    result.request_id, result.project_id, str(result.mode),
+                    result.owner_session_id, result.task_owner_session_id,
+                    result.child_session_id, result.advice, result.return_contract,
+                    result.review_state, result.budget_used,
+                ),
+            )
+
+    def _load_requests(self) -> None:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT request_id, project_id, mode, owner_session_id, task_owner_session_id, "
+                "child_session_id, advice, return_contract, review_state, budget_used "
+                "FROM frontier_requests"
+            ).fetchall()
+        self._requests = {
+            str(row[0]): FrontierResult(
+                request_id=str(row[0]), project_id=str(row[1]), mode=FrontierMode(str(row[2])),
+                owner_session_id=str(row[3]), task_owner_session_id=str(row[4]),
+                child_session_id=None if row[5] is None else str(row[5]),
+                advice=None if row[6] is None else str(row[6]),
+                return_contract=None if row[7] is None else str(row[7]),
+                review_state=str(row[8]), budget_used=int(row[9]),
+            )
+            for row in rows
+        }
