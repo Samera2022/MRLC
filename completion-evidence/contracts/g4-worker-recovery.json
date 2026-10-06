@@ -22,9 +22,11 @@
     ,"managed start and wait"
     ,"cross-instance cancellation"
     ,"cancelled terminal state overwrite protection"
+    ,"streaming stdout and stderr capture"
+    ,"explicit live checkpoint projection"
+    ,"managed worker park and resume before completion"
   ],
   "remaining": [
-    "real harness checkpoint streaming before completion",
     "real harness output reconciliation after runtime restart"
   ],
   "authority_note": "WorkerRunStore is a rebuildable adapter replay cache; Infra remains the formal state source."

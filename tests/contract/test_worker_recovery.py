@@ -54,6 +54,7 @@ args=sys.argv
 if {kind!r} == 'codex':
     pathlib.Path(args[args.index('-o')+1]).write_text(json.dumps({{'summary':'done','tests':[]}}))
 print(json.dumps({session_event}), flush=True)
+print(json.dumps({{'type':'checkpoint','checkpointRef':'checkpoint://managed/1'}}), flush=True)
 time.sleep(30)
 """
     )
@@ -207,6 +208,15 @@ def test_managed_start_registers_real_process_and_cancel_converges(tmp_path, kin
         time.sleep(0.01)
     else:
         raise AssertionError("managed worker was not registered")
+    for _ in range(100):
+        parked = adapter.request_park(handle, deadline_seconds=5, fencing_token=31)
+        if parked.disposition == "READY":
+            break
+        time.sleep(0.01)
+    else:
+        raise AssertionError("managed worker checkpoint was not projected")
+    assert parked.checkpoint_ref == "checkpoint://managed/1"
+    assert adapter.resume_parked(handle, fencing_token=31).status == "RUNNING"
 
     reattached = (
         CodexAdapter(binary, state_store=WorkerRunStore(database))

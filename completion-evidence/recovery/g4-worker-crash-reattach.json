@@ -15,7 +15,6 @@
   "recorded_at": "2026-10-06T13:33:52.052161+00:00",
   "remaining": [
     "wire real Codex and DSH run processes into process registration",
-    "stream real worker checkpoints before process completion",
     "reconcile real harness output after runtime restart"
   ],
   "scenario": "shared worker process park resume cancel crash reattach primitive",

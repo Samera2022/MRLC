@@ -23,6 +23,7 @@ from adapters.contract import (
     WorkerHealth,
     WorkerSessionSpec,
 )
+from adapters.process_io import capture_process
 from adapters.worker_state import WorkerRunStore
 
 
@@ -143,13 +144,15 @@ class DshAdapter:
         )
         if _managed_handle is not None:
             self._store().register_process("dsh", spec, _managed_handle, process.pid)
-        try:
-            stdout, stderr = process.communicate(timeout=300)
-            returncode = process.returncode
-        except subprocess.TimeoutExpired:
-            process.kill()
-            stdout, stderr = process.communicate()
-            returncode = 124
+        captured = capture_process(
+            process, timeout=300,
+            on_stdout_line=None if _managed_handle is None else lambda line: self._capture_checkpoint(
+                _managed_handle, spec.lease_token, line
+            ),
+        )
+        stdout = captured.stdout
+        stderr = captured.stderr
+        returncode = captured.returncode
         if _managed_handle is not None:
             attached = self._store().attach(_managed_handle, spec.lease_token)
             if attached.status == "CANCELLED":
@@ -231,6 +234,17 @@ class DshAdapter:
         if self._state_store is None:
             raise RuntimeError("worker state store is not configured")
         return self._state_store
+
+    def _capture_checkpoint(self, handle: str, fencing_token: int, line: str) -> None:
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            return
+        if not isinstance(payload, dict) or payload.get("type") not in {"checkpoint", "checkpointed"}:
+            return
+        checkpoint_ref = payload.get("checkpointRef", payload.get("checkpoint_ref"))
+        if isinstance(checkpoint_ref, str) and checkpoint_ref:
+            self._store().mark_checkpoint(handle, fencing_token, checkpoint_ref)
 
     @staticmethod
     def _permission_mode(permissions: tuple[str, ...]) -> str:
