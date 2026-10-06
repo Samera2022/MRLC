@@ -55,3 +55,17 @@ def test_primary_rollover_preserves_identity_goals_and_candidates() -> None:
 def test_belief_candidate_requires_evidence() -> None:
     with pytest.raises(ValueError, match="evidence"):
         BeliefCandidate("cand_1", "actor_1", "likes tea", (), 0.7)
+
+
+def test_belief_candidate_survives_plugin_restart(tmp_path) -> None:
+    database = tmp_path / "a2cm.sqlite"
+    first = A2CMPlugin(database_path=database)
+    candidate = first.observe(
+        Observation("obs_restart", "actor_1", "I prefer coffee", "memory:mem_2", 0.7),
+        source="fast_tool",
+    )
+
+    restarted = A2CMPlugin(database_path=database)
+    promoted = restarted.promote(candidate.candidate_id, "primary")
+
+    assert promoted.status == "PROMOTED"

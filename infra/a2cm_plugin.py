@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import sqlite3
+from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +55,12 @@ class RolloverState:
 
 
 class A2CMPlugin:
-    def __init__(self) -> None:
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._database_path = str(database_path) if database_path is not None else None
         self._candidates: dict[str, BeliefCandidate] = {}
+        if self._database_path is not None:
+            self._initialize_persistence()
+            self._load_candidates()
 
     def observe(self, observation: Observation, source: str) -> BeliefCandidate:
         if source not in {"fast_tool", "primary", "frontier"}:
@@ -67,6 +73,7 @@ class A2CMPlugin:
             confidence=observation.confidence,
         )
         self._candidates[candidate.candidate_id] = candidate
+        self._persist(candidate)
         return candidate
 
     def promote(self, candidate_id: str, actor: str) -> BeliefCandidate:
@@ -78,6 +85,7 @@ class A2CMPlugin:
             raise KeyError(f"unknown belief candidate: {candidate_id}") from error
         promoted = replace(candidate, status="PROMOTED")
         self._candidates[candidate_id] = promoted
+        self._persist(promoted)
         return promoted
 
     @staticmethod
@@ -88,3 +96,61 @@ class A2CMPlugin:
     def rollover(state: RolloverState) -> RolloverState:
         return state
 
+    def _connect(self) -> sqlite3.Connection:
+        if self._database_path is None:
+            raise RuntimeError("A2CM persistence is not configured")
+        connection = sqlite3.connect(self._database_path, timeout=30.0)
+        connection.execute("PRAGMA busy_timeout = 30000")
+        return connection
+
+    def _initialize_persistence(self) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS a2cm_candidates (
+                    candidate_id TEXT PRIMARY KEY,
+                    actor_id TEXT NOT NULL,
+                    statement TEXT NOT NULL,
+                    evidence_refs_json TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    status TEXT NOT NULL
+                )
+                """
+            )
+
+    def _persist(self, candidate: BeliefCandidate) -> None:
+        if self._database_path is None:
+            return
+        import json
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO a2cm_candidates(
+                    candidate_id, actor_id, statement, evidence_refs_json, confidence, status
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(candidate_id) DO UPDATE SET
+                    status = excluded.status
+                """,
+                (
+                    candidate.candidate_id, candidate.actor_id, candidate.statement,
+                    json.dumps(candidate.evidence_refs), candidate.confidence, candidate.status,
+                ),
+            )
+
+    def _load_candidates(self) -> None:
+        import json
+
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT candidate_id, actor_id, statement, evidence_refs_json, confidence, status "
+                "FROM a2cm_candidates"
+            ).fetchall()
+        self._candidates = {
+            str(row[0]): BeliefCandidate(
+                candidate_id=str(row[0]), actor_id=str(row[1]), statement=str(row[2]),
+                evidence_refs=tuple(json.loads(str(row[3]))), confidence=float(row[4]),
+                status=str(row[5]),
+            )
+            for row in rows
+        }
