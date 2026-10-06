@@ -69,10 +69,26 @@ def test_fencing_rejects_old_holder_after_reacquire(tmp_path) -> None:
     first = store.acquire_lease("slot-1", "worker-a", now=0, ttl=10)
     store.release_lease("slot-1", "worker-a", first.fencing_token)
     second = store.acquire_lease("slot-1", "worker-b", now=11, ttl=10)
+    assert second.fencing_token > first.fencing_token
 
     with pytest.raises(StaleFence):
         store.assert_fence("slot-1", "worker-a", first.fencing_token, now=11)
     store.assert_fence("slot-1", "worker-b", second.fencing_token, now=11)
+
+
+def test_inbox_rolls_back_effect_when_consumer_fails(tmp_path) -> None:
+    store = ConsistencyStore(tmp_path / "consistency.sqlite3")
+    with sqlite3.connect(tmp_path / "consistency.sqlite3") as connection:
+        connection.execute("CREATE TABLE effects (id TEXT PRIMARY KEY)")
+
+    def apply(connection: sqlite3.Connection, payload: dict[str, object]) -> dict[str, object]:
+        connection.execute("INSERT INTO effects(id) VALUES (?)", (payload["id"],))
+        raise RuntimeError("consumer crashed")
+
+    with pytest.raises(RuntimeError, match="consumer crashed"):
+        store.consume("worker", "msg-1", {"id": "msg-1"}, apply)
+    with sqlite3.connect(tmp_path / "consistency.sqlite3") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM effects").fetchone()[0] == 0
 
 
 def test_saga_transitions_are_explicit_and_idempotent(tmp_path) -> None:

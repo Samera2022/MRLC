@@ -343,7 +343,10 @@ class ConsistencyStore:
     def release_lease(self, resource_id: str, holder_id: str, fencing_token: int) -> None:
         with self._connect() as connection:
             self._check_fence(connection, resource_id, holder_id, fencing_token, None)
-            connection.execute("DELETE FROM consistency_leases WHERE resource_id = ?", (resource_id,))
+            connection.execute(
+                "UPDATE consistency_leases SET holder_id = '', expires_at = 0 WHERE resource_id = ?",
+                (resource_id,),
+            )
 
     def assert_fence(self, resource_id: str, holder_id: str, fencing_token: int, now: float) -> None:
         with self._connect() as connection:
