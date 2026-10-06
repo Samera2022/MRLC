@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+REQUIRED_DIRECTORIES = (
+    "infra/identity",
+    "infra/events",
+    "infra/history",
+    "infra/sessions",
+    "infra/tasks",
+    "infra/project_bank",
+    "infra/memory",
+    "infra/retrieval",
+    "infra/evidence",
+    "infra/artifacts",
+    "infra/mcp",
+    "infra/skills",
+    "infra/context",
+    "infra/resources",
+    "infra/audit",
+    "infra/persistence",
+    "runtime/roles",
+    "runtime/capabilities",
+    "runtime/profiles",
+    "runtime/tasks",
+    "runtime/sessions",
+    "runtime/delegation",
+    "runtime/scheduler",
+    "runtime/policies",
+    "runtime/context",
+    "runtime/review",
+    "runtime/recovery",
+    "templates/owner_executor",
+    "templates/pm_engineer",
+    "templates/parent_child",
+    "templates/consult_integrate",
+    "templates/delegate_review",
+    "gateway/ccr/catalog",
+    "gateway/ccr/routing",
+    "gateway/ccr/providers",
+    "gateway/ccr/streaming",
+    "gateway/ccr/invocation",
+    "gateway/ccr/budget",
+    "gateway/ccr/usage",
+    "adapters/codex",
+    "adapters/dsh",
+    "adapters/git",
+    "adapters/build_test",
+    "adapters/local_models",
+    "adapters/frontier",
+    "plugins/dev/profile",
+    "plugins/dev/schemas",
+    "plugins/dev/policies",
+    "plugins/dev/projections",
+    "plugins/dev/workflows",
+    "plugins/dev/ui",
+    "plugins/a2cm/profile",
+    "plugins/a2cm/schemas",
+    "plugins/a2cm/policies",
+    "plugins/a2cm/projections",
+    "plugins/a2cm/adapters",
+    "plugins/a2cm/workflows",
+    "plugins/a2cm/ui",
+    "ui/project",
+    "ui/sessions",
+    "ui/tasks",
+    "ui/scheduler",
+    "ui/decisions",
+    "ui/frontier",
+    "ui/budget",
+    "ui/observability",
+    "ui/admin",
+    "migrations/infra",
+    "migrations/ccr",
+    "migrations/a2cm",
+    "migrations/legacy",
+    "operations/config",
+    "operations/deployment",
+    "operations/monitoring",
+    "operations/backup",
+    "operations/runbooks",
+    "tests/unit",
+    "tests/contract/infra",
+    "tests/contract/providers",
+    "tests/contract/codex",
+    "tests/contract/dsh",
+    "tests/contract/a2cm",
+    "tests/integration",
+    "tests/scenarios",
+    "tests/e2e/dev_codex",
+    "tests/e2e/dev_dsh",
+    "tests/e2e/frontier",
+    "tests/e2e/a2cm",
+    "tests/e2e/shared_load",
+    "tests/chaos",
+    "tests/recovery",
+    "scripts/migrate",
+    "scripts/verify-infra",
+    "scripts/verify-contracts",
+    "scripts/verify-e2e",
+    "completion-evidence/gates",
+    "completion-evidence/contracts",
+    "completion-evidence/integration",
+    "completion-evidence/e2e",
+    "completion-evidence/chaos",
+    "completion-evidence/recovery",
+    "completion-evidence/migration",
+)
+
+
+def main() -> int:
+    missing = [path for path in REQUIRED_DIRECTORIES if not (ROOT / path).is_dir()]
+    if missing:
+        print("missing required directories:")
+        print("\n".join(missing))
+        return 1
+    print(f"repository structure ok: {len(REQUIRED_DIRECTORIES)} directories")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
