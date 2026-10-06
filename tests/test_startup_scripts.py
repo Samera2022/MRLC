@@ -9,13 +9,33 @@ ROOT = Path(__file__).parents[1]
 
 
 def test_startup_scripts_exist_and_show_help() -> None:
-    for name in ("start-codex", "start-dsh", "start-infra"):
+    for name in (
+        "start-cli-proxy",
+        "start-codex",
+        "start-ccr",
+        "start-dsh",
+        "start-infra",
+        "start-platform",
+    ):
         script = ROOT / "scripts" / name
         assert script.is_file()
         assert os.access(script, os.X_OK)
         result = subprocess.run([str(script), "--help"], capture_output=True, text=True, check=False)
         assert result.returncode == 0, result.stderr
         assert "Usage" in result.stdout
+
+
+def test_platform_dry_run_lists_required_components() -> None:
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "start-platform"), "--dry-run", "--worker", "none"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    for launcher in ("start-infra", "start-cli-proxy", "start-ccr"):
+        assert launcher in result.stdout
 
 
 def test_infra_server_health_endpoint(tmp_path) -> None:

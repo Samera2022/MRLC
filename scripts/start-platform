@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  SOURCE_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$SOURCE_DIR/$SOURCE"
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+WORKER="none"
+DRY_RUN=0
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/start-platform [--worker codex|dsh|none] [--dry-run]
+
+Starts the MRLC service chain: Infra, CLIProxyAPI, and CCR.
+Optionally starts one interactive Worker adapter in the foreground.
+Logs are written under .mrlc/run/.
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --worker)
+      [[ $# -ge 2 ]] || { printf 'start-platform: --worker requires a value\n' >&2; exit 2; }
+      WORKER="$2"
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'start-platform: unknown argument: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$WORKER" in
+  codex|dsh|none) ;;
+  *) printf 'start-platform: unsupported worker: %s\n' "$WORKER" >&2; exit 2 ;;
+esac
+
+SERVICES=(start-infra start-cli-proxy start-ccr)
+if [[ $DRY_RUN -eq 1 ]]; then
+  printf 'MRLC startup plan:\n'
+  for service in "${SERVICES[@]}"; do
+    printf '  %s/%s\n' "$SCRIPT_DIR" "$service"
+  done
+  if [[ "$WORKER" != "none" ]]; then
+    printf '  %s/start-%s\n' "$SCRIPT_DIR" "$WORKER"
+  fi
+  exit 0
+fi
+
+RUN_DIR="$ROOT_DIR/.mrlc/run"
+mkdir -p "$RUN_DIR"
+PIDS=()
+
+cleanup() {
+  local pid
+  for pid in "${PIDS[@]:-}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait "${PIDS[@]:-}" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+for service in "${SERVICES[@]}"; do
+  printf 'start-platform: starting %s\n' "$service"
+  "$SCRIPT_DIR/$service" >"$RUN_DIR/$service.log" 2>&1 &
+  PIDS+=("$!")
+done
+
+if [[ "$WORKER" != "none" ]]; then
+  "$SCRIPT_DIR/start-$WORKER"
+else
+  wait -n "${PIDS[@]}"
+fi
