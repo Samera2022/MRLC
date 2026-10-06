@@ -46,7 +46,7 @@ Infra API、CCR Provider、Codex、DSH、Git/Test、A2CM Cognitive Adapter。
 | E2E-02 | UI → PM → Engineer → DSH → Git/Test → PM | 真代码修改并验收 |
 | E2E-03 | Engineer → CCR → Frontier CONSULT → Engineer | Advice 被显式整合 |
 | E2E-04 | Engineer → Runtime Child → CCR Frontier DELEGATE → Worktree → Review | Artifact 经 Review 集成 |
-| E2E-05 | A2CM Primary → 27B Need Judge → Infra Retrieval → Primary | 真实检索和整合 |
+| E2E-05 | A2CM Primary → Fast Cognition Need Judge → Infra Retrieval → Primary | 真实 Profile 路由、检索和整合；当前 Backend 可为 176B |
 | E2E-06 | A2CM Primary → Frontier DELEGATE → Primary | 报告不直接写长期状态 |
 | E2E-07 | Dev+A2CM → Scheduler capacity=2 | 共享负载、公平和交互优先 |
 | E2E-08 | Runtime crash → restart → Worker reattach | 任务继续且不重复副作用 |

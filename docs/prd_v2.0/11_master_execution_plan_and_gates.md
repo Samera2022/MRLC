@@ -65,7 +65,7 @@
 
 - 考古并收缩 CCR；
 - 实现真实 Provider Adapter；
-- 本地 27B/176B 与 Frontier；
+- 本地 Fast Cognition/高质量认知 Profile 与 Frontier；
 - Streaming/Cancel/Fallback/Unknown/Usage/Budget。
 
 ## 8. G4 — Real Workers
@@ -79,7 +79,7 @@
 
 - Role/Profile/Task/Session/Delegation；
 - Scheduler/Lease；
-- 27B Tool；
+- Fast Cognition Agent Tool；
 - Frontier CONSULT/DELEGATE；
 - Review、WAIT_USER、Rollover。
 

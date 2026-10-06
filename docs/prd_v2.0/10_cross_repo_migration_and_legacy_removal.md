@@ -92,7 +92,7 @@ Dev/A2CM 测试项目全部走新链路；监测错误、延迟、差异和资�
 - Worker 绕过 Runtime 创建 Child；
 - UI 直接改状态；
 - 未版本化跨仓 payload；
-- hard-coded `27B=PM`、`176B=Engineer` 等映射；
+- hard-coded `model/profile=role`、`provider=role`、`harness=role` 等映射；
 - 关键路径 stub/fake/NotImplemented；
 - 无 removal Gate 的 Feature Flag。
 

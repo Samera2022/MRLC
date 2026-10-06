@@ -12,7 +12,7 @@
 | R-006 | 跨系统流程使用 Saga | G2 | Saga 状态与补偿测试 |
 | R-007 | CCR 只做 Provider Gateway | G3/G10 | Writer 扫描、架构测试 |
 | R-008 | 至少一个真实 Provider | G3 | request id、usage、trace |
-| R-009 | 本地 27B/176B 真实调用 | G3/G5 | 调用与结果证据 |
+| R-009 | Fast Cognition 与本地 176B 高质量认知 Profile 真实调用 | G3/G5 | Profile、候选 Backend、最终 Backend、回退原因、调用与结果证据 |
 | R-010 | Frontier CONSULT 真实运行 | G3/G5 | Advice+整合决定 |
 | R-011 | Frontier DELEGATE 真实运行 | G3/G5/G6 | Child/Worktree/Review |
 | R-012 | Provider UNKNOWN 可对账 | G2/G3 | 故障注入和 reconciliation |
@@ -23,7 +23,7 @@
 | R-017 | Role/Model/Harness 解耦 | G5 | 替换与架构测试 |
 | R-018 | Task/Slot 状态正交 | G5 | Park/Resume 场景 |
 | R-019 | Child Complete 必须 Review | G5 | Rework/Accept 测试 |
-| R-020 | 27B 输出只是候选 | G5/G7 | 越权写入拒绝 |
+| R-020 | Fast Cognition 输出只是候选 | G5/G7 | 越权写入拒绝 |
 | R-021 | Dev 完整真实 E2E | G6 | 13 场景与 E2E-01–04 |
 | R-022 | A2CM 完整真实 E2E | G7 | 14 场景与 E2E-05–06 |
 | R-023 | A2CM 无平行通用 Memory | G7/G10 | Writer/Store 扫描 |

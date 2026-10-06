@@ -62,7 +62,7 @@ User Request
 → PM 建立 Requirement + AcceptanceContract
 → Engineer 形成技术计划与 CodingTasks
 → Codex/DSH 实现
-→ 可选 27B / Local Child / Frontier
+→ 可选受管理子代理 / Frontier
 → Engineer Review、集成和技术验收
 → Functional QA
 → PM 功能验收
@@ -75,7 +75,7 @@ User Request
 
 1. PM 与 Engineer 使用两个持久 176B Logical Session 完成小型真实项目修改；
 2. 同一任务分别通过 Codex 和 DSH 完成等价类型工作；
-3. Engineer 调用 27B 筛选日志并自行整合；
+3. Engineer 调用受管理子代理筛选日志并自行整合，子代理结果必须经过 Engineer Review；
 4. Frontier CONSULT 后由本地 Engineer 实现；
 5. Frontier DELEGATE 在独立 Worktree 实现、测试并返回，Engineer Review；
 6. Child HARD_BLOCKING，Parent Park 后恢复；

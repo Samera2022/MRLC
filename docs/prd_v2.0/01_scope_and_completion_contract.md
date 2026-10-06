@@ -64,7 +64,7 @@ Infra Core + Agent Runtime + Delegation Framework
 - Task/Session/Delegation；
 - Owner–Executor 与 Parent–Child；
 - Scheduler 与资源租约；
-- 27B Tool；
+- Fast Cognition Agent Tool；
 - Frontier CONSULT/DELEGATE；
 - Review/Rework/Accept；
 - WAIT_USER 与安全 fallback。

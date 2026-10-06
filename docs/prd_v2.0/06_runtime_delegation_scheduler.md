@@ -66,7 +66,9 @@ Relation 生命周期：REQUESTED、ACTIVE、RETURNED、IN_REVIEW、ACCEPTED、R
 - Owner Review 后接受、返工或拒绝；
 - 嵌套时原 Executor 可成为局部 Owner，但权限不自动升级。
 
-## 6. 27B Agent-as-a-Tool
+## 6. Fast Cognition Agent-as-a-Tool
+
+Fast Cognition 是能力与路由 Profile，不绑定具体模型参数规模。当前可由 176B Backend 代替；未来可以切换到满足低成本、低延迟要求的其他模型，而不改变 Runtime Contract。
 
 - task-scoped/ephemeral；
 - 输入最小化；
@@ -99,7 +101,7 @@ Relation 生命周期：REQUESTED、ACTIVE、RETURNED、IN_REVIEW、ACCEPTED、R
 
 - 本地 176B Pool `active_capacity=2`；
 - PM/Engineer/A2CM 是 Logical Session，不固定占 Slot；
-- 27B 工具不占 176B Slot；
+- Fast Cognition 的资源占用由实际 Backend 决定；路由到 176B 时占用 176B Slot，路由到独立 Backend 时使用对应资源域；
 - Frontier 不占本地 Slot，但受 API 并发与预算限制。
 
 调度输入：priority、weight、age、dependency、interactive、deadline、estimated cost、family relation、return credit、park safety。
@@ -139,7 +141,7 @@ Persistent Session 接近阈值时：
 ## 11. G5 验收
 
 - 使用测试 Profile 跑通 Owner–Executor、Parent–Child、Review/Rework；
-- 27B Tool 与 176B Session 真实运行；
+- Fast Cognition Tool 与 176B Session 真实运行；Fast Cognition 路由到 176B 时必须正确计入 Slot；
 - CONSULT/DELEGATE 真实运行；
 - capacity=2 下多 Logical Session 可 Park/Resume；
 - starvation、thrashing、crash/lease recovery 测试通过；

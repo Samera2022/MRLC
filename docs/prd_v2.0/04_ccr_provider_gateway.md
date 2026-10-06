@@ -9,9 +9,11 @@ CCR 只负责：
 - 路由、Fallback、Retry、Circuit Breaker；
 - Streaming、Cancel、Status；
 - Usage、Token、费用和速率限制；
-- 本地 27B/176B 与远端 Frontier 的调用适配。
+- 本地 Fast Cognition/高质量认知 Profile 与远端 Frontier 的调用适配。
 
 CCR 不负责 Task Owner、Project Bank、Memory、Session 生命周期、Child Review 或完成判定。
+
+Fast Cognition 表示低成本、低延迟、质量较低的模型能力档位，不绑定具体参数规模、模型名称或 Provider。CCR 根据 Profile、可用性和预算选择实际 Backend；当前没有独立 Fast Cognition Backend 时，可以显式回退到 176B，并记录候选、最终选择和回退原因。
 
 ## 2. 标准接口
 
@@ -73,8 +75,8 @@ reconcile(invocation_id) -> ReconciliationResult
 
 最终验收至少需要：
 
-1. 一个真实本地 27B 调用；
-2. 一个真实本地 176B 调用；
+1. 一个真实 Fast Cognition Profile 调用；实际 Backend 可以是 176B，但必须记录 Profile、最终 Backend 和路由原因；
+2. 一个真实本地 176B 高质量认知 Profile 调用；
 3. 一个已配置 Frontier 的真实 CONSULT；
 4. 开启权限后，一个真实 Frontier DELEGATE；
 5. Streaming 正常结束；

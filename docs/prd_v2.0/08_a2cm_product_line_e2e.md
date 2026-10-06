@@ -19,7 +19,7 @@ A2CM 不拥有第二套通用 History、Memory、Retrieval、Session 或 Schedul
 
 ### Fast Cognition
 
-27B task-scoped 工具：Need Judge、结构化抽取、候选情绪/意图、摘要、Query decomposition。输出只是候选。
+Fast Cognition task-scoped 工具：Need Judge、结构化抽取、候选情绪/意图、摘要、Query decomposition。输出只是候选。Fast Cognition 是模型能力 Profile，不绑定具体参数规模；当前可以由 176B Backend 承载，未来可以切换到满足低成本、低延迟要求的其他模型。
 
 ### Deliberation Expert
 
@@ -82,7 +82,7 @@ Rollover 验证：
 9. 隐私过滤阻止无关敏感 Context 外发；
 10. Primary 被 Park/Resume 后继续；
 11. Session Rollover 保持主体连续；
-12. Retrieval/27B/Frontier 分别故障时安全降级；
+12. Retrieval/Fast Cognition/Frontier 分别故障时安全降级；
 13. A2CM 与 Dev 同时竞争两个 176B Slot，不饿死且交互优先可控；
 14. 删除 A2CM Plugin 后 Infra/Dev 保持可用。
 
@@ -98,7 +98,7 @@ Rollover 验证：
 - 通用 Memory 只有 Infra 一套正式实现；
 - A2CM 领域状态必须经过提升门；
 - Primary 连续性和 Rollover 证据完整；
-- Frontier/27B 不能越权写长期状态；
+- Frontier/Fast Cognition 不能越权写长期状态；
 - 隐私和最小披露测试通过；
 - Dev/A2CM 共享负载测试通过；
 - A2CM 专用语义未渗入 Core。

@@ -42,7 +42,7 @@
 - Role、Capability、Model、Provider 与 Harness 解耦。
 - PM–Engineer 是 Delegation Framework 上的 Workflow Template，不是 Core 中的两个硬编码类。
 - Dev 与 A2CM 是 `Profile + Policy + Schema + Adapter` 产品插件，不复制 Core。
-- 176B 是默认高质量本地认知资源；27B 是廉价 Agent-as-a-Tool；Frontier 支持 CONSULT 和 DELEGATE。
+- 176B 是默认高质量本地认知资源；Fast Cognition 是低成本、低延迟、质量较低的模型能力档位，不绑定具体参数规模或 Backend，当前可回退到 176B；Frontier 支持 CONSULT 和 DELEGATE。
 - Frontier DELEGATE 创建受管理 Child；Child 不直接合并主线或写正式长期认知状态。
 - Project Bank 正式事实不可静默改写；新决定通过 superseding DEC 表达。
 
