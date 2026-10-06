@@ -10,7 +10,6 @@ From the MRLC repository root:
 
 ```bash
 scripts/start-infra --port 8787
-scripts/start-cli-proxy
 scripts/start-ccr
 scripts/start-codex
 scripts/start-dsh --port 3081
@@ -18,13 +17,16 @@ scripts/start-platform --worker codex
 ```
 
 `start-infra` launches the current Infra bootstrap service on `127.0.0.1:8787`
-by default. `start-cli-proxy` and `start-ccr` launch the two gateway layers.
+by default. `start-ccr` launches the only formal Model/Provider Gateway.
 `start-codex` delegates to the Codex source `justfile`, while `start-dsh`
 launches the DeepSeek Harness development Web runtime. `start-platform` keeps
 the service chain together and can attach one foreground Worker. Use
 `start-platform --dry-run --worker none` to inspect the launch plan. These are
 source entrypoints; they do not imply that external Provider authentication or
 full cross-repository E2E has passed.
+
+`Router/CLIProxyAPI/` is retained only as a migration/reference source. It is
+not part of the MRLC runtime topology and has no official root launcher.
 
 ### Codex (CXA)
 

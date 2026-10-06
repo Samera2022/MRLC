@@ -16,7 +16,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/start-platform [--worker codex|dsh|none] [--dry-run]
 
-Starts the MRLC service chain: Infra, CLIProxyAPI, and CCR.
+Starts the MRLC service chain: Infra and CCR.
 Optionally starts one interactive Worker adapter in the foreground.
 Logs are written under .mrlc/run/.
 USAGE
@@ -50,7 +50,7 @@ case "$WORKER" in
   *) printf 'start-platform: unsupported worker: %s\n' "$WORKER" >&2; exit 2 ;;
 esac
 
-SERVICES=(start-infra start-cli-proxy start-ccr)
+SERVICES=(start-infra start-ccr)
 if [[ $DRY_RUN -eq 1 ]]; then
   printf 'MRLC startup plan:\n'
   for service in "${SERVICES[@]}"; do

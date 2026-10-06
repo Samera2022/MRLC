@@ -10,7 +10,6 @@ ROOT = Path(__file__).parents[1]
 
 def test_startup_scripts_exist_and_show_help() -> None:
     for name in (
-        "start-cli-proxy",
         "start-codex",
         "start-ccr",
         "start-dsh",
@@ -34,8 +33,13 @@ def test_platform_dry_run_lists_required_components() -> None:
     )
 
     assert result.returncode == 0, result.stderr
-    for launcher in ("start-infra", "start-cli-proxy", "start-ccr"):
+    assert "start-cli-proxy" not in result.stdout
+    for launcher in ("start-infra", "start-ccr"):
         assert launcher in result.stdout
+
+
+def test_cli_proxy_is_not_an_official_runtime_launcher() -> None:
+    assert not (ROOT / "scripts" / "start-cli-proxy").exists()
 
 
 def test_infra_server_health_endpoint(tmp_path) -> None:
