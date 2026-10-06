@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from enum import StrEnum
+
+
+class ParkDecision(StrEnum):
+    ACCEPT = "PARK_ACCEPT"
+    DEFER = "PARK_DEFER"
+    DENY = "PARK_DENY"
+
+
+@dataclass(frozen=True, slots=True)
+class SessionMeta:
+    session_id: str
+    project_id: str
+    priority: int
+    task_state: str = "RUNNABLE"
+    slot_state: str = "NONE"
+    yieldability: str = "after_turn"
+    lease_started: int | None = None
+    park_requested: bool = False
+    family_parent: str | None = None
+
+
+class Scheduler:
+    def __init__(self, capacity: int = 2, lease_ttl_seconds: int = 300) -> None:
+        if capacity < 1:
+            raise ValueError("scheduler capacity must be positive")
+        self.capacity = capacity
+        self.lease_ttl_seconds = lease_ttl_seconds
+        self._sessions: dict[str, SessionMeta] = {}
+        self._queue: list[str] = []
+
+    def enqueue(self, session: SessionMeta) -> None:
+        if session.session_id in self._sessions:
+            self._sessions[session.session_id] = replace(session, slot_state=self._sessions[session.session_id].slot_state)
+            return
+        self._sessions[session.session_id] = replace(session, slot_state="QUEUED")
+        self._queue.append(session.session_id)
+
+    def dispatch(self, now: int = 0) -> SessionMeta | None:
+        if self._active_count() >= self.capacity:
+            return None
+        candidates = [
+            session
+            for session in self._sessions.values()
+            if self._eligible(session.session_id)
+            and (session.session_id in self._queue or session.slot_state == "RESERVED_FAMILY")
+        ]
+        if not candidates:
+            return None
+        family_candidates = [session for session in candidates if session.slot_state == "RESERVED_FAMILY"]
+        selected = max(family_candidates or candidates, key=lambda session: session.priority)
+        if selected.session_id in self._queue:
+            self._queue.remove(selected.session_id)
+        selected = replace(selected, slot_state="ACTIVE", lease_started=now)
+        self._sessions[selected.session_id] = selected
+        return selected
+
+    def turn_end(self, session_id: str) -> None:
+        session = self._get(session_id)
+        if session.park_requested:
+            self._sessions[session_id] = replace(session, slot_state="PARKED", lease_started=None, park_requested=False)
+
+    def park(self, session_id: str, decision: ParkDecision | str, reason: str) -> None:
+        try:
+            decision = ParkDecision(decision)
+        except ValueError as error:
+            raise ValueError(f"unknown park decision: {decision}") from error
+        session = self._get(session_id)
+        if decision is ParkDecision.ACCEPT:
+            self._sessions[session_id] = replace(session, slot_state="PARKED", lease_started=None)
+        elif decision is ParkDecision.DEFER:
+            self._sessions[session_id] = replace(session, park_requested=True)
+        elif decision is ParkDecision.DENY:
+            self._sessions[session_id] = replace(session, park_requested=False)
+
+    def complete_child(self, child_session_id: str, parent_session_id: str) -> None:
+        parent = self._get(parent_session_id)
+        self._sessions[parent_session_id] = replace(parent, slot_state="RESERVED_FAMILY", family_parent=parent_session_id)
+        if child_session_id in self._sessions:
+            child = self._sessions[child_session_id]
+            self._sessions[child_session_id] = replace(child, slot_state="PARKED", lease_started=None)
+
+    def watchdog(self, now: int) -> None:
+        for session_id, session in tuple(self._sessions.items()):
+            if session.slot_state == "ACTIVE" and session.lease_started is not None:
+                if now - session.lease_started > self.lease_ttl_seconds:
+                    self._sessions[session_id] = replace(session, slot_state="PARKED", lease_started=None)
+
+    def task_state(self, session_id: str) -> str:
+        return self._get(session_id).task_state
+
+    def slot_state(self, session_id: str) -> str:
+        return self._get(session_id).slot_state
+
+    def _eligible(self, session_id: str) -> bool:
+        return self._sessions[session_id].slot_state in {"QUEUED", "RESERVED_FAMILY"}
+
+    def _active_count(self) -> int:
+        return sum(session.slot_state in {"ACTIVE", "DRAINING"} for session in self._sessions.values())
+
+    def _get(self, session_id: str) -> SessionMeta:
+        try:
+            return self._sessions[session_id]
+        except KeyError as error:
+            raise KeyError(f"unknown session: {session_id}") from error
