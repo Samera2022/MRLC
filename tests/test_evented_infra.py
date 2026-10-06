@@ -140,6 +140,45 @@ def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:
     ]
 
 
+@pytest.mark.parametrize("operation", ["issue", "decision", "lesson", "progress", "resolve"])
+def test_project_bank_write_rolls_back_when_event_append_fails(tmp_path, monkeypatch, operation) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    issue = Issue("ISS-1", "prj-1", "choose route", "soft", "engineer", True, True)
+    decision = Decision("DEC-1", "prj-1", "use route", "engineer", "low", "portable")
+    if operation == "resolve":
+        infra.create_issue(issue, actor_id="engineer")
+        infra.record_decision(decision, actor_id="engineer")
+
+    def fail_append(*_args, **_kwargs):
+        raise RuntimeError("event append failed")
+
+    monkeypatch.setattr(infra.events, "append_in_connection", fail_append)
+    with pytest.raises(RuntimeError, match="event append failed"):
+        if operation == "issue":
+            infra.create_issue(issue, actor_id="engineer")
+        elif operation == "decision":
+            infra.record_decision(decision, actor_id="engineer")
+        elif operation == "lesson":
+            infra.record_lesson(Lesson("LES-1", "prj-1", "keep route portable", ("DEC-1",)), actor_id="engineer")
+        elif operation == "progress":
+            infra.record_progress(Progress("PRG-1", "prj-1", "bank events", "green", ("art-1",)), actor_id="engineer")
+        else:
+            infra.resolve_issue(issue.issue_id, decision.decision_id, actor_id="engineer")
+
+    with sqlite3.connect(tmp_path / "infra.sqlite3") as connection:
+        if operation == "issue":
+            assert connection.execute("SELECT COUNT(*) FROM bank_issues").fetchone()[0] == 0
+        elif operation == "decision":
+            assert connection.execute("SELECT COUNT(*) FROM bank_decisions").fetchone()[0] == 0
+        elif operation == "lesson":
+            assert connection.execute("SELECT COUNT(*) FROM bank_lessons").fetchone()[0] == 0
+        elif operation == "progress":
+            assert connection.execute("SELECT COUNT(*) FROM bank_progress").fetchone()[0] == 0
+        else:
+            row = connection.execute("SELECT status, resolved_by FROM bank_issues WHERE issue_id = ?", (issue.issue_id,)).fetchone()
+            assert row == ("OPEN", None)
+
+
 def test_runtime_frontier_and_scheduler_publish_state_events(tmp_path) -> None:
     infra = EventedInfra(tmp_path / "infra.sqlite3")
     runtime = Runtime(Profile("dev", {"owner": RoleDefinition("owner", frozenset(), frozenset({"delegate"}))}))

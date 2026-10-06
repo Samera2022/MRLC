@@ -160,69 +160,68 @@ class EventedInfra:
         return task
 
     def create_issue(self, issue: Issue, *, actor_id: str) -> Issue:
-        created = self.bank.create_issue(issue)
-        self.events.append(
-            self.event(
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            created = self.bank.create_issue_in_connection(connection, issue)
+            self.events.append_in_connection(connection, self.event(
                 issue.project_id,
                 "ISSUE_CREATED",
                 {"issue_id": issue.issue_id, "title": issue.title, "blocking": issue.blocking},
                 actor_id=actor_id,
                 idempotency_key=f"issue:{issue.issue_id}:created",
-            )
-        )
+            ))
         return created
 
     def record_decision(self, decision: Decision, *, actor_id: str) -> Decision:
-        recorded = self.bank.record_decision(decision)
-        self.events.append(
-            self.event(
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            recorded = self.bank.record_decision_in_connection(connection, decision)
+            self.events.append_in_connection(connection, self.event(
                 decision.project_id,
                 "DECISION_RECORDED",
                 {"decision_id": decision.decision_id, "title": decision.title, "supersedes": decision.supersedes},
                 actor_id=actor_id,
                 idempotency_key=f"decision:{decision.decision_id}:recorded",
-            )
-        )
+            ))
         return recorded
 
     def resolve_issue(self, issue_id: str, decision_id: str, *, actor_id: str) -> Issue:
-        issue = self.bank.get_issue_by_id(issue_id)
-        resolved = self.bank.resolve_issue(issue_id, decision_id)
-        self.events.append(
-            self.event(
-                issue.project_id,
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            resolved = self.bank.resolve_issue_in_connection(connection, issue_id, decision_id)
+            self.events.append_in_connection(connection, self.event(
+                resolved.project_id,
                 "ISSUE_RESOLVED",
                 {"issue_id": issue_id, "decision_id": decision_id},
                 actor_id=actor_id,
                 idempotency_key=f"issue:{issue_id}:resolved:{decision_id}",
-            )
-        )
+            ))
         return resolved
 
     def record_lesson(self, lesson: Lesson, *, actor_id: str) -> Lesson:
-        recorded = self.bank.record_lesson(lesson)
-        self.events.append(
-            self.event(
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            recorded = self.bank.record_lesson_in_connection(connection, lesson)
+            self.events.append_in_connection(connection, self.event(
                 lesson.project_id,
                 "LESSON_RECORDED",
                 {"lesson_id": lesson.lesson_id, "title": lesson.title},
                 actor_id=actor_id,
                 idempotency_key=f"lesson:{lesson.lesson_id}:recorded",
-            )
-        )
+            ))
         return recorded
 
     def record_progress(self, progress: Progress, *, actor_id: str) -> Progress:
-        recorded = self.bank.record_progress(progress)
-        self.events.append(
-            self.event(
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            recorded = self.bank.record_progress_in_connection(connection, progress)
+            self.events.append_in_connection(connection, self.event(
                 progress.project_id,
                 "PROGRESS_RECORDED",
                 {"progress_id": progress.progress_id, "milestone": progress.milestone, "status": progress.status},
                 actor_id=actor_id,
                 idempotency_key=f"progress:{progress.progress_id}:recorded",
-            )
-        )
+            ))
         return recorded
 
     def delegate(self, runtime: Runtime, spec: DelegationSpec, *, actor_id: str) -> Delegation:

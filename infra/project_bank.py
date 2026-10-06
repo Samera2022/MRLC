@@ -75,48 +75,65 @@ class Bank:
 
     def create_issue(self, issue: Issue) -> Issue:
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute(
-                "INSERT INTO bank_issues VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (issue.issue_id, issue.project_id, issue.title, issue.blocking, issue.decision_owner,
-                 int(issue.auto_decidable), int(issue.reversible), issue.status, issue.resolved_by),
-            )
+            return self.create_issue_in_connection(connection, issue)
+
+    def create_issue_in_connection(self, connection: sqlite3.Connection, issue: Issue) -> Issue:
+        connection.execute(
+            "INSERT INTO bank_issues VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (issue.issue_id, issue.project_id, issue.title, issue.blocking, issue.decision_owner,
+             int(issue.auto_decidable), int(issue.reversible), issue.status, issue.resolved_by),
+        )
         return issue
 
     def record_decision(self, decision: Decision) -> Decision:
         with sqlite3.connect(self._database_path) as connection:
+            return self.record_decision_in_connection(connection, decision)
+
+    def record_decision_in_connection(self, connection: sqlite3.Connection, decision: Decision) -> Decision:
+        connection.execute(
+            "INSERT INTO bank_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (decision.decision_id, decision.project_id, decision.title, decision.authority, decision.risk,
+             decision.rationale, decision.supersedes, decision.status),
+        )
+        if decision.supersedes:
             connection.execute(
-                "INSERT INTO bank_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (decision.decision_id, decision.project_id, decision.title, decision.authority, decision.risk,
-                 decision.rationale, decision.supersedes, decision.status),
+                "UPDATE bank_decisions SET status = 'superseded' WHERE decision_id = ? AND project_id = ?",
+                (decision.supersedes, decision.project_id),
             )
-            if decision.supersedes:
-                connection.execute(
-                    "UPDATE bank_decisions SET status = 'superseded' WHERE decision_id = ? AND project_id = ?",
-                    (decision.supersedes, decision.project_id),
-                )
         return decision
 
     def record_lesson(self, lesson: Lesson) -> Lesson:
+        with sqlite3.connect(self._database_path) as connection:
+            return self.record_lesson_in_connection(connection, lesson)
+
+    def record_lesson_in_connection(self, connection: sqlite3.Connection, lesson: Lesson) -> Lesson:
         if not lesson.source_refs:
             raise ValueError("lesson requires source references")
-        with sqlite3.connect(self._database_path) as connection:
-            connection.execute("INSERT INTO bank_lessons VALUES (?, ?, ?, ?)",
-                               (lesson.lesson_id, lesson.project_id, lesson.title, "\n".join(lesson.source_refs)))
+        connection.execute("INSERT INTO bank_lessons VALUES (?, ?, ?, ?)",
+                           (lesson.lesson_id, lesson.project_id, lesson.title, "\n".join(lesson.source_refs)))
         return lesson
 
     def record_progress(self, progress: Progress) -> Progress:
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute("INSERT INTO bank_progress VALUES (?, ?, ?, ?, ?)",
-                               (progress.progress_id, progress.project_id, progress.milestone,
-                                progress.status, "\n".join(progress.artifact_refs)))
+            return self.record_progress_in_connection(connection, progress)
+
+    def record_progress_in_connection(self, connection: sqlite3.Connection, progress: Progress) -> Progress:
+        connection.execute("INSERT INTO bank_progress VALUES (?, ?, ?, ?, ?)",
+                           (progress.progress_id, progress.project_id, progress.milestone,
+                            progress.status, "\n".join(progress.artifact_refs)))
         return progress
 
     def resolve_issue(self, issue_id: str, decision_id: str) -> Issue:
-        issue = self._get_issue(issue_id)
-        updated = replace(issue, status="RESOLVED", resolved_by=decision_id)
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute("UPDATE bank_issues SET status = ?, resolved_by = ? WHERE issue_id = ?",
-                               (updated.status, updated.resolved_by, issue_id))
+            return self.resolve_issue_in_connection(connection, issue_id, decision_id)
+
+    def resolve_issue_in_connection(
+        self, connection: sqlite3.Connection, issue_id: str, decision_id: str
+    ) -> Issue:
+        issue = self._get_issue_in_connection(connection, issue_id)
+        updated = replace(issue, status="RESOLVED", resolved_by=decision_id)
+        connection.execute("UPDATE bank_issues SET status = ?, resolved_by = ? WHERE issue_id = ?",
+                           (updated.status, updated.resolved_by, issue_id))
         return updated
 
     def open_issues(self, project_id: str) -> list[Issue]:
@@ -165,7 +182,10 @@ class Bank:
 
     def _get_issue(self, issue_id: str) -> Issue:
         with sqlite3.connect(self._database_path) as connection:
-            row = connection.execute("SELECT * FROM bank_issues WHERE issue_id = ?", (issue_id,)).fetchone()
+            return self._get_issue_in_connection(connection, issue_id)
+
+    def _get_issue_in_connection(self, connection: sqlite3.Connection, issue_id: str) -> Issue:
+        row = connection.execute("SELECT * FROM bank_issues WHERE issue_id = ?", (issue_id,)).fetchone()
         if row is None:
             raise KeyError(f"unknown issue: {issue_id}")
         return self._issue(row)
