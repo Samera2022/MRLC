@@ -72,6 +72,21 @@ def test_task_transition_rolls_back_when_event_append_fails(tmp_path, monkeypatc
     ]
 
 
+def test_task_creation_rolls_back_when_event_append_fails(tmp_path, monkeypatch) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    project = infra.create_project("demo", actor_id="owner")
+
+    def fail_append(*_args, **_kwargs):
+        raise RuntimeError("event append failed")
+
+    monkeypatch.setattr(infra.events, "append_in_connection", fail_append)
+    with pytest.raises(RuntimeError, match="event append failed"):
+        infra.create_task(TaskSpec(project.project_id, "implement"), actor_id="owner")
+
+    with sqlite3.connect(tmp_path / "infra.sqlite3") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
+
+
 def test_project_bank_writes_publish_auditable_events(tmp_path) -> None:
     infra = EventedInfra(tmp_path / "infra.sqlite3")
     issue = infra.create_issue(Issue("ISS-1", "prj-1", "choose route", "soft", "engineer", True, True), actor_id="engineer")

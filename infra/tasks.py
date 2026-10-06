@@ -35,10 +35,14 @@ class TaskRegistry:
             raise ValueError("task title must not be empty")
         task = Task(new_id("task"), spec.project_id, spec.title, "CREATED")
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute(
-                "INSERT INTO tasks (task_id, project_id, title, state) VALUES (?, ?, ?, ?)",
-                (task.task_id, task.project_id, task.title, task.state),
-            )
+            self.create_in_connection(connection, task)
+        return task
+
+    def create_in_connection(self, connection: sqlite3.Connection, task: Task) -> Task:
+        connection.execute(
+            "INSERT INTO tasks (task_id, project_id, title, state) VALUES (?, ?, ?, ?)",
+            (task.task_id, task.project_id, task.title, task.state),
+        )
         return task
 
     def transition(self, task_id: str, expected_state: str, target_state: str) -> Task:

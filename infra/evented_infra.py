@@ -10,6 +10,7 @@ from .events import Event, EventStore
 from .a2cm_plugin import A2CMPlugin, BeliefCandidate, Observation
 from .dev_plugin import DevEvent, DevPlugin, HarnessEvent
 from .frontier import FrontierRequest, FrontierResult, FrontierService
+from .identity import new_id
 from .project_bank import Bank, Decision, Issue, Lesson, Progress
 from .projects import Project, ProjectRegistry
 from .runtime import Delegation, DelegationSpec, Runtime
@@ -98,17 +99,23 @@ class EventedInfra:
         return session
 
     def create_task(self, spec: TaskSpec, *, actor_id: str) -> Task:
-        task = self.tasks.create(spec)
-        self.events.append(
-            self.event(
-                task.project_id,
-                "TASK_CREATED",
-                {"task_id": task.task_id, "title": task.title},
-                actor_id=actor_id,
-                task_id=task.task_id,
-                idempotency_key=f"task:{task.task_id}:created",
+        if not spec.title.strip():
+            raise ValueError("task title must not be empty")
+        task = Task(new_id("task"), spec.project_id, spec.title, "CREATED")
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            self.tasks.create_in_connection(connection, task)
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    task.project_id,
+                    "TASK_CREATED",
+                    {"task_id": task.task_id, "title": task.title},
+                    actor_id=actor_id,
+                    task_id=task.task_id,
+                    idempotency_key=f"task:{task.task_id}:created",
+                ),
             )
-        )
         return task
 
     def transition_task(
