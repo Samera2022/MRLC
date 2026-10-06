@@ -1,0 +1,6 @@
+{"type":"session","sessionId":"session-70efd653-c918-4f1e-b37f-7f3167b52e90","cwd":"/tmp/mrlc-g4-dsh.Z5ZT57"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"status","phase":"step_end","turn":1,"step":1}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"error","error":{"message":"Insufficient Balance (request_id: e1828464-70ff-4328-8fbb-f1b77d7446a9)","code":"QUOTA","status":402}}}
+{"type":"final","text":""}

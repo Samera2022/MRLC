@@ -1,0 +1,10 @@
+{
+  "gate": "G4-blocked-external",
+  "recorded_at": "2026-10-06",
+  "adapter": "dsh-headless",
+  "command": "node Harness/deepseek-harness/apps/cli/lib/bin.js --profile headless --json <task>",
+  "observed": ["session", "status:turn_start", "status:step_start", "status:step_end", "status:turn_end:error", "final"],
+  "exit_code": 1,
+  "provider_error": {"status": 402, "code": "QUOTA", "message": "Insufficient Balance"},
+  "conclusion": "The real DSH Headless process and JSON event projection start correctly, but a successful model/tool task cannot be accepted until provider quota is restored."
+}
