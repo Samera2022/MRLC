@@ -23,7 +23,13 @@ class CodexAdapter:
         self._binary = str(binary)
         self._state_store = state_store
 
-    def run(self, spec: WorkerSessionSpec, task: TaskPackage) -> AdapterResult:
+    def run(
+        self,
+        spec: WorkerSessionSpec,
+        task: TaskPackage,
+        *,
+        existing_handle: str | None = None,
+    ) -> AdapterResult:
         before = self._files(spec.cwd)
         artifact_dir = Path(tempfile.mkdtemp(prefix="mrlc-codex-adapter."))
         final_path = artifact_dir / "return-package.json"
@@ -31,20 +37,54 @@ class CodexAdapter:
         schema_path = artifact_dir / "return-schema.json"
         schema_path.write_text(json.dumps(self._return_schema()))
         prompt = self._prompt(spec, task)
-        command = [
-            self._binary, "exec", "--ephemeral", "--json", "--skip-git-repo-check",
-            "-C", str(spec.cwd),
-        ]
+        if existing_handle is None:
+            command = [
+                self._binary,
+                "exec",
+                "--json",
+                "--skip-git-repo-check",
+                "-C",
+                str(spec.cwd),
+            ]
+        else:
+            command = [
+                self._binary,
+                "exec",
+                "resume",
+                "--json",
+                "--skip-git-repo-check",
+            ]
         if "danger-full-access" in spec.permissions:
             command.append("--dangerously-bypass-approvals-and-sandbox")
+        elif existing_handle is not None:
+            command.extend([
+                "-c",
+                'sandbox_mode="workspace-write"',
+                "-c",
+                'approval_policy="never"',
+            ])
         else:
             command.extend(["-s", "workspace-write", "-c", 'approval_policy="never"'])
         command.extend([
-            "-m", spec.model_binding,
-            "--output-schema", str(schema_path), "-o", str(final_path), prompt,
+            "-m",
+            spec.model_binding,
+            "--output-schema",
+            str(schema_path),
+            "-o",
+            str(final_path),
         ])
+        if existing_handle is not None:
+            command.append(existing_handle)
+        command.append(prompt)
         try:
-            process = subprocess.run(command, capture_output=True, text=True, check=False, timeout=180)
+            process = subprocess.run(
+                command,
+                cwd=spec.cwd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=180,
+            )
             stdout = process.stdout
             returncode = process.returncode
         except subprocess.TimeoutExpired as error:
@@ -66,18 +106,30 @@ class CodexAdapter:
             events.append(
                 self._event(
                     spec,
-                    len(events) + 1,
+                    spec.event_cursor + len(events) + 1,
                     "READY_FOR_REVIEW",
                     {"changed_files": list(changed_files)},
                 )
             )
         else:
-            events.append(self._event(spec, len(events) + 1, "FAILED", {"returncode": returncode}))
+            events.append(
+                self._event(
+                    spec,
+                    spec.event_cursor + len(events) + 1,
+                    "FAILED",
+                    {"returncode": returncode},
+                )
+            )
         package = ReturnPackage(status, str(payload.get("summary", "")), changed_files, tests, str(log_path))
         result = AdapterResult(handle, tuple(events), package)
         if self._state_store is not None:
             self._state_store.record("codex", spec, result)
         return result
+
+    def resume(
+        self, spec: WorkerSessionSpec, task: TaskPackage, existing_handle: str
+    ) -> AdapterResult:
+        return self.run(spec, task, existing_handle=existing_handle)
 
     def attach(self, handle: str, *, fencing_token: int) -> AttachResult:
         return self._store().attach(handle, fencing_token)
@@ -141,13 +193,31 @@ class CodexAdapter:
             kind = item.get("type")
             if kind == "thread.started":
                 handle = str(item.get("thread_id", ""))
-                events.append(self._event(spec, len(events) + 1, "STARTED", {"handle": handle}))
+                events.append(
+                    self._event(
+                        spec, spec.event_cursor + len(events) + 1, "STARTED", {"handle": handle}
+                    )
+                )
             elif kind == "turn.started":
-                events.append(self._event(spec, len(events) + 1, "PROGRESS", {"phase": "turn_started"}))
+                events.append(
+                    self._event(
+                        spec,
+                        spec.event_cursor + len(events) + 1,
+                        "PROGRESS",
+                        {"phase": "turn_started"},
+                    )
+                )
             elif kind == "item.completed":
                 private = item.get("item", {})
                 if private.get("type") in {"agent_message", "command_execution", "error"}:
-                    events.append(self._event(spec, len(events) + 1, "PROGRESS", {"item_type": private.get("type")}))
+                    events.append(
+                        self._event(
+                            spec,
+                            spec.event_cursor + len(events) + 1,
+                            "PROGRESS",
+                            {"item_type": private.get("type")},
+                        )
+                    )
         return events, handle
 
     @staticmethod

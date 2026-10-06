@@ -60,7 +60,9 @@ class WorkerRunStore:
     ) -> None:
         if not result.handle:
             return
-        expected_sequences = list(range(1, len(result.events) + 1))
+        expected_sequences = list(
+            range(spec.event_cursor + 1, spec.event_cursor + len(result.events) + 1)
+        )
         if [event.sequence for event in result.events] != expected_sequences:
             raise CursorGap(f"non-contiguous event sequence for {result.handle}")
         if any(event.fencing_token != spec.lease_token for event in result.events):

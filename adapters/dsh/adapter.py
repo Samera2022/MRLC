@@ -116,7 +116,11 @@ class DshAdapter:
             terminal_payload = {"changed_files": list(changed_files)}
         else:
             terminal_payload = {"returncode": returncode, "diagnostics_ref": str(diagnostics_path)}
-        events.append(self._event(spec, len(events) + 1, status, terminal_payload))
+        events.append(
+            self._event(
+                spec, spec.event_cursor + len(events) + 1, status, terminal_payload
+            )
+        )
         package = ReturnPackage(
             status,
             str(payload.get("summary", final_text)),
@@ -128,6 +132,11 @@ class DshAdapter:
         if self._state_store is not None:
             self._state_store.record("dsh", spec, result)
         return result
+
+    def resume(
+        self, spec: WorkerSessionSpec, task: TaskPackage, existing_handle: str
+    ) -> AdapterResult:
+        return self.run(spec, task, existing_handle=existing_handle)
 
     def attach(self, handle: str, *, fencing_token: int) -> AttachResult:
         return self._store().attach(handle, fencing_token)
@@ -222,15 +231,47 @@ class DshAdapter:
             kind = item.get("type")
             if kind == "session":
                 handle = str(item.get("sessionId", ""))
-                events.append(self._event(spec, len(events) + 1, "STARTED", {"handle": handle}))
+                events.append(
+                    self._event(
+                        spec, spec.event_cursor + len(events) + 1, "STARTED", {"handle": handle}
+                    )
+                )
             elif kind == "status":
-                events.append(self._event(spec, len(events) + 1, "PROGRESS", self._private_payload(item)))
+                events.append(
+                    self._event(
+                        spec,
+                        spec.event_cursor + len(events) + 1,
+                        "PROGRESS",
+                        self._private_payload(item),
+                    )
+                )
             elif kind == "tool_call":
-                events.append(self._event(spec, len(events) + 1, "TOOL_CALL_STARTED", self._private_payload(item)))
+                events.append(
+                    self._event(
+                        spec,
+                        spec.event_cursor + len(events) + 1,
+                        "TOOL_CALL_STARTED",
+                        self._private_payload(item),
+                    )
+                )
             elif kind == "tool_result":
-                events.append(self._event(spec, len(events) + 1, "TOOL_CALL_FINISHED", self._private_payload(item)))
+                events.append(
+                    self._event(
+                        spec,
+                        spec.event_cursor + len(events) + 1,
+                        "TOOL_CALL_FINISHED",
+                        self._private_payload(item),
+                    )
+                )
             elif kind in {"thinking", "text"}:
-                events.append(self._event(spec, len(events) + 1, "PROGRESS", self._private_payload(item)))
+                events.append(
+                    self._event(
+                        spec,
+                        spec.event_cursor + len(events) + 1,
+                        "PROGRESS",
+                        self._private_payload(item),
+                    )
+                )
             elif kind == "final":
                 final_text = str(item.get("text", ""))
         return events, handle, final_text

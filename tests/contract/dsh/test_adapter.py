@@ -131,3 +131,30 @@ def test_dsh_adapter_extracts_fenced_json_return_package() -> None:
 
     assert payload["summary"] == "ok"
     assert payload["tests"][0]["passed"] is True
+
+
+def test_dsh_adapter_resumes_persisted_session(tmp_path) -> None:
+    binary = tmp_path / "fake-dsh"
+    binary.write_text(
+        """#!/usr/bin/env python3
+import json, sys
+args=sys.argv
+assert args[args.index('--session-id') + 1] == 'session-existing'
+print(json.dumps({'type':'session','sessionId':'session-existing'}))
+print(json.dumps({'type':'status','phase':'turn_start'}))
+print(json.dumps({'type':'final','text':json.dumps({'summary':'resumed','tests':[]})}))
+"""
+    )
+    binary.chmod(0o755)
+    adapter = DshAdapter(binary, ccr_base_url="http://127.0.0.1:3456")
+    spec = WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-4", task_id="tsk-4", role_id="engineer",
+        profile_id="dev", cwd=tmp_path, model_binding="router-managed", context_ref="ctx-4",
+        permissions=("workspace-write",), lease_token=4, event_cursor=3,
+    )
+
+    result = adapter.resume(spec, TaskPackage("continue", ()), "session-existing")
+
+    assert result.handle == "session-existing"
+    assert result.events[0].sequence == 4
+    assert result.return_package.status == "READY_FOR_REVIEW"

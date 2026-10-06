@@ -40,3 +40,36 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_toke
     assert result.return_package.changed_files == ("result.txt",)
     assert result.return_package.tests[0].passed is True
     assert Path(result.return_package.log_ref).is_file()
+
+
+def test_codex_adapter_resumes_persisted_thread_in_workspace(tmp_path) -> None:
+    binary = tmp_path / "fake-codex"
+    binary.write_text(
+        """#!/usr/bin/env python3
+import json, pathlib, sys
+args=sys.argv
+assert args[1:3] == ['exec', 'resume']
+assert 'thread-existing' in args
+assert '--ephemeral' not in args
+assert pathlib.Path.cwd().name == 'workspace'
+out=pathlib.Path(args[args.index('-o')+1])
+out.write_text(json.dumps({'summary':'resumed','tests':[]}))
+print(json.dumps({'type':'thread.started','thread_id':'thread-existing'}))
+print(json.dumps({'type':'turn.started'}))
+"""
+    )
+    binary.chmod(0o755)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    adapter = CodexAdapter(binary)
+    spec = WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-2", task_id="tsk-2", role_id="engineer",
+        profile_id="dev", cwd=workspace, model_binding="router-managed", context_ref="ctx-2",
+        permissions=("workspace-write",), lease_token=2, event_cursor=3,
+    )
+
+    result = adapter.resume(spec, TaskPackage("continue", ()), "thread-existing")
+
+    assert result.handle == "thread-existing"
+    assert result.events[0].sequence == 4
+    assert result.return_package.status == "READY_FOR_REVIEW"

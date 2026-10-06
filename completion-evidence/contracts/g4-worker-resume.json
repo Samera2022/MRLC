@@ -1,0 +1,22 @@
+{
+  "gate": "G4-partial-pass",
+  "recorded_at": "2026-10-06",
+  "contract": "worker-resume-command-and-cursor",
+  "adapters": ["codex", "dsh"],
+  "test_command": "python3 -m pytest -q tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_recovery.py",
+  "test_result": "9 passed",
+  "verified": [
+    "codex exec resume command",
+    "codex persisted session mode",
+    "dsh session-id resume command",
+    "workspace preservation",
+    "event sequence continuation from cursor"
+  ],
+  "remaining": [
+    "real model session resume e2e",
+    "live worker health",
+    "park and resume",
+    "cancel",
+    "real process crash and reattach"
+  ]
+}
