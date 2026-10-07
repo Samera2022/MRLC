@@ -150,7 +150,13 @@ class EventedInfra:
                 self.event(
                     task.project_id,
                     "TASK_STATE_CHANGED",
-                    {"from": expected_state, "to": target_state},
+                    {
+                        "from": expected_state,
+                        "to": target_state,
+                        "evidence_refs": [
+                            f"event:task:{task.task_id}:state:{target_state}"
+                        ] if target_state == "COMPLETED" else [],
+                    },
                     actor_id=actor_id,
                     session_id=session_id,
                     task_id=task.task_id,
@@ -249,7 +255,12 @@ class EventedInfra:
             self.event(
                 spec.project_id,
                 "DELEGATION_CREATED",
-                {"relation_id": relation.relation_id, "parent_task_id": spec.parent_task_id},
+                {
+                    "relation_id": relation.relation_id,
+                    "parent_task_id": spec.parent_task_id,
+                    "child_session_id": spec.executor_session_id,
+                    "return_contract": spec.return_contract,
+                },
                 actor_id=actor_id,
                 session_id=spec.owner_session_id,
                 task_id=spec.parent_task_id,

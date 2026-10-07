@@ -4,7 +4,9 @@ from datetime import datetime, timezone
 
 from infra.evented_infra import EventedInfra
 from infra.events import Event
-from infra.replay import replay_project
+import pytest
+
+from infra.replay import ReplayInvariantError, replay_project, validate_replay_invariants
 from infra.sessions import SessionSpec
 from infra.tasks import TaskSpec
 
@@ -46,15 +48,29 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
         ),
         Event(
             sequence=2,
+            event_id="evt_task",
+            project_id="prj_one",
+            event_type="TASK_CREATED",
+            payload={"task_id": "task_1", "title": "child"},
+            occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            idempotency_key="task",
+        ),
+        Event(
+            sequence=3,
             event_id="evt_delegation",
             project_id="prj_one",
             event_type="DELEGATION_CREATED",
-            payload={"relation_id": "rel_1", "parent_task_id": "task_1"},
+            payload={
+                "relation_id": "rel_1",
+                "parent_task_id": "task_1",
+                "child_session_id": "session_child",
+                "return_contract": "artifact,tests",
+            },
             occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
             idempotency_key="delegation",
         ),
         Event(
-            sequence=3,
+            sequence=4,
             event_id="evt_child",
             project_id="prj_one",
             event_type="CHILD_COMPLETE",
@@ -63,7 +79,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="child",
         ),
         Event(
-            sequence=4,
+            sequence=5,
             event_id="evt_review",
             project_id="prj_one",
             event_type="REVIEW_ACCEPTED",
@@ -72,7 +88,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="review",
         ),
         Event(
-            sequence=5,
+            sequence=6,
             event_id="evt_lease",
             project_id="prj_one",
             event_type="LEASE_ACQUIRED",
@@ -81,7 +97,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="lease",
         ),
         Event(
-            sequence=6,
+            sequence=7,
             event_id="evt_issue",
             project_id="prj_one",
             event_type="ISSUE_CREATED",
@@ -90,7 +106,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="issue",
         ),
         Event(
-            sequence=7,
+            sequence=8,
             event_id="evt_decision",
             project_id="prj_one",
             event_type="DECISION_RECORDED",
@@ -99,7 +115,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="decision",
         ),
         Event(
-            sequence=8,
+            sequence=9,
             event_id="evt_artifact",
             project_id="prj_one",
             event_type="ARTIFACT_RECORDED",
@@ -108,7 +124,7 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
             idempotency_key="artifact",
         ),
         Event(
-            sequence=9,
+            sequence=10,
             event_id="evt_memory",
             project_id="prj_one",
             event_type="MEMORY_RECORDED",
@@ -126,3 +142,27 @@ def test_replay_projects_delegation_lease_bank_artifact_and_memory_invariants() 
     assert state.decisions == {"DEC-1": None}
     assert state.artifacts == {"artifact_1": "hash"}
     assert state.memories == {"memory_1": "ACTIVE"}
+    assert validate_replay_invariants(events, state) == state
+
+
+def test_replay_rejects_review_before_child_completion() -> None:
+    events = [
+        Event(event_id="project", project_id="prj_one", event_type="PROJECT_CREATED", payload={"project_id": "prj_one", "name": "demo"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="project", sequence=1),
+        Event(event_id="task", project_id="prj_one", event_type="TASK_CREATED", payload={"task_id": "task_1", "title": "parent"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="task", sequence=2),
+        Event(event_id="delegation", project_id="prj_one", event_type="DELEGATION_CREATED", payload={"relation_id": "rel_1", "parent_task_id": "task_1", "child_session_id": "child", "return_contract": "tests"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="delegation", sequence=3),
+        Event(event_id="review", project_id="prj_one", event_type="REVIEW_ACCEPTED", payload={"relation_id": "rel_1"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="review", sequence=4),
+    ]
+
+    with pytest.raises(ReplayInvariantError, match="before child completion"):
+        validate_replay_invariants(events)
+
+
+def test_replay_rejects_completed_task_without_evidence() -> None:
+    events = [
+        Event(event_id="project", project_id="prj_one", event_type="PROJECT_CREATED", payload={"project_id": "prj_one", "name": "demo"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="project", sequence=1),
+        Event(event_id="task", project_id="prj_one", event_type="TASK_CREATED", payload={"task_id": "task_1", "title": "parent"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="task", sequence=2),
+        Event(event_id="complete", project_id="prj_one", event_type="TASK_STATE_CHANGED", payload={"from": "CREATED", "to": "COMPLETED"}, occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc), idempotency_key="complete", task_id="task_1", sequence=3),
+    ]
+
+    with pytest.raises(ReplayInvariantError, match="evidence"):
+        validate_replay_invariants(events)

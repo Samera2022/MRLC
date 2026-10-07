@@ -1,6 +1,6 @@
 {
   "command": "python3 -m pytest -q tests/test_infra_foundation.py tests/test_evented_infra.py tests/test_memory_foundation.py tests/test_project_bank.py tests/test_extraction_contracts.py tests/test_consistency.py tests/contract/infra/test_history_http.py tests/contract/infra/test_continuity_http.py",
-  "commit": "working-tree-after-fd84723",
+  "commit": "4185121 plus replay-invariant working tree",
   "covered": [
     "SQLite-backed registries and evented writes",
     "project isolation",
@@ -28,6 +28,7 @@
     "replay performed twice produces identical event order and state input",
     "legacy Event schema migration adds envelope columns without losing old replay order",
     "old and new Event records remain readable and appendable in one store"
+    ,"default replay invariant validation for delegation review ordering, task completion evidence, fencing monotonicity and project isolation"
   ],
   "environment": {
     "database": "SQLite",
@@ -37,9 +38,8 @@
   "gate": "G1-IN_PROGRESS",
   "recorded_at": "2026-10-07",
   "remaining": [
-    "cross-process verification report",
-    "snapshot and restore evidence",
-    "remaining G1 functional matrix items and replay invariants",
+    "production-scale snapshot and restore RPO/RTO measurement",
+    "remaining G1 functional matrix items not covered by the current regression suite",
     "G10 migration of approved WorkerRunStore metadata writer into unified Worker Registry"
   ],
   "result": "52 passed in 2.06s",

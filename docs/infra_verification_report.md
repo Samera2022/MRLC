@@ -41,15 +41,20 @@ scale or G11 RTO target.
 ## Regression commands
 
 ```text
-python3 -m pytest -q                         # 158 passed
+python3 -m pytest -q                         # 165 passed
 scripts/verify-structure                      # 102 directories
 scripts/verify-infra/writer-audit             # APPROVED_ADAPTER_WRITERS
 scripts/verify-infra/cross-process --db ...   # PASS
 ```
 
+The replay path now validates the event stream by default. It rejects
+cross-project input, incomplete Delegation creation, review before child
+completion, completed Tasks without evidence references, and non-monotonic
+fencing tokens.
+
 ## Remaining G1 boundary
 
-This report closes only the cross-process verification slice. G1 remains
-`IN_PROGRESS` until the complete Infra functional matrix, all replay
-invariants, production-scale snapshot/restore measurements, and the approved
-WorkerRunStore metadata cutover have evidence.
+This report closes the cross-process and replay-invariant slices. G1 remains
+`IN_PROGRESS` until the complete Infra functional matrix, production-scale
+snapshot/restore measurements, and the approved WorkerRunStore metadata
+cutover have evidence.
