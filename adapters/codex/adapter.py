@@ -216,7 +216,16 @@ class CodexAdapter:
             for item in payload.get("tests", [])
         )
         passed_commands = {item.command for item in tests if item.passed}
-        accepted = returncode == 0 and all(command in passed_commands for command in task.acceptance_commands)
+        terminal_failure = any(
+            event.event_type in {"FAILED", "PERMISSION_DENIED"} for event in events
+        )
+        accepted = (
+            bool(payload)
+            and returncode >= 0
+            and returncode != 124
+            and not terminal_failure
+            and all(command in passed_commands for command in task.acceptance_commands)
+        )
         blocked = _managed_handle is not None and self._store().has_event_type_after(
             _managed_handle, spec.lease_token, "TASK_BLOCKED", spec.event_cursor
         )
@@ -227,7 +236,7 @@ class CodexAdapter:
                     spec,
                     spec.event_cursor + len(events) + 1,
                     status,
-                    {"changed_files": list(changed_files)},
+                    {"changed_files": list(changed_files), "returncode": returncode},
                 )
             )
         else:
@@ -430,6 +439,18 @@ class CodexAdapter:
                             spec.event_cursor + len(events) + 1,
                             "PROGRESS",
                             {"item_type": private.get("type")},
+                        )
+                    )
+            elif kind == "mrlc.workflow":
+                workflow_event = item.get("event")
+                workflow_payload = item.get("payload")
+                if isinstance(workflow_event, str) and isinstance(workflow_payload, dict):
+                    events.append(
+                        self._event(
+                            spec,
+                            spec.event_cursor + len(events) + 1,
+                            workflow_event,
+                            workflow_payload,
                         )
                     )
         return events, handle

@@ -151,7 +151,8 @@
     "R-021": {
       "gate": "G6",
       "evidence": [
-        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json"
+        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json",
+        "completion-evidence/e2e/dev_codex/g6-dev-e2e-live-20261007.json"
       ]
     },
     "R-022": {

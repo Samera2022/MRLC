@@ -42,6 +42,38 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_toke
     assert Path(result.return_package.log_ref).is_file()
 
 
+def test_codex_adapter_accepts_valid_return_package_with_auxiliary_nonzero_exit(tmp_path) -> None:
+    binary = tmp_path / "fake-codex"
+    binary.write_text(
+        """#!/usr/bin/env python3
+import json, os, pathlib, sys
+args=sys.argv
+out=pathlib.Path(args[args.index('-o')+1])
+cwd=pathlib.Path(args[args.index('-C')+1])
+(cwd/'result.txt').write_text('done\\n')
+out.write_text(json.dumps({'summary':'done','tests':[{'command':'check','passed':True,'output':'ok'}]}))
+print(json.dumps({'type':'thread.started','thread_id':'thread-nonzero'}))
+print(json.dumps({'type':'turn.started'}))
+sys.stdout.flush()
+os._exit(7)
+"""
+    )
+    binary.chmod(0o755)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    adapter = CodexAdapter(binary)
+    spec = WorkerSessionSpec(
+        project_id="prj-1", session_id="ses-nonzero", task_id="tsk-nonzero", role_id="engineer",
+        profile_id="dev", cwd=workspace, model_binding="router-managed", context_ref="ctx-nonzero",
+        permissions=("workspace-write",), lease_token=1, event_cursor=0,
+    )
+
+    result = adapter.run(spec, TaskPackage("write result", ("check",)))
+
+    assert result.return_package.status == "READY_FOR_REVIEW"
+    assert result.return_package.tests[0].passed is True
+
+
 def test_codex_adapter_resumes_persisted_thread_in_workspace(tmp_path) -> None:
     binary = tmp_path / "fake-codex"
     binary.write_text(

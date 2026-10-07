@@ -1,0 +1,36 @@
+{
+  "gate": "G6-DEV-E2E-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "codex",
+  "project_id": "prj-dev-e2e-codex",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "scenario": {
+    "objective": "Create hello.py with greet(name) and test_hello.py, run pytest, then deliver through review and integration",
+    "acceptance_command": "python3 -m pytest -q",
+    "behavior": "from hello import greet; print(greet('MRLC'))"
+  },
+  "result": {
+    "handle": "codex:ses-codex-dev-fixed:tsk-codex-dev-fixed",
+    "return_package_status": "READY_FOR_REVIEW",
+    "worker_tests_passed": [true],
+    "external_test_passed": true,
+    "behavior_output": "Hello, MRLC!",
+    "technical_accept": true,
+    "functional_accept": true,
+    "child_state_before_review": "WAIT_PARENT_REVIEW",
+    "parent_review_state": "ACCEPTED",
+    "change_status": "integrated",
+    "commit_sha": "a0244bc9a5f48371b037a6cd4ffed719f7757e20",
+    "changed_files": [
+      "hello.py",
+      "test_hello.py"
+    ]
+  },
+  "observations": [
+    "Codex emitted a nonzero auxiliary exit caused by MCP transport diagnostics, but the final ReturnPackage was valid and its acceptance test passed.",
+    "CodexAdapter now accepts a valid final ReturnPackage with passing acceptance tests when the exit code is nonnegative and not its own timeout sentinel 124.",
+    "Generated cache, SQLite and runtime files were excluded from the isolated Git commit."
+  ],
+  "summary": "A real Codex Dev task created code and tests, passed worker and external acceptance, passed technical and functional acceptance, entered WAIT_PARENT_REVIEW, was accepted by the parent, and integrated through a real isolated Git commit. This is a live Dev E2E slice, not the complete G6 matrix."
+}
