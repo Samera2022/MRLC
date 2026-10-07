@@ -39,6 +39,8 @@ class OutboxMessage:
     idempotency_key: str
     attempt_count: int
     published_at: float | None
+    dead_letter_at: float | None = None
+    dead_letter_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +117,9 @@ class ConsistencyStore:
                     claimed_by TEXT,
                     claim_until REAL,
                     published_at REAL,
-                    last_error TEXT
+                    last_error TEXT,
+                    dead_letter_at REAL,
+                    dead_letter_reason TEXT
                 );
                 CREATE TABLE IF NOT EXISTS consistency_inbox (
                     consumer_id TEXT NOT NULL,
@@ -143,6 +147,18 @@ class ConsistencyStore:
                 );
                 """
             )
+            existing = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(consistency_outbox)").fetchall()
+            }
+            for name, definition in {
+                "dead_letter_at": "REAL",
+                "dead_letter_reason": "TEXT",
+            }.items():
+                if name not in existing:
+                    connection.execute(
+                        f"ALTER TABLE consistency_outbox ADD COLUMN {name} {definition}"
+                    )
 
     def create_aggregate(
         self,
@@ -242,6 +258,7 @@ class ConsistencyStore:
                 row["message_id"], row["project_id"], row["aggregate_type"], row["aggregate_id"],
                 row["aggregate_version"], row["event_type"], json.loads(row["payload"]),
                 row["idempotency_key"], row["attempt_count"], row["published_at"],
+                row["dead_letter_at"], row["dead_letter_reason"],
             )
             for row in rows
         ]
@@ -250,7 +267,7 @@ class ConsistencyStore:
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT message_id FROM consistency_outbox "
-                "WHERE published_at IS NULL AND next_attempt_at <= ? "
+                "WHERE published_at IS NULL AND dead_letter_at IS NULL AND next_attempt_at <= ? "
                 "AND (claim_until IS NULL OR claim_until <= ?) ORDER BY rowid LIMIT ?",
                 (now, now, limit),
             ).fetchall()
@@ -271,6 +288,7 @@ class ConsistencyStore:
                         message["aggregate_id"], message["aggregate_version"], message["event_type"],
                         json.loads(message["payload"]), message["idempotency_key"],
                         message["attempt_count"], message["published_at"],
+                        message["dead_letter_at"], message["dead_letter_reason"],
                     )
                 )
         return messages
@@ -299,6 +317,18 @@ class ConsistencyStore:
                 "WHERE message_id = ? AND claimed_by = ? AND published_at IS NULL",
                 (now + delay, error, message_id, publisher_id),
             )
+
+    def dead_letter_outbox(self, message_id: str, publisher_id: str, now: float, error: str) -> None:
+        with self._connect() as connection:
+            changed = connection.execute(
+                "UPDATE consistency_outbox SET dead_letter_at = ?, dead_letter_reason = ?, "
+                "claimed_by = NULL, claim_until = NULL "
+                "WHERE message_id = ? AND claimed_by = ? AND published_at IS NULL "
+                "AND dead_letter_at IS NULL",
+                (now, error, message_id, publisher_id),
+            ).rowcount
+            if changed != 1:
+                raise ValueError(f"outbox message is not claimable by {publisher_id}: {message_id}")
 
     def consume(
         self,

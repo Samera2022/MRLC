@@ -1,12 +1,13 @@
 {
   "command": "python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py tests/test_consistency.py tests/test_evented_infra.py",
-  "commit": "working-tree-after-fd84723",
+  "commit": "working-tree-after-ea20a72",
   "covered": [
     "transactional outbox recovery",
     "duplicate inbox delivery and receipt replay",
     "lease fencing",
     "project-bank and event-store atomicity",
     "persisted Provider UNKNOWN state with request-id reconciliation and retry freeze"
+    ,"persistent Outbox dead-letter state with claim exclusion and error reason"
   ],
   "environment": {
     "database": "SQLite",
@@ -21,6 +22,6 @@
     "crash points 6-12",
     "real CCR/provider request-id and usage integration"
   ],
-  "result": "25 passed in 1.09s",
+  "result": "29 passed in 1.28s; full suite 166 passed",
   "scope": "CAS, fencing, outbox/inbox and crash-matrix regression"
 }

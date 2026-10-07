@@ -39,6 +39,20 @@ def test_outbox_claim_and_publish_are_recoverable(tmp_path) -> None:
     assert store.list_outbox()[0].published_at == 17
 
 
+def test_outbox_can_be_moved_to_persistent_dead_letter(tmp_path) -> None:
+    store = ConsistencyStore(tmp_path / "consistency.sqlite3")
+    store.create_aggregate("task", "tsk-1", "prj-1", "QUEUED", {})
+    store.transition("task", "tsk-1", 0, "QUEUED", "RUNNING", "op-1", "TASK_STARTED", {})
+
+    claimed = store.claim_outbox("publisher-a", now=10, lease_seconds=5)[0]
+    store.dead_letter_outbox(claimed.message_id, "publisher-a", now=11, error="permanent schema error")
+
+    message = store.list_outbox()[0]
+    assert message.dead_letter_at == 11
+    assert message.dead_letter_reason == "permanent schema error"
+    assert store.claim_outbox("publisher-b", now=100, lease_seconds=5) == []
+
+
 def test_transition_rejects_stale_version_and_replays_operation(tmp_path) -> None:
     store = ConsistencyStore(tmp_path / "consistency.sqlite3")
     store.create_aggregate("task", "tsk-1", "prj-1", "QUEUED", {})
