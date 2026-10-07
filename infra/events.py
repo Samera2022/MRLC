@@ -25,6 +25,7 @@ class Event:
     correlation_id: str | None = None
     causation_id: str | None = None
     recorded_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    sequence: int = field(default=0, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,13 +141,14 @@ class EventStore:
     def read(self, project_id: str, after_sequence: int = 0) -> list[Event]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT event_id, project_id, event_type, payload, occurred_at, idempotency_key, "
+                "SELECT sequence, event_id, project_id, event_type, payload, occurred_at, idempotency_key, "
                 "schema_version, actor_type, actor_id, session_id, task_id, correlation_id, causation_id, recorded_at "
                 "FROM events WHERE project_id = ? AND sequence > ? ORDER BY sequence",
                 (project_id, after_sequence),
             ).fetchall()
         return [
             Event(
+                sequence=row["sequence"],
                 event_id=row["event_id"],
                 project_id=row["project_id"],
                 event_type=row["event_type"],
