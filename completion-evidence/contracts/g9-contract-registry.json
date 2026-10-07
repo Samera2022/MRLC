@@ -7,6 +7,13 @@
   "contract_version": "1.0.0",
   "command": "scripts/verify-contracts/run && python3 -m pytest -q",
   "result": "contract registry PASS; 169 tests passed",
+  "health_contract": {
+    "component": "infra",
+    "api_version": "v1",
+    "contract_version": "1.0.0",
+    "schema_version": "infra.events.v1",
+    "profile_version": "infra.profile.v1"
+  },
   "remaining": [
     "publish and consume the manifest from each deployment unit",
     "real cross-repository Dev and A2CM traffic version capture",

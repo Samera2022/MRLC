@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import json
 from pathlib import Path
 
 
@@ -91,7 +92,14 @@ def test_infra_server_health_endpoint(tmp_path) -> None:
             text=True,
             check=True,
         )
-        assert '"status": "ok"' in response.stdout
+        assert json.loads(response.stdout) == {
+            "api_version": "v1",
+            "contract_version": "1.0.0",
+            "profile_version": "infra.profile.v1",
+            "schema_version": "infra.events.v1",
+            "service": "infra",
+            "status": "ok",
+        }
     finally:
         process.terminate()
         process.wait(timeout=5)

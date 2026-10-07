@@ -10,6 +10,12 @@ from urllib.parse import parse_qs, urlparse
 from .events import EventStore
 from .history import HistoryEntry, HistoryStore
 from .continuity import ContinuityCheckpoint, ContinuityStore
+from .contracts import (
+    INFRA_API_VERSION,
+    INFRA_CONTRACT_VERSION,
+    INFRA_PROFILE_VERSION,
+    INFRA_SCHEMA_VERSION,
+)
 
 
 class InfraHandler(BaseHTTPRequestHandler):
@@ -18,7 +24,16 @@ class InfraHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/health":
-            self._write_json({"status": "ok", "service": "infra"})
+            self._write_json(
+                {
+                    "status": "ok",
+                    "service": "infra",
+                    "api_version": INFRA_API_VERSION,
+                    "contract_version": INFRA_CONTRACT_VERSION,
+                    "schema_version": INFRA_SCHEMA_VERSION,
+                    "profile_version": INFRA_PROFILE_VERSION,
+                }
+            )
             return
         if parsed.path == "/events":
             project_id = parse_qs(parsed.query).get("project_id", [None])[0]

@@ -8,6 +8,10 @@ from typing import Any
 
 
 _VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+INFRA_API_VERSION = "v1"
+INFRA_CONTRACT_VERSION = "1.0.0"
+INFRA_SCHEMA_VERSION = "infra.events.v1"
+INFRA_PROFILE_VERSION = "infra.profile.v1"
 
 
 @dataclass(frozen=True, slots=True)

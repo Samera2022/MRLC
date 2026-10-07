@@ -52,6 +52,10 @@ cross-project input, incomplete Delegation creation, review before child
 completion, completed Tasks without evidence references, and non-monotonic
 fencing tokens.
 
+The Infra `/health` endpoint exposes fixed `api_version`, `contract_version`,
+`schema_version`, and `profile_version` values matching the cross-repository
+contract registry.
+
 ## Remaining G1 boundary
 
 This report closes the cross-process and replay-invariant slices. G1 remains
