@@ -1,0 +1,46 @@
+{
+  "gate": "G4-DSH-LIVE-SLICE",
+  "status": "PASS",
+  "recorded_at": "2026-10-07T10:17:15.082Z",
+  "client": "Dsh",
+  "gateway": "http://127.0.0.1:3456",
+  "protocol": "openai_chat_completions",
+  "model_contract": {
+    "requested_model": "router-managed",
+    "client_model_override": "not authoritative",
+    "selection_owner": "CCR Router order list and fallback policy"
+  },
+  "observations": [
+    {
+      "request_log_id": 7937,
+      "request_id": "e723ce6b-752f-4c28-9dcb-49a07ae8de34",
+      "provider": "kdy-gpt::openai_chat_completions",
+      "resolved_model": "gpt-5.6-sol",
+      "status_code": 200,
+      "input_tokens": 893,
+      "output_tokens": 30,
+      "duration_ms": 6083
+    },
+    {
+      "request_log_id": 7936,
+      "request_id": "f1aa13ef-e3d2-4ea3-be6a-2cb1049721ad",
+      "provider": "kdy-gpt::openai_chat_completions",
+      "resolved_model": "gpt-5.6-sol",
+      "status_code": 200,
+      "input_tokens": 12567,
+      "output_tokens": 96,
+      "duration_ms": 34617
+    },
+    {
+      "request_log_id": 7935,
+      "request_id": "e857b376-57dd-4fb6-91d4-828a826b8ee5",
+      "provider": "kdy-gpt::openai_chat_completions",
+      "resolved_model": "gpt-5.6-sol",
+      "status_code": 200,
+      "input_tokens": 656,
+      "output_tokens": 10,
+      "duration_ms": 13135
+    }
+  ],
+  "summary": "DSH completed real CCR calls while CCR intentionally selected the configured route. Client model parameters are not used as direct Provider selectors."
+}

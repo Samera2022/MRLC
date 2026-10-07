@@ -20,16 +20,26 @@
   },
   "coding_task": {
     "objective": "Create hello.py that prints MRLC_DSH_CODE_OK",
-    "changed_files": ["hello.py"],
+    "changed_files": [
+      "hello.py"
+    ],
     "acceptance_command": "python3 hello.py",
     "acceptance_output": "MRLC_DSH_CODE_OK",
     "return_status": "READY_FOR_REVIEW",
-    "events_include": ["STARTED", "PROGRESS", "TOOL_CALL_STARTED", "TOOL_CALL_FINISHED", "READY_FOR_REVIEW"]
+    "events_include": [
+      "STARTED",
+      "PROGRESS",
+      "TOOL_CALL_STARTED",
+      "TOOL_CALL_FINISHED",
+      "READY_FOR_REVIEW"
+    ]
   },
   "negative_permission_case": {
     "permission": "workspace-write",
     "result": "command denied without approval channel",
     "meaning": "noninteractive worker did not bypass approval policy"
   },
-  "summary": "DSH used the production adapter, wrote a real file in an isolated workspace, ran its acceptance command, and returned a review package rather than changing parent completion state. This passes the DSH live slice only; the complete G4 gate still requires Codex live coding plus remaining contract and recovery scenarios."
+  "summary": "DSH real calls reached CCR on port 3456 and completed with CCR-owned router-managed selection; this is a live slice, not the complete G4 gate.",
+  "model_selection_semantics": "CCR-owned router-managed selection; client model selectors are non-authoritative",
+  "live_observation_ref": "completion-evidence/e2e/dev_dsh/g4-dsh-ccr-model-takeover.json"
 }
