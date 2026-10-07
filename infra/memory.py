@@ -105,6 +105,16 @@ class MemoryStore:
             ).fetchall()
         return [self._from_row(row) for row in rows]
 
+    def active(self, project_id: str, role_id: str, as_of: datetime) -> list[MemoryItem]:
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                "SELECT * FROM memories WHERE project_id = ? AND status = 'active' "
+                "AND (role_scope = 'shared' OR role_scope = ?) AND valid_from <= ? "
+                "AND (valid_to IS NULL OR valid_to > ?) ORDER BY valid_from, memory_id",
+                (project_id, role_id, as_of.isoformat(), as_of.isoformat()),
+            ).fetchall()
+        return [self._from_row(row) for row in rows]
+
     def supersede(self, project_id: str, old_memory_id: str, new_memory_id: str) -> None:
         old = self.get(project_id, old_memory_id)
         self.get(project_id, new_memory_id)
@@ -127,4 +137,3 @@ class MemoryStore:
             confidence=row[8],
             status=row[9],
         )
-
