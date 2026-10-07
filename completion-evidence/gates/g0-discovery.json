@@ -1,0 +1,32 @@
+{
+  "gate": "PASS",
+  "generated_at": "2026-10-07",
+  "artifacts": [
+    "pros_docs/epic-0/baseline_report.md",
+    "pros_docs/epic-0/source_target_map.md",
+    "pros_docs/epic-0/risk_register.md",
+    "pros_docs/epic-0/memory-bakeoff-dataset.json",
+    "pros_docs/epic-0/03-golden-traces.md",
+    "pros_docs/epic-0/04-legacy-api-inventory.md"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m pytest -q tests/test_g0_discovery.py",
+      "result": "1 passed"
+    },
+    {
+      "command": "python3 -m infra.server --host 127.0.0.1 --port 18765 --db TEMP/infra.sqlite; curl /health",
+      "result": "HTTP 200, {\"service\": \"infra\", \"status\": \"ok\"}, SQLite database created"
+    },
+    {
+      "command": "scripts/start-{infra,ccr,codex,dsh,platform} --help",
+      "result": "all launch entry points resolved"
+    }
+  ],
+  "known_follow_on_risks": [
+    "the currently listening CCR process belongs to the older Toolkit checkout and cannot be used as final MRLC G3 evidence",
+    "source repositories have independent dirty worktrees that must be preserved",
+    "G3 through G12 retain their own implementation and real-E2E exit criteria"
+  ],
+  "summary": "Every release-scope component has a location, owner, startup path, data dependency and verification path; unknowns are resolved or captured as precise later-gate risks."
+}

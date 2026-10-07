@@ -3,7 +3,7 @@
   "generated_at": "2026-10-06",
   "commit": "821a786",
   "gates": {
-    "G0": "IN_PROGRESS",
+    "G0": "PASS",
     "G1": "IN_PROGRESS",
     "G2": "IN_PROGRESS",
     "G3": "BLOCKED_EXTERNAL",
