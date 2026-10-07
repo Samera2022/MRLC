@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from infra.persistence.backup import create_backup, restore_backup
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Create or restore an MRLC Infra backup")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    create = subparsers.add_parser("create")
+    create.add_argument("destination", type=Path)
+    create.add_argument("--database", action="append", nargs=2, metavar=("NAME", "PATH"), default=[])
+    create.add_argument("--artifacts", action="append", nargs=2, metavar=("NAME", "PATH"), default=[])
+
+    restore = subparsers.add_parser("restore")
+    restore.add_argument("backup", type=Path)
+    restore.add_argument("destination", type=Path)
+    args = parser.parse_args()
+
+    if args.command == "create":
+        create_backup(
+            args.destination,
+            databases={name: Path(path) for name, path in args.database},
+            artifact_dirs={name: Path(path) for name, path in args.artifacts},
+        )
+        print(args.destination)
+        return 0
+    restored = restore_backup(args.backup, args.destination)
+    print(f"{restored.manifest_path} ({restored.files} files)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

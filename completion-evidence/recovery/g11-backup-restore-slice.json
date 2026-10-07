@@ -1,0 +1,22 @@
+{
+  "gate": "G11-IN_PROGRESS",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "tests": {
+    "command": "python3 -m pytest -q tests/recovery/test_backup_restore.py",
+    "result": "2 passed in 0.05s"
+  },
+  "implementation": [
+    "SQLite online backup copies",
+    "artifact copy with manifest checksums",
+    "checksum-verified restore into a new instance",
+    "sensitive path rejection",
+    "CLI and runbook entry"
+  ],
+  "remaining": [
+    "measured RPO/RTO under the production database and artifact set",
+    "full restore replay and worker/provider reconnection drill",
+    "manual runbook rehearsal"
+  ],
+  "summary": "Backup and restore primitives are implemented and tested; G11 remains IN_PROGRESS until the production-scale recovery drill is measured."
+}
