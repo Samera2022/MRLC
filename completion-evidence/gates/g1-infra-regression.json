@@ -34,9 +34,9 @@
   "recorded_at": "2026-10-07",
   "remaining": [
     "cross-process verification report",
-    "legacy writer scan",
     "snapshot and restore evidence",
-    "remaining G1 functional matrix items and replay invariants"
+    "remaining G1 functional matrix items and replay invariants",
+    "G10 migration of approved WorkerRunStore metadata writer into unified Worker Registry"
   ],
   "result": "52 passed in 2.06s",
   "scope": "local persistent Infra regression"

@@ -1,0 +1,16 @@
+{
+  "gate": "G1-IN_PROGRESS",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "command": "scripts/verify-infra/writer-audit",
+  "result": {
+    "status": "APPROVED_ADAPTER_WRITERS",
+    "legacy_writers": [],
+    "approved_non_authoritative": ["adapters/worker_state.py"]
+  },
+  "policy": "Infra is authoritative; WorkerRunStore is an explicitly bounded execution-metadata store and cannot write formal project/runtime state.",
+  "remaining": [
+    "prove the allowlist with cross-process negative tests",
+    "remove the adapter writer after the unified Worker Registry cutover at G10"
+  ]
+}
