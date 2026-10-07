@@ -11,7 +11,10 @@
     "role projection from authoritative Infra Memory without a second store",
     "BM25, temporal and confidence component ranking with weighted reciprocal rank fusion",
     "deterministic retrieval with project, role, valid-time and status filtering",
-    "read-only retrieval projection from authoritative Infra Memory with provenance"
+    "read-only retrieval projection from authoritative Infra Memory with provenance",
+    "immutable content-addressed Artifact deduplication and project isolation",
+    "Artifact sensitivity metadata and checksum-verified reads",
+    "reference-protected Artifact garbage collection"
   ],
   "environment": {
     "database": "SQLite",
