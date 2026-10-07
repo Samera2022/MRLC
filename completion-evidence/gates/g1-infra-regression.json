@@ -1,51 +1,93 @@
 {
-  "command": "python3 -m pytest -q tests/test_infra_foundation.py tests/test_evented_infra.py tests/test_memory_foundation.py tests/test_project_bank.py tests/test_extraction_contracts.py tests/test_consistency.py tests/contract/infra/test_history_http.py tests/contract/infra/test_continuity_http.py",
-  "commit": "4185121 plus replay-invariant working tree",
-  "covered": [
-    "SQLite-backed registries and evented writes",
-    "project isolation",
-    "memory and project-bank contracts",
-    "history and continuity HTTP contracts",
-    "deterministic ContextBundle assembly with token budget and content deduplication",
-    "project and role filtering with explicit exclusion manifest",
-    "role projection from authoritative Infra Memory without a second store",
-    "BM25, temporal and confidence component ranking with weighted reciprocal rank fusion",
-    "deterministic retrieval with project, role, valid-time and status filtering",
-    "read-only retrieval projection from authoritative Infra Memory with provenance",
-    "immutable content-addressed Artifact deduplication and project isolation",
-    "Artifact sensitivity metadata and checksum-verified reads",
-    "reference-protected Artifact garbage collection",
-    "versioned MCP definitions with project and role ACLs",
-    "reference-only MCP credentials and allowed/denied access audit",
-    "versioned Skill resolution with project and role ACLs",
-    "versioned Session ACTIVE, PARKED and ARCHIVED lifecycle with CAS",
-    "Session restart recovery with persisted version and park reason",
-    "archived Session rejects runtime rebinding and snapshots",
-    "Task dependency graph with same-project enforcement and RUNNABLE gating",
-    "explicit BLOCKED reason and unblock transition",
-    "dependency and domain event atomic rollback through EventedInfra",
-    "concurrent SQLite EventStore appends serialized by an immediate write transaction",
-    "replay performed twice produces identical event order and state input",
-    "legacy Event schema migration adds envelope columns without losing old replay order",
-    "old and new Event records remain readable and appendable in one store",
-    "default replay invariant validation for delegation review ordering, task completion evidence, fencing monotonicity and project isolation",
-    "durable event subscription checkpoints with monotonic acknowledgement",
-    "project-scoped history pagination and retention",
-    "fenced lease renewal and expiration",
-    "ordered project-scoped append-only audit JSONL export"
+  "checks": {
+    "contracts": {
+      "components": [
+        "a2cm",
+        "ccr",
+        "codex",
+        "dsh",
+        "infra"
+      ],
+      "contract_versions": {
+        "a2cm": "1.0.0",
+        "ccr": "1.0.0",
+        "codex": "1.0.0",
+        "dsh": "1.0.0",
+        "infra": "1.0.0"
+      },
+      "schema_version": "mrlc.contracts.v1",
+      "status": "PASS"
+    },
+    "cross_process_replay": {
+      "database": "/tmp/mrlc-foundation-7v6rzst1/cross-process.sqlite",
+      "event_types": [
+        "PROJECT_CREATED",
+        "SESSION_CREATED",
+        "SESSION_BOUND",
+        "TASK_CREATED"
+      ],
+      "processes": 2,
+      "project_id": "prj_e5ac67473bd945b5a847a5f624cdfcd7",
+      "replay_equal": true,
+      "status": "PASS"
+    },
+    "regression": {
+      "result": "187 passed in 8.18s",
+      "status": "PASS"
+    },
+    "snapshot_restore": {
+      "replay_equal": true,
+      "restored_files": 2,
+      "rpo_events": 2,
+      "rto_seconds": 0.001356,
+      "status": "PASS",
+      "workdir": "/tmp/mrlc-foundation-7v6rzst1/snapshot"
+    },
+    "writer_audit": {
+      "approved_non_authoritative": [
+        "adapters/worker_state.py"
+      ],
+      "audit_status": "APPROVED_ADAPTER_WRITERS",
+      "authoritative_root": "infra",
+      "legacy_writers": [],
+      "status": "PASS",
+      "writers": [
+        "infra/artifacts.py",
+        "infra/consistency.py",
+        "infra/continuity.py",
+        "infra/events.py",
+        "infra/history.py",
+        "infra/mcp.py",
+        "infra/memory.py",
+        "infra/model_gateway.py",
+        "infra/project_bank.py",
+        "infra/projects.py",
+        "infra/scheduler.py",
+        "infra/sessions.py",
+        "infra/skills.py",
+        "infra/tasks.py",
+        "adapters/worker_state.py"
+      ]
+    }
+  },
+  "commands": [
+    "python3 -m pytest -q tests",
+    "scripts/verify-contracts/run",
+    "scripts/verify-infra/cross-process --db <temporary>/cross-process.sqlite",
+    "scripts/verify-infra/snapshot-restore --workdir <temporary>/snapshot",
+    "scripts/verify-infra/writer-audit"
   ],
   "environment": {
     "database": "SQLite",
     "platform": "Linux x86_64",
-    "python": "3.12"
+    "python": "3.12.3"
   },
-  "gate": "G1-IN_PROGRESS",
-  "recorded_at": "2026-10-07",
-  "remaining": [
-    "production-scale snapshot and restore RPO/RTO measurement",
-    "remaining G1 functional matrix items not covered by the current regression suite",
-    "G10 migration of approved WorkerRunStore metadata writer into unified Worker Registry"
+  "gate": "PASS",
+  "gate_id": "G1",
+  "generated_at": "2026-10-07T13:30:03.840384+00:00",
+  "requirements": [
+    "R-001",
+    "R-002"
   ],
-  "result": "56 passed in 2.19s",
-  "scope": "local persistent Infra regression"
+  "source_commit": "2c0dcb07e5b6bf77adf9460777e3c1dbf7bab547"
 }

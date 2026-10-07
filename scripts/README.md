@@ -60,8 +60,12 @@ scripts/inf              # Run Infra
 ## Completion verification
 
 ```bash
+./scripts/verify-foundation
 ./scripts/verify-completion --environment acceptance
 ```
+
+`verify-foundation` reruns the persistent Infra and consistency suites and
+regenerates formal G1/G2 evidence only when every sub-check passes.
 
 The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
 and R-001-R-036 entry, validates referenced evidence files and optional

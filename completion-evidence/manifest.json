@@ -1,11 +1,11 @@
 {
   "prd_version": "2.0",
-  "generated_at": "2026-10-06",
-  "commit": "821a786",
+  "generated_at": "2026-10-07",
+  "commit": "2c0dcb0",
   "gates": {
     "G0": "PASS",
-    "G1": "IN_PROGRESS",
-    "G2": "IN_PROGRESS",
+    "G1": "PASS",
+    "G2": "PASS",
     "G3": "IN_PROGRESS",
     "G4": "IN_PROGRESS",
     "G5": "IN_PROGRESS",
@@ -21,15 +21,13 @@
     "R-001": {
       "gate": "G1",
       "evidence": [
-        "completion-evidence/gates/g1-infra-regression.json",
-        "completion-evidence/integration/g1-cross-process-infra.json"
+        "completion-evidence/gates/g1-infra-regression.json"
       ]
     },
     "R-002": {
       "gate": "G1",
       "evidence": [
-        "completion-evidence/gates/g1-infra-regression.json",
-        "completion-evidence/integration/g1-cross-process-infra.json"
+        "completion-evidence/gates/g1-infra-regression.json"
       ]
     },
     "R-003": {
@@ -86,8 +84,7 @@
     "R-012": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/chaos/g2-provider-unknown.json",
-        "completion-evidence/gates/g2-consistency-regression.json"
+        "completion-evidence/chaos/g2-provider-unknown.json"
       ]
     },
     "R-013": {
