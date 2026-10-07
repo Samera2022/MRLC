@@ -1,0 +1,35 @@
+{
+  "gate": "G6-DEV-E2E-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "dsh",
+  "project_id": "prj-dev-e2e-dsh",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "scenario": {
+    "objective": "Create hello.py with greet(name) and test_hello.py, run pytest, then deliver through review and integration",
+    "acceptance_command": "python3 -m pytest -q",
+    "behavior": "from hello import greet; print(greet('MRLC'))"
+  },
+  "result": {
+    "handle": "dsh:ses-dsh-dev-fixed:tsk-dsh-dev-fixed",
+    "return_package_status": "READY_FOR_REVIEW",
+    "worker_tests_passed": [true],
+    "external_test_passed": true,
+    "behavior_output": "Hello, MRLC!",
+    "technical_accept": true,
+    "functional_accept": true,
+    "child_state_before_review": "WAIT_PARENT_REVIEW",
+    "parent_review_state": "ACCEPTED",
+    "change_status": "integrated",
+    "commit_sha": "eb5f7d06fc68b2033688390822d7d910b592996f",
+    "changed_files": [
+      "hello.py",
+      "test_hello.py"
+    ]
+  },
+  "observations": [
+    "DSH used the CCR router-managed model contract and Infra integration.",
+    "Generated cache, SQLite and runtime files were excluded from the isolated Git commit."
+  ],
+  "summary": "A real DSH Dev task created code and tests, passed worker and external acceptance, passed technical and functional acceptance, entered WAIT_PARENT_REVIEW, was accepted by the parent, and integrated through a real isolated Git commit. This is a live Dev E2E slice, not the complete G6 matrix."
+}
