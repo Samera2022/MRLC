@@ -8,7 +8,10 @@
     "history and continuity HTTP contracts",
     "deterministic ContextBundle assembly with token budget and content deduplication",
     "project and role filtering with explicit exclusion manifest",
-    "role projection from authoritative Infra Memory without a second store"
+    "role projection from authoritative Infra Memory without a second store",
+    "BM25, temporal and confidence component ranking with weighted reciprocal rank fusion",
+    "deterministic retrieval with project, role, valid-time and status filtering",
+    "read-only retrieval projection from authoritative Infra Memory with provenance"
   ],
   "environment": {
     "database": "SQLite",
