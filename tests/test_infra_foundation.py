@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
+import sqlite3
 
 import pytest
 
@@ -153,6 +154,32 @@ def test_event_store_serializes_concurrent_project_appends_and_replay(tmp_path) 
     assert len(first) == 40
     assert first == second
     assert [event.event_id for event in store.read("prj_one")] == first
+
+
+def test_event_store_reads_legacy_schema_and_migrates_new_columns(tmp_path) -> None:
+    database = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE events (project_id TEXT, sequence INTEGER, event_id TEXT UNIQUE, "
+            "event_type TEXT, payload TEXT, occurred_at TEXT, idempotency_key TEXT, "
+            "PRIMARY KEY (project_id, sequence))"
+        )
+        occurred_at = datetime(2026, 1, 1, tzinfo=timezone.utc).isoformat()
+        connection.execute(
+            "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("prj_one", 1, "legacy-1", "LEGACY", '{"ok":true}', occurred_at, "legacy-key"),
+        )
+
+    store = EventStore(database)
+    store.append(Event(
+        event_id="new-2", project_id="prj_one", event_type="NEW", payload={},
+        occurred_at=datetime(2026, 1, 2, tzinfo=timezone.utc), idempotency_key="new-key",
+    ))
+
+    events = store.read("prj_one")
+    assert [event.event_id for event in events] == ["legacy-1", "new-2"]
+    assert events[0].recorded_at.isoformat() == occurred_at
+    assert events[0].actor_id == "system"
 
 
 def test_event_envelope_preserves_actor_and_causation_metadata(tmp_path) -> None:
