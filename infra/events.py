@@ -39,7 +39,7 @@ class EventStore:
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self._database_path)
+        connection = sqlite3.connect(self._database_path, timeout=30.0)
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -88,6 +88,7 @@ class EventStore:
 
     def append(self, event: Event) -> AppendReceipt:
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             return self.append_in_connection(connection, event)
 
     def append_in_connection(self, connection: sqlite3.Connection, event: Event) -> AppendReceipt:

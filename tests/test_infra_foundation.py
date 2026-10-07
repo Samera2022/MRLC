@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -126,6 +127,32 @@ def test_event_store_replays_project_events(tmp_path) -> None:
     store.replay("prj_one", lambda event: replayed.append(event.event_id))
 
     assert replayed == ["evt_0", "evt_1"]
+
+
+def test_event_store_serializes_concurrent_project_appends_and_replay(tmp_path) -> None:
+    store = EventStore(tmp_path / "infra.sqlite3")
+
+    def append(index: int) -> None:
+        store.append(
+            Event(
+                event_id=f"evt-concurrent-{index}", project_id="prj_one",
+                event_type="OBSERVED", payload={"index": index},
+                occurred_at=datetime.now(timezone.utc),
+                idempotency_key=f"concurrent-{index}",
+            )
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(append, range(40)))
+
+    first: list[str] = []
+    second: list[str] = []
+    store.replay("prj_one", lambda event: first.append(event.event_id))
+    store.replay("prj_one", lambda event: second.append(event.event_id))
+
+    assert len(first) == 40
+    assert first == second
+    assert [event.event_id for event in store.read("prj_one")] == first
 
 
 def test_event_envelope_preserves_actor_and_causation_metadata(tmp_path) -> None:
