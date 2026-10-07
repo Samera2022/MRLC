@@ -1,0 +1,18 @@
+{
+  "gate": "G3-BLOCKED_EXTERNAL",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "command": "scripts/start-ccr --port 3466",
+  "result": {
+    "process_path": "/home/samera2022/Projects/MRLC/Router/claude-code-router/packages/cli/dist/main/cli.js",
+    "management_port": 3466,
+    "management_page": "served",
+    "health_probe": "not_applicable: CCR management server returns 404 for /health"
+  },
+  "remaining": [
+    "resolve the actual CCR gateway/RPC health and model endpoint for this build",
+    "authenticate a real Provider call and capture request id, usage and route",
+    "do not use the older Toolkit CCR process on 3456/3457 as MRLC evidence"
+  ],
+  "summary": "The MRLC CCR launcher starts the MRLC checkout successfully; Provider and gateway contract acceptance remains externally blocked."
+}
