@@ -1,0 +1,26 @@
+{
+  "gate": "G4-CODEX-RECONCILE-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "adapters.codex.adapter.CodexAdapter",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspace",
+  "scenario": {
+    "runtime_process": "launcher exited with code 23 after registering the real Codex process",
+    "worker_handle": "codex:ses-live-codex-recovery:tsk-live-codex-recovery",
+    "task": "Run sleep 12 before creating result.txt containing exactly MRLC_CODEX_RECOVERY_OK",
+    "model_binding": "router-managed",
+    "permission_mode": "danger-full-access"
+  },
+  "result": {
+    "pre_reconcile_health": {
+      "status": "RUNNING",
+      "alive": false
+    },
+    "return_package_status": "READY_FOR_REVIEW",
+    "artifact_content": "MRLC_CODEX_RECOVERY_OK",
+    "tests_passed": [true],
+    "stored_status": "READY_FOR_REVIEW",
+    "event_types": ["STARTED", "READY_FOR_REVIEW"]
+  },
+  "root_cause_fixed": "WorkerRunStore now treats /proc process state Z as not alive, allowing a restarted Runtime to reconcile exited zombie workers.",
+  "summary": "After the Runtime launcher exited, a fresh CodexAdapter detected the completed worker as not alive and reconciled its persisted logs into READY_FOR_REVIEW without duplicate execution. This closes the live Codex reconcile slice; Park/Resume and broader recovery remain open."
+}

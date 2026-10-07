@@ -495,11 +495,20 @@ class WorkerRunStore:
         except (OSError, IndexError, ValueError):
             return None
 
+    @staticmethod
+    def _process_state(pid: int) -> str | None:
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().split()[2]
+        except (OSError, IndexError):
+            return None
+
     @classmethod
     def _process_alive(cls, pid: int, expected_start_ticks: int | None) -> bool:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
+            return False
+        if cls._process_state(pid) == "Z":
             return False
         current = cls._process_start_ticks(pid)
         return expected_start_ticks is None or current == expected_start_ticks

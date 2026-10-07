@@ -19,6 +19,15 @@ def test_process_start_ticks_handles_exit_during_proc_read() -> None:
         assert WorkerRunStore._process_start_ticks(999999) is None
 
 
+def test_zombie_process_is_not_reported_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    stat = "1 (worker) Z " + " ".join(str(index) for index in range(4, 53))
+    monkeypatch.setattr(Path, "read_text", lambda _path: stat)
+    monkeypatch.setattr(os, "kill", lambda _pid, _signal: None)
+    start_ticks = WorkerRunStore._process_start_ticks(1234)
+    assert start_ticks is not None
+    assert WorkerRunStore._process_alive(1234, start_ticks) is False
+
+
 @pytest.mark.parametrize("kind", ["codex", "dsh"])
 def test_runtime_crash_can_reattach_and_control_worker(tmp_path: Path, kind: str) -> None:
     database = tmp_path / "worker-runs.sqlite"
