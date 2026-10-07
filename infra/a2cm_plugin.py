@@ -22,6 +22,10 @@ class BeliefCandidate:
     evidence_refs: tuple[str, ...]
     confidence: float
     status: str = "CANDIDATE"
+    reviewer: str | None = None
+    policy_version: str | None = None
+    counterevidence: tuple[str, ...] = ()
+    uncertainty: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.evidence_refs:
@@ -76,14 +80,31 @@ class A2CMPlugin:
         self._persist(candidate)
         return candidate
 
-    def promote(self, candidate_id: str, actor: str) -> BeliefCandidate:
+    def promote(
+        self,
+        candidate_id: str,
+        actor: str,
+        *,
+        policy_version: str = "a2cm.policy.v1",
+        counterevidence: tuple[str, ...] = (),
+        uncertainty: tuple[str, ...] = (),
+    ) -> BeliefCandidate:
         if actor != "primary":
             raise PermissionError("only Primary may promote belief candidates")
+        if not policy_version.strip():
+            raise ValueError("promotion requires a policy version")
         try:
             candidate = self._candidates[candidate_id]
         except KeyError as error:
             raise KeyError(f"unknown belief candidate: {candidate_id}") from error
-        promoted = replace(candidate, status="PROMOTED")
+        promoted = replace(
+            candidate,
+            status="PROMOTED",
+            reviewer=actor,
+            policy_version=policy_version,
+            counterevidence=tuple(counterevidence),
+            uncertainty=tuple(uncertainty),
+        )
         self._candidates[candidate_id] = promoted
         self._persist(promoted)
         return promoted
@@ -113,10 +134,23 @@ class A2CMPlugin:
                     statement TEXT NOT NULL,
                     evidence_refs_json TEXT NOT NULL,
                     confidence REAL NOT NULL,
-                    status TEXT NOT NULL
+                    status TEXT NOT NULL,
+                    reviewer TEXT,
+                    policy_version TEXT,
+                    counterevidence_json TEXT NOT NULL DEFAULT '[]',
+                    uncertainty_json TEXT NOT NULL DEFAULT '[]'
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(a2cm_candidates)")}
+            for name, definition in (
+                ("reviewer", "TEXT"),
+                ("policy_version", "TEXT"),
+                ("counterevidence_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("uncertainty_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE a2cm_candidates ADD COLUMN {name} {definition}")
 
     def _persist(self, candidate: BeliefCandidate) -> None:
         if self._database_path is None:
@@ -127,14 +161,21 @@ class A2CMPlugin:
             connection.execute(
                 """
                 INSERT INTO a2cm_candidates(
-                    candidate_id, actor_id, statement, evidence_refs_json, confidence, status
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    candidate_id, actor_id, statement, evidence_refs_json, confidence, status,
+                    reviewer, policy_version, counterevidence_json, uncertainty_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(candidate_id) DO UPDATE SET
-                    status = excluded.status
+                    status = excluded.status,
+                    reviewer = excluded.reviewer,
+                    policy_version = excluded.policy_version,
+                    counterevidence_json = excluded.counterevidence_json,
+                    uncertainty_json = excluded.uncertainty_json
                 """,
                 (
                     candidate.candidate_id, candidate.actor_id, candidate.statement,
                     json.dumps(candidate.evidence_refs), candidate.confidence, candidate.status,
+                    candidate.reviewer, candidate.policy_version,
+                    json.dumps(candidate.counterevidence), json.dumps(candidate.uncertainty),
                 ),
             )
 
@@ -143,7 +184,8 @@ class A2CMPlugin:
 
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT candidate_id, actor_id, statement, evidence_refs_json, confidence, status "
+                "SELECT candidate_id, actor_id, statement, evidence_refs_json, confidence, status, "
+                "reviewer, policy_version, counterevidence_json, uncertainty_json "
                 "FROM a2cm_candidates"
             ).fetchall()
         self._candidates = {
@@ -151,6 +193,10 @@ class A2CMPlugin:
                 candidate_id=str(row[0]), actor_id=str(row[1]), statement=str(row[2]),
                 evidence_refs=tuple(json.loads(str(row[3]))), confidence=float(row[4]),
                 status=str(row[5]),
+                reviewer=None if row[6] is None else str(row[6]),
+                policy_version=None if row[7] is None else str(row[7]),
+                counterevidence=tuple(json.loads(row[8] or "[]")),
+                uncertainty=tuple(json.loads(row[9] or "[]")),
             )
             for row in rows
         }

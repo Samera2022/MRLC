@@ -1,0 +1,26 @@
+{
+  "gate": "G7-IN_PROGRESS",
+  "status": "PASS_SLICE",
+  "recorded_at": "2026-10-07",
+  "command": "python3 -m pytest -q tests/test_a2cm_plugin.py tests/test_memory_foundation.py tests/test_retrieval_pipeline.py",
+  "result": "6 A2CM plugin tests; 181 full-suite tests passed",
+  "covered": [
+    "Fast Tool observation remains Candidate",
+    "Primary-only Promotion",
+    "Promotion reviewer provenance",
+    "Promotion policy version",
+    "Promotion counterevidence and uncertainty",
+    "Promotion persistence across restart",
+    "legacy A2CM candidate schema migration",
+    "Frontier packet privacy filtering",
+    "single Infra Memory retrieval foundation"
+  ],
+  "remaining": [
+    "14 real A2CM E2E scenarios",
+    "real model Fast Cognition and Primary calls",
+    "Rollover with event cursor and pending Expert results",
+    "Frontier CONSULT/DELEGATE integration",
+    "Dev/A2CM shared capacity=2 load"
+  ],
+  "summary": "A2CM promotion gate is verified as a local persistent slice only; no complete G7 claim is made."
+}

@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from infra.a2cm_plugin import (
@@ -19,8 +21,18 @@ def test_fast_observation_stays_candidate_until_primary_review() -> None:
     assert candidate.status == "CANDIDATE"
     with pytest.raises(PermissionError, match="Primary"):
         plugin.promote(candidate.candidate_id, "fast_tool")
-    promoted = plugin.promote(candidate.candidate_id, "primary")
+    promoted = plugin.promote(
+        candidate.candidate_id,
+        "primary",
+        policy_version="belief-policy-v2",
+        counterevidence=("memory:mem-contradiction",),
+        uncertainty=("single observation",),
+    )
     assert promoted.status == "PROMOTED"
+    assert promoted.reviewer == "primary"
+    assert promoted.policy_version == "belief-policy-v2"
+    assert promoted.counterevidence == ("memory:mem-contradiction",)
+    assert promoted.uncertainty == ("single observation",)
 
 
 def test_frontier_packet_minimizes_context_and_keeps_uncertainty() -> None:
@@ -66,6 +78,38 @@ def test_belief_candidate_survives_plugin_restart(tmp_path) -> None:
     )
 
     restarted = A2CMPlugin(database_path=database)
-    promoted = restarted.promote(candidate.candidate_id, "primary")
+    promoted = restarted.promote(
+        candidate.candidate_id,
+        "primary",
+        policy_version="belief-policy-v1",
+        uncertainty=("needs more sessions",),
+    )
 
     assert promoted.status == "PROMOTED"
+    assert promoted.reviewer == "primary"
+    assert promoted.policy_version == "belief-policy-v1"
+    assert promoted.uncertainty == ("needs more sessions",)
+
+
+def test_promotion_provenance_migrates_legacy_candidate_schema(tmp_path) -> None:
+    database = tmp_path / "legacy-a2cm.sqlite"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE a2cm_candidates ("
+            "candidate_id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, statement TEXT NOT NULL, "
+            "evidence_refs_json TEXT NOT NULL, confidence REAL NOT NULL, status TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO a2cm_candidates VALUES (?, ?, ?, ?, ?, ?)",
+            ("cand_legacy", "actor_1", "likes tea", '["memory:1"]', 0.6, "CANDIDATE"),
+        )
+
+    plugin = A2CMPlugin(database_path=database)
+    promoted = plugin.promote(
+        "cand_legacy", "primary", policy_version="policy-v2", uncertainty=("legacy evidence",)
+    )
+    restarted = A2CMPlugin(database_path=database)
+
+    assert promoted.reviewer == "primary"
+    assert restarted._candidates["cand_legacy"].policy_version == "policy-v2"
+    assert restarted._candidates["cand_legacy"].uncertainty == ("legacy evidence",)

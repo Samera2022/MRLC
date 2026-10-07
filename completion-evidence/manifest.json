@@ -152,7 +152,9 @@
     },
     "R-024": {
       "gate": "G7",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/gates/g7-a2cm-regression.json"
+      ]
     },
     "R-025": {
       "gate": "G7",
