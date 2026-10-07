@@ -47,3 +47,14 @@ def test_audit_reports_missing_manifest_as_in_progress(tmp_path: Path) -> None:
 
     assert result.status == "IN_PROGRESS"
     assert "completion-evidence/manifest.json is missing" in result.failures
+
+
+def test_audit_rejects_secret_canary_in_release_scope(tmp_path: Path) -> None:
+    _write_manifest(tmp_path)
+    (tmp_path / "operations").mkdir()
+    (tmp_path / "operations" / "config.txt").write_text("token=sk-test-secret-value\n")
+
+    result = audit_completion(tmp_path)
+
+    assert result.status == "FAIL"
+    assert any("secret" in failure for failure in result.failures)

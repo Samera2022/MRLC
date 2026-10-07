@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,13 @@ from typing import Any
 
 GATES = tuple(f"G{i}" for i in range(13))
 REQUIREMENTS = tuple(f"R-{i:03d}" for i in range(1, 37))
+SECRET_PATTERNS = (
+    re.compile(r"(?:^|\b)(?:sk|rk)-[A-Za-z0-9][A-Za-z0-9_-]{8,}"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+)
+SCAN_ROOTS = ("infra", "runtime", "gateway", "adapters", "plugins", "ui", "operations", "scripts", "completion-evidence")
+SKIP_PARTS = {"__pycache__", ".pytest_cache", ".mrlc", "node_modules", "target"}
 
 
 @dataclass(frozen=True)
@@ -63,6 +71,8 @@ def audit_completion(root: Path) -> AuditResult:
         for ref in refs:
             _verify_evidence(root, requirement, ref, entry, failures)
 
+    failures.extend(_scan_secrets(root))
+
     if any("BLOCKED_EXTERNAL" in failure for failure in failures):
         status = "BLOCKED_EXTERNAL"
     elif failures:
@@ -70,6 +80,24 @@ def audit_completion(root: Path) -> AuditResult:
     else:
         status = "COMPLETE"
     return AuditResult(status, tuple(failures), tuple(passed_gates))
+
+
+def _scan_secrets(root: Path) -> list[str]:
+    failures: list[str] = []
+    for relative_root in SCAN_ROOTS:
+        scan_root = root / relative_root
+        if not scan_root.exists():
+            continue
+        for path in scan_root.rglob("*"):
+            if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
+                continue
+            try:
+                content = path.read_text(errors="ignore")
+            except OSError:
+                continue
+            if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+                failures.append(f"secret pattern detected: {path.relative_to(root)}")
+    return failures
 
 
 def _verify_evidence(
