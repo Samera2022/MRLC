@@ -195,12 +195,15 @@
     "R-029": {
       "gate": "G9",
       "evidence": [
-        "completion-evidence/contracts/g9-contract-registry.json"
+        "completion-evidence/contracts/g9-contract-registry.json",
+        "completion-evidence/migration/g9-g10-cutover-regression.json"
       ]
     },
     "R-030": {
       "gate": "G10",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/migration/g9-g10-cutover-regression.json"
+      ]
     },
     "R-031": {
       "gate": "G11",

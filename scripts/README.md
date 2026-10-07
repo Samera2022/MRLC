@@ -85,6 +85,10 @@ changes through the shared Risk Policy.
 Runbook drill aggregation. Passing local aggregation remains distinct from a
 complete G8 product-line E2E pass.
 
+`scripts/verify-cutover` validates the machine-readable source-to-target map,
+runs the C0-C6 cutover state-machine drill, verifies migration idempotency and
+quarantine, audits formal writers, and scans the target tree for legacy bypasses.
+
 The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
 and R-001-R-036 entry, validates referenced evidence files and optional
 SHA-256 digests, and exits non-zero until the evidence supports `COMPLETE`.
