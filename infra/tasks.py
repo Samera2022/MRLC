@@ -61,6 +61,15 @@ class TaskRegistry:
         with sqlite3.connect(self._database_path) as connection:
             return self.transition_in_connection(connection, task_id, expected_state, target_state)
 
+    def list_project(self, project_id: str) -> list[Task]:
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                "SELECT task_id, project_id, title, state, block_reason "
+                "FROM tasks WHERE project_id = ? ORDER BY rowid",
+                (project_id,),
+            ).fetchall()
+        return [Task(*row) for row in rows]
+
     def transition_in_connection(
         self,
         connection: sqlite3.Connection,

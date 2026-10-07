@@ -76,6 +76,15 @@ shared production Adapter contract and recovery suites before emitting G4.
 `verify-runtime` performs a real Strata Fast Cognition slot call and aggregates
 Scheduler, Review, WAIT_USER, Rollover, Frontier, and recovery evidence for G5.
 
+`scripts/mrlc` is the unified control-plane CLI. It creates and observes
+projects, sessions, and tasks through authoritative Domain Services, exports
+permission audit state, renders redacted debug traces, and routes priority
+changes through the shared Risk Policy.
+
+`scripts/verify-control-plane` runs the G8 control-plane, security, alert, and
+Runbook drill aggregation. Passing local aggregation remains distinct from a
+complete G8 product-line E2E pass.
+
 The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
 and R-001-R-036 entry, validates referenced evidence files and optional
 SHA-256 digests, and exits non-zero until the evidence supports `COMPLETE`.
