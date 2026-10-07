@@ -3,10 +3,16 @@
   "status": "PASS_SLICE",
   "recorded_at": "2026-10-07",
   "schema_version": "mrlc.contracts.v1",
-  "components": ["infra", "ccr", "codex", "dsh", "a2cm"],
+  "components": [
+    "infra",
+    "ccr",
+    "codex",
+    "dsh",
+    "a2cm"
+  ],
   "contract_version": "1.0.0",
   "command": "scripts/verify-contracts/run && python3 -m pytest -q",
-  "result": "contract registry PASS; 169 tests passed",
+  "result": "contract registry and health payload validation PASS; 175 tests passed",
   "health_contract": {
     "component": "infra",
     "api_version": "v1",
@@ -18,5 +24,9 @@
     "publish and consume the manifest from each deployment unit",
     "real cross-repository Dev and A2CM traffic version capture",
     "zero-diff cutover evidence"
+  ],
+  "covered": [
+    "versioned contract manifest for infra, CCR, Codex, DSH and A2CM",
+    "runtime health payload validation against manifest versions"
   ]
 }

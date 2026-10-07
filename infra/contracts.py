@@ -62,3 +62,22 @@ def _required(value: dict[str, Any], key: str, component: str) -> str:
     if not isinstance(result, str) or not result.strip():
         raise ValueError(f"missing {key}: {component}")
     return result
+
+
+def validate_health_payload(manifest: ContractManifest, payload: dict[str, Any]) -> bool:
+    service = payload.get("service")
+    if not isinstance(service, str) or service not in manifest.components:
+        raise ValueError("health payload has unknown service")
+    component = manifest.components[service]
+    expected = {
+        "api_version": "v1" if service == "infra" else payload.get("api_version"),
+        "contract_version": component.contract_version,
+        "schema_version": component.schema_version,
+        "profile_version": component.profile_version,
+    }
+    for key, value in expected.items():
+        if payload.get(key) != value:
+            raise ValueError(f"health payload {key} does not match manifest")
+    if payload.get("status") not in {"ok", "running"}:
+        raise ValueError("health payload is not healthy")
+    return True
