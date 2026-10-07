@@ -118,6 +118,26 @@ class AuditStore:
             for row in rows
         ]
 
+    def export_jsonl(self, project_id: str) -> str:
+        return "\n".join(
+            json.dumps(
+                {
+                    "decision_id": entry.decision_id,
+                    "project_id": entry.project_id,
+                    "actor_id": entry.actor_id,
+                    "action": entry.action,
+                    "target": entry.target,
+                    "risk": int(entry.risk),
+                    "result": entry.result,
+                    "reason": entry.reason,
+                    "authorization_ref": entry.authorization_ref,
+                    "recorded_at": entry.recorded_at.isoformat(),
+                },
+                sort_keys=True,
+            )
+            for entry in self.list(project_id)
+        )
+
     def delete(self, decision_id: str) -> None:
         raise RuntimeError(f"permission audit is append-only: {decision_id}")
 

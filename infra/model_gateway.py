@@ -130,8 +130,21 @@ class ModelGateway:
     ) -> ModelResult:
         if self._database_path is None:
             raise RuntimeError("gateway persistence is required for UNKNOWN reconciliation")
+        existing = self._load(idempotency_key)
+        if existing is not None:
+            if existing.provider_request_id not in {None, provider_request_id}:
+                raise ValueError("provider request id conflicts with invocation")
+            if existing.status == "UNKNOWN":
+                return existing
+            project_id = existing.project_id
+            mode = existing.mode
+            model = existing.model
+            fallback_reason = existing.fallback_reason
+        else:
+            model = "unknown"
+            fallback_reason = reason
         result = ModelResult(
-            project_id, "unknown", mode, idempotency_key, reason,
+            project_id, model, mode, idempotency_key, fallback_reason,
             "UNKNOWN", provider_request_id, 0, 0,
         )
         self._persist(idempotency_key, result)

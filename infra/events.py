@@ -86,6 +86,16 @@ class EventStore:
             for name, definition in columns.items():
                 if name not in existing:
                     connection.execute(f"ALTER TABLE events ADD COLUMN {name} {definition}")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS event_subscriptions (
+                    project_id TEXT NOT NULL,
+                    subscriber_id TEXT NOT NULL,
+                    acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (project_id, subscriber_id)
+                )
+                """
+            )
 
     def append(self, event: Event) -> AppendReceipt:
         with self._connect() as connection:
@@ -170,3 +180,39 @@ class EventStore:
     def replay(self, project_id: str, apply: Callable[[Event], None], after_sequence: int = 0) -> None:
         for event in self.read(project_id, after_sequence):
             apply(event)
+
+    def poll_subscription(self, project_id: str, subscriber_id: str, *, limit: int = 100) -> list[Event]:
+        if limit <= 0:
+            raise ValueError("subscription limit must be positive")
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT acknowledged_sequence FROM event_subscriptions "
+                "WHERE project_id = ? AND subscriber_id = ?",
+                (project_id, subscriber_id),
+            ).fetchone()
+            acknowledged = int(row["acknowledged_sequence"]) if row is not None else 0
+        return self.read(project_id, acknowledged)[:limit]
+
+    def ack_subscription(self, project_id: str, subscriber_id: str, sequence: int) -> None:
+        if sequence < 0:
+            raise ValueError("subscription sequence cannot be negative")
+        with self._connect() as connection:
+            latest = connection.execute(
+                "SELECT COALESCE(MAX(sequence), 0) FROM events WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()[0]
+            if sequence > latest:
+                raise ValueError("subscription cannot acknowledge an unknown sequence")
+            current = connection.execute(
+                "SELECT acknowledged_sequence FROM event_subscriptions "
+                "WHERE project_id = ? AND subscriber_id = ?",
+                (project_id, subscriber_id),
+            ).fetchone()
+            if current is not None and sequence < int(current["acknowledged_sequence"]):
+                raise ValueError("subscription checkpoint cannot move backwards")
+            connection.execute(
+                "INSERT INTO event_subscriptions(project_id, subscriber_id, acknowledged_sequence) "
+                "VALUES (?, ?, ?) ON CONFLICT(project_id, subscriber_id) DO UPDATE SET "
+                "acknowledged_sequence = excluded.acknowledged_sequence",
+                (project_id, subscriber_id, sequence),
+            )

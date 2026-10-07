@@ -6,9 +6,10 @@
     "duplicate inbox delivery and receipt replay",
     "lease fencing",
     "project-bank and event-store atomicity",
-    "persisted Provider UNKNOWN state with request-id reconciliation and retry freeze"
-    ,"persistent Outbox dead-letter state with claim exclusion and error reason",
-    "multi-process Saga crash and restart recovery to INTEGRATED with idempotent terminal retry"
+    "persisted Provider UNKNOWN state with request-id reconciliation and retry freeze",
+    "persistent Outbox dead-letter state with claim exclusion and error reason",
+    "multi-process Saga crash and restart recovery to INTEGRATED with idempotent terminal retry",
+    "Provider UNKNOWN preserves invocation context across restart and freezes duplicate invocation until request-id reconciliation"
   ],
   "environment": {
     "database": "SQLite",
@@ -22,6 +23,6 @@
     "crash points 6-12",
     "real CCR/provider request-id and usage integration"
   ],
-  "result": "29 passed in 1.28s; full suite 166 passed",
+  "result": "30 targeted passed; full-suite 174 passed",
   "scope": "CAS, fencing, outbox/inbox and crash-matrix regression"
 }

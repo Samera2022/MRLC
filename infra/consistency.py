@@ -378,6 +378,34 @@ class ConsistencyStore:
                 (resource_id,),
             )
 
+    def renew_lease(
+        self, resource_id: str, holder_id: str, fencing_token: int, *, now: float, ttl: float
+    ) -> Lease:
+        if ttl <= 0:
+            raise ValueError("lease ttl must be positive")
+        with self._connect() as connection:
+            self._check_fence(connection, resource_id, holder_id, fencing_token, now)
+            expires_at = now + ttl
+            connection.execute(
+                "UPDATE consistency_leases SET expires_at = ? WHERE resource_id = ?",
+                (expires_at, resource_id),
+            )
+        return Lease(resource_id, holder_id, fencing_token, expires_at)
+
+    def expire_leases(self, *, now: float) -> list[str]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT resource_id FROM consistency_leases "
+                "WHERE holder_id != '' AND expires_at <= ? ORDER BY resource_id",
+                (now,),
+            ).fetchall()
+            resource_ids = [str(row["resource_id"]) for row in rows]
+            connection.executemany(
+                "UPDATE consistency_leases SET holder_id = '', expires_at = 0 WHERE resource_id = ?",
+                [(resource_id,) for resource_id in resource_ids],
+            )
+        return resource_ids
+
     def assert_fence(self, resource_id: str, holder_id: str, fencing_token: int, now: float) -> None:
         with self._connect() as connection:
             self._check_fence(connection, resource_id, holder_id, fencing_token, now)

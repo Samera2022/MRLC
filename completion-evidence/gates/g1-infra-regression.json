@@ -27,8 +27,12 @@
     "concurrent SQLite EventStore appends serialized by an immediate write transaction",
     "replay performed twice produces identical event order and state input",
     "legacy Event schema migration adds envelope columns without losing old replay order",
-    "old and new Event records remain readable and appendable in one store"
-    ,"default replay invariant validation for delegation review ordering, task completion evidence, fencing monotonicity and project isolation"
+    "old and new Event records remain readable and appendable in one store",
+    "default replay invariant validation for delegation review ordering, task completion evidence, fencing monotonicity and project isolation",
+    "durable event subscription checkpoints with monotonic acknowledgement",
+    "project-scoped history pagination and retention",
+    "fenced lease renewal and expiration",
+    "ordered project-scoped append-only audit JSONL export"
   ],
   "environment": {
     "database": "SQLite",
@@ -42,6 +46,6 @@
     "remaining G1 functional matrix items not covered by the current regression suite",
     "G10 migration of approved WorkerRunStore metadata writer into unified Worker Registry"
   ],
-  "result": "52 passed in 2.06s",
+  "result": "56 passed in 2.19s",
   "scope": "local persistent Infra regression"
 }

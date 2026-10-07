@@ -17,7 +17,7 @@
     },
     {
       "command": "python3 -m pytest -q",
-      "result": "165 passed"
+      "result": "173 passed"
     }
   ],
   "covered": [
