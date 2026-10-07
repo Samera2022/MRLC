@@ -20,7 +20,10 @@
     "versioned Skill resolution with project and role ACLs",
     "versioned Session ACTIVE, PARKED and ARCHIVED lifecycle with CAS",
     "Session restart recovery with persisted version and park reason",
-    "archived Session rejects runtime rebinding and snapshots"
+    "archived Session rejects runtime rebinding and snapshots",
+    "Task dependency graph with same-project enforcement and RUNNABLE gating",
+    "explicit BLOCKED reason and unblock transition",
+    "dependency and domain event atomic rollback through EventedInfra"
   ],
   "environment": {
     "database": "SQLite",
