@@ -16,6 +16,8 @@ args = sys.argv
 patch = pathlib.Path(args[args.index('--patch') + 1]).read_text()
 assert os.environ['CCR_BASE_URL'] == 'http://127.0.0.1:3456'
 assert os.environ['CCR_TOKEN'] == 'gateway-token'
+assert os.environ['CCR_API_KEY'] == 'gateway-token'
+assert os.environ['DSH_CCR_LLM_ADAPTER'] == 'pi-ai'
 assert os.environ['CCR_CLIENT'] == 'dsh'
 assert os.environ['CCR_SESSION_ID'] == 'ses-1'
 assert os.environ['MRLC_INFRA_BASE_URL'] == 'http://127.0.0.1:8787'
@@ -23,6 +25,9 @@ assert os.environ['MRLC_PROJECT_ID'] == 'prj-1'
 assert os.environ['DSH_PERMISSION_MODE'] == 'workspace-write'
 assert 'provider: ccr' in patch
 assert 'model: router-managed' in patch
+assert "name: '@deepseek-ai/dsh-llm-pi-ai'" in patch
+assert 'api: openai-completions' in patch
+assert 'baseURL: http://127.0.0.1:3456/v1' in patch
 cwd = pathlib.Path.cwd()
 (cwd / 'result.txt').write_text('done\\n')
 print(json.dumps({'type': 'session', 'sessionId': 'dsh-session-1', 'cwd': str(cwd)}))

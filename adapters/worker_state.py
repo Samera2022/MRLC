@@ -492,7 +492,7 @@ class WorkerRunStore:
     def _process_start_ticks(pid: int) -> int | None:
         try:
             return int(Path(f"/proc/{pid}/stat").read_text().split()[21])
-        except (FileNotFoundError, IndexError, ValueError):
+        except (OSError, IndexError, ValueError):
             return None
 
     @classmethod

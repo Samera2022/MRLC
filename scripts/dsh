@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DSH_DIR="$ROOT_DIR/Harness/deepseek-harness"
+ENTRY="$DSH_DIR/apps/cli/lib/bin.js"
+CCR_PATCH="$ROOT_DIR/operations/config/dsh-mrlc-ccr.patch.yml"
+CCR_PORT="${MRLC_CCR_PORT:-3456}"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'USAGE'
+Usage: scripts/dsh [web arguments]
+
+Starts the local DeepSeek Harness Web runtime.
+Build it first with scripts/bdsh.
+USAGE
+  exit 0
+fi
+
+if [[ ! -f "$ENTRY" ]]; then
+  printf 'dsh: built CLI not found: %s\nRun scripts/bdsh first.\n' "$ENTRY" >&2
+  exit 1
+fi
+
+cd "$DSH_DIR"
+export CCR_BASE_URL="${MRLC_CCR_BASE_URL:-http://127.0.0.1:${CCR_PORT}}"
+export DSH_CCR_LLM_ADAPTER="${DSH_CCR_LLM_ADAPTER:-pi-ai}"
+if [[ -z "${CCR_TOKEN:-}" && -n "${CCR_API_KEY:-}" ]]; then
+  export CCR_TOKEN="$CCR_API_KEY"
+fi
+HAS_PORT=0
+for argument in "$@"; do
+  if [[ "$argument" == "--port" || "$argument" == --port=* ]]; then
+    HAS_PORT=1
+    break
+  fi
+done
+if [[ "$HAS_PORT" -eq 0 ]]; then
+  set -- --port "${DSH_PORT:-3080}" "$@"
+fi
+
+exec node "$ENTRY" --patch "$CCR_PATCH" --profile web --no-open \
+  --host 127.0.0.1 "$@"

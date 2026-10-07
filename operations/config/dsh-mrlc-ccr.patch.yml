@@ -1,0 +1,17 @@
+- id: agent-default-model
+  config:
+    provider: ccr
+    model: router-managed
+
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      ccr:
+        displayName: CCR
+        apiKeyEnv: CCR_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:3456/v1
+        models:
+          - id: router-managed
+            name: router-managed

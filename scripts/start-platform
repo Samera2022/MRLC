@@ -14,7 +14,7 @@ DRY_RUN=0
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/start-platform [--worker codex|dsh|none] [--dry-run]
+Usage: scripts/start-platform [--worker cxa|dsh|none] [--dry-run]
 
 Starts the MRLC service chain: Infra and CCR.
 Optionally starts one interactive Worker adapter in the foreground.
@@ -46,18 +46,18 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$WORKER" in
-  codex|dsh|none) ;;
+  cxa|dsh|none) ;;
   *) printf 'start-platform: unsupported worker: %s\n' "$WORKER" >&2; exit 2 ;;
 esac
 
-SERVICES=(start-infra start-ccr)
+SERVICES=(inf ccr)
 if [[ $DRY_RUN -eq 1 ]]; then
   printf 'MRLC startup plan:\n'
   for service in "${SERVICES[@]}"; do
     printf '  %s/%s\n' "$SCRIPT_DIR" "$service"
   done
   if [[ "$WORKER" != "none" ]]; then
-    printf '  %s/start-%s\n' "$SCRIPT_DIR" "$WORKER"
+    printf '  %s/%s\n' "$SCRIPT_DIR" "$WORKER"
   fi
   exit 0
 fi
@@ -82,7 +82,7 @@ for service in "${SERVICES[@]}"; do
 done
 
 if [[ "$WORKER" != "none" ]]; then
-  "$SCRIPT_DIR/start-$WORKER"
+  "$SCRIPT_DIR/$WORKER"
 else
   wait -n "${PIDS[@]}"
 fi

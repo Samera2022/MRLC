@@ -164,6 +164,7 @@ class DshAdapter:
         command.append(redact_value(self._prompt(spec, task)))
         environment = os.environ.copy()
         environment["CCR_BASE_URL"] = self._ccr_base_url
+        environment["DSH_CCR_LLM_ADAPTER"] = "pi-ai"
         environment["CCR_CLIENT"] = "dsh"
         environment["CCR_SESSION_ID"] = spec.session_id
         environment["MRLC_PROJECT_ID"] = spec.project_id
@@ -172,6 +173,7 @@ class DshAdapter:
             environment["MRLC_INFRA_BASE_URL"] = self._infra_base_url
         if self._ccr_token is not None:
             environment["CCR_TOKEN"] = self._ccr_token
+            environment["CCR_API_KEY"] = self._ccr_token
         if _managed_handle is None:
             process = subprocess.Popen(
                 command, cwd=spec.cwd, env=environment,
@@ -404,13 +406,26 @@ class DshAdapter:
     def _files(cwd: Path) -> set[str]:
         return {str(path.relative_to(cwd)) for path in cwd.rglob("*") if path.is_file()}
 
-    @staticmethod
-    def _ccr_patch() -> str:
+    def _ccr_patch(self) -> str:
+        base_url = f"{self._ccr_base_url}/v1"
         return (
             "- id: agent-default-model\n"
             "  config:\n"
             "    provider: ccr\n"
             "    model: router-managed\n"
+            "\n"
+            "- id: llm-pi-ai\n"
+            "  name: '@deepseek-ai/dsh-llm-pi-ai'\n"
+            "  config:\n"
+            "    providers:\n"
+            "      ccr:\n"
+            "        displayName: CCR\n"
+            "        apiKeyEnv: CCR_API_KEY\n"
+            "        api: openai-completions\n"
+            f"        baseURL: {base_url}\n"
+            "        models:\n"
+            "          - id: router-managed\n"
+            "            name: router-managed\n"
         )
 
     @staticmethod

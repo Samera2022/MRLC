@@ -6,11 +6,17 @@ import sys
 from pathlib import Path
 
 import pytest
+from unittest.mock import patch
 
 from adapters.codex.adapter import CodexAdapter
 from adapters.contract import TaskPackage, WorkerSessionSpec
 from adapters.dsh.adapter import DshAdapter
 from adapters.worker_state import WorkerRunStore
+
+
+def test_process_start_ticks_handles_exit_during_proc_read() -> None:
+    with patch.object(Path, "read_text", side_effect=ProcessLookupError):
+        assert WorkerRunStore._process_start_ticks(999999) is None
 
 
 @pytest.mark.parametrize("kind", ["codex", "dsh"])

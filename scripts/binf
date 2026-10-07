@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'USAGE'
+Usage: scripts/binf
+
+Compiles the local Python Infra and runtime packages.
+USAGE
+  exit 0
+fi
+
+cd "$ROOT_DIR"
+python3 -m compileall -q infra runtime gateway adapters plugins ui scripts

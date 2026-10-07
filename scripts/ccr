@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CCR_DIR="$ROOT_DIR/Router/claude-code-router"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'USAGE'
+Usage: scripts/ccr [ccr serve arguments]
+
+Starts the local CCR management server and Model Gateway from
+Router/claude-code-router.
+
+The CLI's --port option is the management Web port. The model gateway uses
+CCR's persisted Server configuration and must remain on port 3456 for the
+official MRLC launch contract.
+USAGE
+  exit 0
+fi
+
+cd "$CCR_DIR"
+CLI_ENTRY="$CCR_DIR/packages/cli/dist/main/cli.js"
+if [[ ! -f "$CLI_ENTRY" ]]; then
+  printf 'ccr: built CLI not found; run scripts/bccr first\n' >&2
+  exit 1
+fi
+
+CCR_WEB_PORT="${MRLC_CCR_WEB_PORT:-3467}"
+HAS_PORT=0
+for argument in "$@"; do
+  if [[ "$argument" == "--port" || "$argument" == --port=* ]]; then
+    HAS_PORT=1
+    break
+  fi
+done
+if [[ "$HAS_PORT" -eq 0 ]]; then
+  set -- --port "$CCR_WEB_PORT" "$@"
+fi
+
+exec node "$CLI_ENTRY" serve --gateway --no-open "$@"

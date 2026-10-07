@@ -8,13 +8,16 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 
 
-def test_startup_scripts_exist_and_show_help() -> None:
+def test_official_scripts_exist_and_show_help() -> None:
     for name in (
-        "start-codex",
-        "start-ccr",
-        "start-dsh",
-        "start-infra",
-        "start-platform",
+        "ccr",
+        "cxa",
+        "dsh",
+        "inf",
+        "bccr",
+        "bcxa",
+        "bdsh",
+        "binf",
     ):
         script = ROOT / "scripts" / name
         assert script.is_file()
@@ -24,9 +27,14 @@ def test_startup_scripts_exist_and_show_help() -> None:
         assert "Usage" in result.stdout
 
 
+def test_legacy_root_component_launchers_are_removed() -> None:
+    for name in ("start-codex", "start-ccr", "start-dsh", "start-infra"):
+        assert not (ROOT / "scripts" / name).exists()
+
+
 def test_platform_dry_run_lists_required_components() -> None:
     result = subprocess.run(
-        [str(ROOT / "scripts" / "start-platform"), "--dry-run", "--worker", "none"],
+    [str(ROOT / "scripts" / "start-platform"), "--dry-run", "--worker", "none"],
         capture_output=True,
         text=True,
         check=False,
@@ -34,7 +42,7 @@ def test_platform_dry_run_lists_required_components() -> None:
 
     assert result.returncode == 0, result.stderr
     assert "start-cli-proxy" not in result.stdout
-    for launcher in ("start-infra", "start-ccr"):
+    for launcher in ("inf", "ccr"):
         assert launcher in result.stdout
 
 
@@ -42,9 +50,33 @@ def test_cli_proxy_is_not_an_official_runtime_launcher() -> None:
     assert not (ROOT / "scripts" / "start-cli-proxy").exists()
 
 
+def test_dsh_uses_the_mrlc_ccr_patch() -> None:
+    launcher = (ROOT / "scripts" / "dsh").read_text()
+    patch = ROOT / "operations" / "config" / "dsh-mrlc-ccr.patch.yml"
+    assert patch.is_file()
+    assert "--patch" in launcher
+    assert "--profile web" in launcher
+    assert "HAS_PORT=0" in launcher
+    assert 'CCR_BASE_URL="${MRLC_CCR_BASE_URL:-http://127.0.0.1:${CCR_PORT}}"' in launcher
+    assert 'DSH_CCR_LLM_ADAPTER="${DSH_CCR_LLM_ADAPTER:-pi-ai}"' in launcher
+    assert 'export CCR_TOKEN="$CCR_API_KEY"' in launcher
+    assert "http://127.0.0.1:3456/v1" in patch.read_text()
+    assert "Boolean(process.env.CCR_BASE_URL)" not in patch.read_text()
+    assert "provider: ccr" in patch.read_text()
+    assert "model: router-managed" in patch.read_text()
+
+
+def test_ccr_starts_the_gateway_surface() -> None:
+    launcher = (ROOT / "scripts" / "ccr").read_text()
+    assert "serve --gateway --no-open" in launcher
+    assert 'CCR_WEB_PORT="${MRLC_CCR_WEB_PORT:-3467}"' in launcher
+    assert "port 3456" in launcher
+    assert "CCR_GATEWAY_PORT" not in launcher
+
+
 def test_infra_server_health_endpoint(tmp_path) -> None:
     process = subprocess.Popen(
-        [str(ROOT / "scripts" / "start-infra"), "--host", "127.0.0.1", "--port", "0", "--db", str(tmp_path / "infra.sqlite3")],
+        [str(ROOT / "scripts" / "inf"), "--host", "127.0.0.1", "--port", "0", "--db", str(tmp_path / "infra.sqlite3")],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

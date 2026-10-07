@@ -1,0 +1,16 @@
+{
+  "gate": "G1-IN_PROGRESS",
+  "status": "PASS_SLICE",
+  "generated_at": "2026-10-07",
+  "command": "scripts/verify-infra/snapshot-restore --workdir <temporary path>",
+  "result": {
+    "storage": "SQLite plus content-addressed artifact directory",
+    "rpo_events": 2,
+    "restored_files": 2,
+    "replay_equal": true,
+    "rto_seconds": 0.001429
+  },
+  "regression": "python3 -m pytest -q",
+  "regression_result": "159 passed",
+  "summary": "A real Infra database and artifact file were backed up, restored to a new instance, and verified by ReplayState equality and artifact presence. The measured RTO is local-only evidence, not the PRD production-scale target."
+}

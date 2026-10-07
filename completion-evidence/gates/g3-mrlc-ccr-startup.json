@@ -1,18 +1,29 @@
 {
-  "gate": "G3-BLOCKED_EXTERNAL",
-  "status": "PARTIAL",
+  "gate": "G3-REAL-PROVIDER-SLICE",
+  "status": "PASS",
   "generated_at": "2026-10-07",
-  "command": "scripts/start-ccr --port 3466",
-  "result": {
+  "gateway": {
     "process_path": "/home/samera2022/Projects/MRLC/Router/claude-code-router/packages/cli/dist/main/cli.js",
-    "management_port": 3466,
-    "management_page": "served",
-    "health_probe": "not_applicable: CCR management server returns 404 for /health"
+    "gateway_port": 3456,
+    "management_port": 3467,
+    "health_status": 200
   },
-  "remaining": [
-    "resolve the actual CCR gateway/RPC health and model endpoint for this build",
-    "authenticate a real Provider call and capture request id, usage and route",
-    "do not use the older Toolkit CCR process on 3456/3457 as MRLC evidence"
-  ],
-  "summary": "The MRLC CCR launcher starts the MRLC checkout successfully; Provider and gateway contract acceptance remains externally blocked."
+  "model_discovery": {
+    "endpoint": "/v1/models",
+    "authenticated": true,
+    "models_returned": true
+  },
+  "provider_call": {
+    "endpoint": "/v1/chat/completions",
+    "requested_model": "router-managed",
+    "resolved_model": "gpt-5.6-sol",
+    "provider": "kdy-gpt::openai_chat_completions",
+    "request_id": "9e3a4670-2c23-40cf-8106-29c35030177a",
+    "http_status": 200,
+    "input_tokens": 4394,
+    "output_tokens": 8,
+    "total_tokens": 4402,
+    "response": "CCR_SMOKE_OK"
+  },
+  "summary": "The MRLC CCR checkout served an authenticated real Provider request with request id, resolved model, usage, traceable process provenance, and model output. This passes the real Provider slice only; G3 remains IN_PROGRESS for Fast Cognition/high-quality local profiles, Frontier modes, fallback/cancel, and live UNKNOWN reconciliation."
 }

@@ -6,8 +6,8 @@
     "G0": "PASS",
     "G1": "IN_PROGRESS",
     "G2": "IN_PROGRESS",
-    "G3": "BLOCKED_EXTERNAL",
-    "G4": "BLOCKED_EXTERNAL",
+    "G3": "IN_PROGRESS",
+    "G4": "IN_PROGRESS",
     "G5": "IN_PROGRESS",
     "G6": "IN_PROGRESS",
     "G7": "IN_PROGRESS",
@@ -18,41 +18,186 @@
     "G12": "IN_PROGRESS"
   },
   "requirements": {
-    "R-001": {"gate": "G1", "evidence": ["completion-evidence/gates/g1-infra-regression.json"]},
-    "R-002": {"gate": "G1", "evidence": ["completion-evidence/gates/g1-infra-regression.json"]},
-    "R-003": {"gate": "G2", "evidence": ["completion-evidence/gates/g2-consistency-regression.json"]},
-    "R-004": {"gate": "G2", "evidence": ["completion-evidence/gates/g2-consistency-regression.json"]},
-    "R-005": {"gate": "G2", "evidence": ["completion-evidence/gates/g2-consistency-regression.json"]},
-    "R-006": {"gate": "G2", "evidence": ["completion-evidence/gates/g2-consistency-regression.json"]},
-    "R-007": {"gate": "G3", "evidence": []},
-    "R-008": {"gate": "G3", "evidence": []},
-    "R-009": {"gate": "G3", "evidence": []},
-    "R-010": {"gate": "G3", "evidence": []},
-    "R-011": {"gate": "G3", "evidence": []},
-    "R-012": {"gate": "G3", "evidence": []},
-    "R-013": {"gate": "G4", "evidence": []},
-    "R-014": {"gate": "G4", "evidence": []},
-    "R-015": {"gate": "G4", "evidence": []},
-    "R-016": {"gate": "G4", "evidence": []},
-    "R-017": {"gate": "G5", "evidence": ["completion-evidence/gates/g5-runtime-regression.json"]},
-    "R-018": {"gate": "G5", "evidence": ["completion-evidence/gates/g5-runtime-regression.json"]},
-    "R-019": {"gate": "G5", "evidence": ["completion-evidence/gates/g5-runtime-regression.json"]},
-    "R-020": {"gate": "G5", "evidence": ["completion-evidence/gates/g5-runtime-regression.json"]},
-    "R-021": {"gate": "G6", "evidence": []},
-    "R-022": {"gate": "G7", "evidence": []},
-    "R-023": {"gate": "G7", "evidence": []},
-    "R-024": {"gate": "G7", "evidence": []},
-    "R-025": {"gate": "G7", "evidence": []},
-    "R-026": {"gate": "G8", "evidence": []},
-    "R-027": {"gate": "G8", "evidence": ["completion-evidence/gates/g8-permission-slice.json"]},
-    "R-028": {"gate": "G8", "evidence": ["completion-evidence/gates/g8-security-slice.json"]},
-    "R-029": {"gate": "G9", "evidence": []},
-    "R-030": {"gate": "G10", "evidence": []},
-    "R-031": {"gate": "G11", "evidence": ["completion-evidence/recovery/g11-backup-restore-slice.json"]},
-    "R-032": {"gate": "G11", "evidence": []},
-    "R-033": {"gate": "G11", "evidence": []},
-    "R-034": {"gate": "G12", "evidence": []},
-    "R-035": {"gate": "G12", "evidence": []},
-    "R-036": {"gate": "G12", "evidence": []}
+    "R-001": {
+      "gate": "G1",
+      "evidence": [
+        "completion-evidence/gates/g1-infra-regression.json",
+        "completion-evidence/integration/g1-cross-process-infra.json"
+      ]
+    },
+    "R-002": {
+      "gate": "G1",
+      "evidence": [
+        "completion-evidence/gates/g1-infra-regression.json",
+        "completion-evidence/integration/g1-cross-process-infra.json"
+      ]
+    },
+    "R-003": {
+      "gate": "G2",
+      "evidence": [
+        "completion-evidence/gates/g2-consistency-regression.json"
+      ]
+    },
+    "R-004": {
+      "gate": "G2",
+      "evidence": [
+        "completion-evidence/gates/g2-consistency-regression.json"
+      ]
+    },
+    "R-005": {
+      "gate": "G2",
+      "evidence": [
+        "completion-evidence/gates/g2-consistency-regression.json"
+      ]
+    },
+    "R-006": {
+      "gate": "G2",
+      "evidence": [
+        "completion-evidence/gates/g2-consistency-regression.json"
+      ]
+    },
+    "R-007": {
+      "gate": "G3",
+      "evidence": [
+        "completion-evidence/gates/g3-mrlc-ccr-startup.json",
+        "completion-evidence/gates/g3-dsh-mrlc-routing.json"
+      ]
+    },
+    "R-008": {
+      "gate": "G3",
+      "evidence": [
+        "completion-evidence/gates/g3-mrlc-ccr-startup.json"
+      ]
+    },
+    "R-009": {
+      "gate": "G3",
+      "evidence": [
+        "completion-evidence/gates/g3-dsh-mrlc-routing.json"
+      ]
+    },
+    "R-010": {
+      "gate": "G3",
+      "evidence": []
+    },
+    "R-011": {
+      "gate": "G3",
+      "evidence": []
+    },
+    "R-012": {
+      "gate": "G3",
+      "evidence": []
+    },
+    "R-013": {
+      "gate": "G4",
+      "evidence": []
+    },
+    "R-014": {
+      "gate": "G4",
+      "evidence": [
+        "completion-evidence/gates/g3-dsh-mrlc-routing.json"
+      ]
+    },
+    "R-015": {
+      "gate": "G4",
+      "evidence": []
+    },
+    "R-016": {
+      "gate": "G4",
+      "evidence": []
+    },
+    "R-017": {
+      "gate": "G5",
+      "evidence": [
+        "completion-evidence/gates/g5-runtime-regression.json"
+      ]
+    },
+    "R-018": {
+      "gate": "G5",
+      "evidence": [
+        "completion-evidence/gates/g5-runtime-regression.json"
+      ]
+    },
+    "R-019": {
+      "gate": "G5",
+      "evidence": [
+        "completion-evidence/gates/g5-runtime-regression.json"
+      ]
+    },
+    "R-020": {
+      "gate": "G5",
+      "evidence": [
+        "completion-evidence/gates/g5-runtime-regression.json"
+      ]
+    },
+    "R-021": {
+      "gate": "G6",
+      "evidence": []
+    },
+    "R-022": {
+      "gate": "G7",
+      "evidence": []
+    },
+    "R-023": {
+      "gate": "G7",
+      "evidence": []
+    },
+    "R-024": {
+      "gate": "G7",
+      "evidence": []
+    },
+    "R-025": {
+      "gate": "G7",
+      "evidence": []
+    },
+    "R-026": {
+      "gate": "G8",
+      "evidence": []
+    },
+    "R-027": {
+      "gate": "G8",
+      "evidence": [
+        "completion-evidence/gates/g8-permission-slice.json"
+      ]
+    },
+    "R-028": {
+      "gate": "G8",
+      "evidence": [
+        "completion-evidence/gates/g8-security-slice.json"
+      ]
+    },
+    "R-029": {
+      "gate": "G9",
+      "evidence": []
+    },
+    "R-030": {
+      "gate": "G10",
+      "evidence": []
+    },
+    "R-031": {
+      "gate": "G11",
+      "evidence": [
+        "completion-evidence/recovery/g11-backup-restore-slice.json"
+      ]
+    },
+    "R-032": {
+      "gate": "G11",
+      "evidence": []
+    },
+    "R-033": {
+      "gate": "G11",
+      "evidence": []
+    },
+    "R-034": {
+      "gate": "G12",
+      "evidence": []
+    },
+    "R-035": {
+      "gate": "G12",
+      "evidence": []
+    },
+    "R-036": {
+      "gate": "G12",
+      "evidence": []
+    }
   }
 }

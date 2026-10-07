@@ -1,0 +1,35 @@
+{
+  "gate": "G4-DSH-LIVE-SLICE",
+  "status": "PASS",
+  "generated_at": "2026-10-07",
+  "route": {
+    "client": "DSH headless production adapter",
+    "gateway": "MRLC Router/claude-code-router",
+    "gateway_port": 3456,
+    "protocol": "openai-completions",
+    "model_binding": "router-managed",
+    "resolved_model": "gpt-5.6-sol"
+  },
+  "provider_trace": {
+    "request_id": "259895a7-d572-40a4-a32a-439ee9034c86",
+    "http_status": 200,
+    "input_tokens": 13609,
+    "output_tokens": 11,
+    "total_tokens": 13620,
+    "response": "DSH_CCR_SMOKE_OK"
+  },
+  "coding_task": {
+    "objective": "Create hello.py that prints MRLC_DSH_CODE_OK",
+    "changed_files": ["hello.py"],
+    "acceptance_command": "python3 hello.py",
+    "acceptance_output": "MRLC_DSH_CODE_OK",
+    "return_status": "READY_FOR_REVIEW",
+    "events_include": ["STARTED", "PROGRESS", "TOOL_CALL_STARTED", "TOOL_CALL_FINISHED", "READY_FOR_REVIEW"]
+  },
+  "negative_permission_case": {
+    "permission": "workspace-write",
+    "result": "command denied without approval channel",
+    "meaning": "noninteractive worker did not bypass approval policy"
+  },
+  "summary": "DSH used the production adapter, wrote a real file in an isolated workspace, ran its acceptance command, and returned a review package rather than changing parent completion state. This passes the DSH live slice only; the complete G4 gate still requires Codex live coding plus remaining contract and recovery scenarios."
+}

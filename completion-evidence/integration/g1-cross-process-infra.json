@@ -1,0 +1,30 @@
+{
+  "gate": "G1-IN_PROGRESS",
+  "status": "PASS_SLICE",
+  "generated_at": "2026-10-07",
+  "command": "scripts/verify-infra/cross-process --db <temporary sqlite path>",
+  "result": {
+    "processes": 2,
+    "event_types": [
+      "PROJECT_CREATED",
+      "SESSION_CREATED",
+      "SESSION_BOUND",
+      "TASK_CREATED"
+    ],
+    "replay_equal": true,
+    "storage": "SQLite",
+    "replay_projection_families": [
+      "Project",
+      "Session",
+      "Task",
+      "Delegation",
+      "Lease",
+      "Project Bank",
+      "Artifact",
+      "Memory"
+    ]
+  },
+  "regression": "python3 -m pytest -q",
+  "regression_result": "158 passed",
+  "summary": "Two independent Python processes wrote the same persistent Infra database; a fresh process read the event stream twice and produced identical ReplayState projections. ReplayState now covers Project, Session, Task, Delegation, Lease, Project Bank, Artifact and Memory event families."
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DSH_DIR="$ROOT_DIR/Harness/deepseek-harness"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'USAGE'
+Usage: scripts/bdsh
+
+Builds the local DeepSeek Harness CLI used by scripts/dsh.
+USAGE
+  exit 0
+fi
+
+cd "$DSH_DIR"
+exec corepack pnpm run build
