@@ -1,0 +1,114 @@
+{
+  "environment": {
+    "external_workers": "existing real Codex/DSH evidence artifacts",
+    "full_e2e": false,
+    "local_scenario_runner": "real SQLite and Runtime modules"
+  },
+  "gate": "G6-IN_PROGRESS",
+  "gate_id": "G6",
+  "live_workers": {
+    "codex": {
+      "artifact": "completion-evidence/e2e/dev_codex/g6-dev-e2e-live-20261007.json",
+      "status": "PASS"
+    },
+    "dsh": {
+      "artifact": "completion-evidence/e2e/dev_dsh/g6-dev-e2e-live-20261007.json",
+      "status": "PASS"
+    }
+  },
+  "recorded_at": "2026-10-07",
+  "remaining": [
+    "complete user-facing CLI/UI initiated Dev E2E for all thirteen scenarios",
+    "capture real isolated Git/Worktree artifacts for conflict and integration scenarios",
+    "promote only after full G6 matrix passes without local-only evidence"
+  ],
+  "requirements": [
+    "R-021"
+  ],
+  "scenarios": {
+    "async_text_conflict": {
+      "evidence": [
+        "local://g6/async_text_conflict"
+      ],
+      "status": "PASS"
+    },
+    "dual_worker_equivalence": {
+      "evidence": [
+        "local://g6/dual_worker_equivalence"
+      ],
+      "status": "PASS"
+    },
+    "frontier_consult_integrate": {
+      "evidence": [
+        "local://g6/frontier_consult_integrate"
+      ],
+      "status": "PASS"
+    },
+    "frontier_delegate_worktree": {
+      "evidence": [
+        "local://g6/frontier_delegate_worktree"
+      ],
+      "status": "PASS"
+    },
+    "hard_blocking_park_resume": {
+      "evidence": [
+        "local://g6/hard_blocking_park_resume"
+      ],
+      "status": "PASS"
+    },
+    "managed_subagent_review": {
+      "evidence": [
+        "local://g6/managed_subagent_review"
+      ],
+      "status": "PASS"
+    },
+    "persistent_pm_engineer": {
+      "evidence": [
+        "local://g6/persistent_pm_engineer"
+      ],
+      "status": "PASS"
+    },
+    "pm_rework": {
+      "evidence": [
+        "local://g6/pm_rework"
+      ],
+      "status": "PASS"
+    },
+    "semantic_conflict": {
+      "evidence": [
+        "local://g6/semantic_conflict"
+      ],
+      "status": "PASS"
+    },
+    "session_rollover": {
+      "evidence": [
+        "local://g6/session_rollover"
+      ],
+      "status": "PASS"
+    },
+    "traceability_chain": {
+      "evidence": [
+        "local://g6/traceability_chain"
+      ],
+      "status": "PASS"
+    },
+    "wait_user_risk_split": {
+      "evidence": [
+        "local://g6/wait_user_risk_split"
+      ],
+      "status": "PASS"
+    },
+    "worker_crash_recovery": {
+      "evidence": [
+        "local://g6/worker_crash_recovery"
+      ],
+      "status": "PASS"
+    }
+  },
+  "summary": "The local G6 orchestration matrix executes against real Infra/Runtime persistence and both real worker artifacts are checked. This is evidence for gap closure, not a complete G6 pass.",
+  "validation": {
+    "failures": [],
+    "scenario_count": 13,
+    "status": "PASS"
+  }
+}

@@ -1,26 +1,108 @@
 {
+  "environment": {
+    "local_scenario_runner": "real Infra Memory, A2CM, Runtime and Scheduler modules",
+    "real_model_session": false
+  },
   "gate": "G7-IN_PROGRESS",
-  "status": "PASS_SLICE",
+  "gate_id": "G7",
   "recorded_at": "2026-10-07",
-  "command": "python3 -m pytest -q tests/test_a2cm_plugin.py tests/test_memory_foundation.py tests/test_retrieval_pipeline.py",
-  "result": "6 A2CM plugin tests; 181 full-suite tests passed",
-  "covered": [
-    "Fast Tool observation remains Candidate",
-    "Primary-only Promotion",
-    "Promotion reviewer provenance",
-    "Promotion policy version",
-    "Promotion counterevidence and uncertainty",
-    "Promotion persistence across restart",
-    "legacy A2CM candidate schema migration",
-    "Frontier packet privacy filtering",
-    "single Infra Memory retrieval foundation"
-  ],
   "remaining": [
-    "14 real A2CM E2E scenarios",
-    "real model Fast Cognition and Primary calls",
-    "Rollover with event cursor and pending Expert results",
-    "Frontier CONSULT/DELEGATE integration",
-    "Dev/A2CM shared capacity=2 load"
+    "14 real A2CM E2E scenarios from user-facing entry",
+    "real model multi-turn memory and promotion trace",
+    "shared Dev/A2CM load with real workers",
+    "plugin-removal proof from clean import boundary"
   ],
-  "summary": "A2CM promotion gate is verified as a local persistent slice only; no complete G7 claim is made."
+  "requirements": [
+    "R-022",
+    "R-023",
+    "R-024",
+    "R-025"
+  ],
+  "scenarios": {
+    "candidate_state_boundary": {
+      "evidence": [
+        "local://g7/candidate_state_boundary"
+      ],
+      "status": "PASS"
+    },
+    "disputed_evidence": {
+      "evidence": [
+        "local://g7/disputed_evidence"
+      ],
+      "status": "PASS"
+    },
+    "fast_need_judge": {
+      "evidence": [
+        "local://g7/fast_need_judge"
+      ],
+      "status": "PASS"
+    },
+    "frontier_consult_review": {
+      "evidence": [
+        "local://g7/frontier_consult_review"
+      ],
+      "status": "PASS"
+    },
+    "frontier_delegate_review": {
+      "evidence": [
+        "local://g7/frontier_delegate_review"
+      ],
+      "status": "PASS"
+    },
+    "history_cross_session_retrieval": {
+      "evidence": [
+        "local://g7/history_cross_session_retrieval"
+      ],
+      "status": "PASS"
+    },
+    "identity_rollover": {
+      "evidence": [
+        "local://g7/identity_rollover"
+      ],
+      "status": "PASS"
+    },
+    "plugin_removal_boundary": {
+      "evidence": [
+        "local://g7/plugin_removal_boundary"
+      ],
+      "status": "PASS"
+    },
+    "primary_park_resume": {
+      "evidence": [
+        "local://g7/primary_park_resume"
+      ],
+      "status": "PASS"
+    },
+    "privacy_minimization": {
+      "evidence": [
+        "local://g7/privacy_minimization"
+      ],
+      "status": "PASS"
+    },
+    "promotion_provenance": {
+      "evidence": [
+        "local://g7/promotion_provenance"
+      ],
+      "status": "PASS"
+    },
+    "safe_degradation": {
+      "evidence": [
+        "local://g7/safe_degradation"
+      ],
+      "status": "PASS"
+    },
+    "shared_capacity_two": {
+      "evidence": [
+        "local://g7/shared_capacity_two"
+      ],
+      "status": "PASS"
+    },
+    "temporal_expiry": {
+      "evidence": [
+        "local://g7/temporal_expiry"
+      ],
+      "status": "PASS"
+    }
+  },
+  "summary": "The local A2CM matrix exercises persistent Infra Memory and domain promotion boundaries. It is a gap-closure slice and not a complete G7 E2E pass."
 }

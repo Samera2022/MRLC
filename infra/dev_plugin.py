@@ -8,6 +8,7 @@ from typing import Any
 class AcceptanceContract:
     commands: tuple[str, ...]
     behaviors: tuple[str, ...]
+    operational: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,12 +20,30 @@ class CodingTask:
     base_revision: str
     acceptance: AcceptanceContract
     owner_session_id: str
+    target_refs: tuple[str, ...] = ()
+    issue_refs: tuple[str, ...] = ()
+    decision_refs: tuple[str, ...] = ()
+    change_intent: str = ""
+    risk: str = ""
 
     def __post_init__(self) -> None:
         if not self.objective.strip():
             raise ValueError("coding task objective is required")
         if not self.acceptance.commands and not self.acceptance.behaviors:
             raise ValueError("coding task acceptance is required")
+
+    def validate_for_execution(self) -> None:
+        if not (
+            self.target_refs
+            and self.issue_refs
+            and self.decision_refs
+            and self.change_intent.strip()
+            and self.risk.strip()
+            and self.acceptance.commands
+            and self.acceptance.behaviors
+            and self.acceptance.operational
+        ):
+            raise ValueError("coding task execution requires complete traceability")
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +72,20 @@ class HarnessEvent:
 class DevEvent:
     event_type: str
     payload: dict[str, Any]
+
+
+class DevAuthorityPolicy:
+    _ALLOWED = {
+        "pm": frozenset({"define_requirement", "functional_accept", "ask_user"}),
+        "engineer": frozenset({"technical_plan", "technical_accept", "integrate"}),
+        "functional_qa": frozenset({"functional_verify"}),
+        "child": frozenset({"implement_scoped_task", "return_artifacts"}),
+    }
+
+    def authorize(self, role: str, action: str) -> bool:
+        if action not in self._ALLOWED.get(role, frozenset()):
+            raise PermissionError(f"{role} is not authorized for {action}")
+        return True
 
 
 class DevPlugin:

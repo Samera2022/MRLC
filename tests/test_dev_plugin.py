@@ -3,6 +3,7 @@ import pytest
 from infra.dev_plugin import (
     AcceptanceContract,
     CodingTask,
+    DevAuthorityPolicy,
     DevPlugin,
     HarnessEvent,
     TestEvidence,
@@ -48,3 +49,40 @@ def test_harness_adapter_exposes_standard_events_only() -> None:
 
     assert event.event_type == "TASK_BLOCKED"
     assert event.payload == {"reason": "issue"}
+
+
+def test_coding_task_execution_contract_requires_prd_traceability() -> None:
+    complete = CodingTask(
+        task_id="tsk_complete",
+        objective="add replay endpoint",
+        include_paths=("infra/events.py",),
+        exclude_paths=("secrets/",),
+        base_revision="abc123",
+        acceptance=AcceptanceContract(
+            ("python3 -m pytest -q",),
+            ("replay works",),
+            ("rollback documented",),
+        ),
+        owner_session_id="ses_engineer",
+        target_refs=("refs/heads/feat/replay",),
+        issue_refs=("ISS-1",),
+        decision_refs=("DEC-1",),
+        change_intent="add replay without changing event ownership",
+        risk="R2",
+    )
+
+    complete.validate_for_execution()
+    with pytest.raises(ValueError, match="traceability"):
+        task().validate_for_execution()
+
+
+def test_dev_authority_policy_separates_pm_engineer_and_qa() -> None:
+    policy = DevAuthorityPolicy()
+
+    assert policy.authorize("pm", "functional_accept") is True
+    assert policy.authorize("engineer", "technical_accept") is True
+    assert policy.authorize("functional_qa", "functional_verify") is True
+    with pytest.raises(PermissionError, match="engineer"):
+        policy.authorize("engineer", "change_requirement")
+    with pytest.raises(PermissionError, match="pm"):
+        policy.authorize("pm", "technical_accept")

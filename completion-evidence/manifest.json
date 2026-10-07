@@ -143,16 +143,21 @@
       "evidence": [
         "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json",
         "completion-evidence/e2e/dev_codex/g6-dev-e2e-live-20261007.json",
-        "completion-evidence/e2e/dev_dsh/g6-dev-e2e-live-20261007.json"
+        "completion-evidence/e2e/dev_dsh/g6-dev-e2e-live-20261007.json",
+        "completion-evidence/gates/g6-dev-regression.json"
       ]
     },
     "R-022": {
       "gate": "G7",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/gates/g7-a2cm-regression.json"
+      ]
     },
     "R-023": {
       "gate": "G7",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/gates/g7-a2cm-regression.json"
+      ]
     },
     "R-024": {
       "gate": "G7",
@@ -162,7 +167,9 @@
     },
     "R-025": {
       "gate": "G7",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/gates/g7-a2cm-regression.json"
+      ]
     },
     "R-026": {
       "gate": "G8",
