@@ -137,7 +137,8 @@
     "R-019": {
       "gate": "G5",
       "evidence": [
-        "completion-evidence/gates/g5-runtime-regression.json"
+        "completion-evidence/gates/g5-runtime-regression.json",
+        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json"
       ]
     },
     "R-020": {
@@ -148,7 +149,9 @@
     },
     "R-021": {
       "gate": "G6",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json"
+      ]
     },
     "R-022": {
       "gate": "G7",

@@ -1,0 +1,37 @@
+{
+  "gate": "G5-G6-DEV-REVIEW-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "project_id": "prj-review",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "review_contract": {
+    "technical_acceptance": "DevPlugin.technical_accept",
+    "parent_review": "Coordination.complete then Coordination.review",
+    "required_order": ["READY_FOR_REVIEW", "technical_accept", "WAIT_PARENT_REVIEW", "ACCEPTED"]
+  },
+  "scenarios": [
+    {
+      "adapter": "codex",
+      "handle": "codex:ses-codex-review:tsk-codex-review",
+      "return_package_status": "READY_FOR_REVIEW",
+      "changed_files": ["result.txt"],
+      "tests_passed": [true],
+      "technical_accept": true,
+      "child_state_before_review": "WAIT_PARENT_REVIEW",
+      "parent_review_state": "ACCEPTED",
+      "artifact_ref_count": 3
+    },
+    {
+      "adapter": "dsh",
+      "handle": "dsh:ses-dsh-review:tsk-dsh-review",
+      "return_package_status": "READY_FOR_REVIEW",
+      "changed_files": ["result.txt"],
+      "tests_passed": [true],
+      "technical_accept": true,
+      "child_state_before_review": "WAIT_PARENT_REVIEW",
+      "parent_review_state": "ACCEPTED",
+      "artifact_ref_count": 3
+    }
+  ],
+  "summary": "Real Codex and DSH tasks reached READY_FOR_REVIEW, passed DevPlugin technical acceptance, entered WAIT_PARENT_REVIEW, and were accepted only by the declared parent. This closes the live review integration slice, not the complete Dev E2E or full G5/G6 gates."
+}
