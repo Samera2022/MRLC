@@ -87,3 +87,20 @@ def test_scheduler_state_survives_controller_restart(tmp_path) -> None:
     assert restarted.dispatch(now=100) is None
     restarted.park("ses_one", ParkDecision.ACCEPT, "controller restart")
     assert restarted.dispatch(now=101).session_id == "ses_two"
+
+
+def test_scheduler_fencing_token_survives_restart_and_increments(tmp_path) -> None:
+    database = tmp_path / "scheduler-fencing.sqlite"
+    first = Scheduler(capacity=1, database_path=database)
+    first.enqueue(SessionMeta("ses_one", "prj_one", priority=10))
+    dispatched = first.dispatch(now=100)
+    assert dispatched is not None
+    assert dispatched.fencing_token == 1
+    first.park("ses_one", ParkDecision.ACCEPT, "lease expired")
+
+    restarted = Scheduler(capacity=1, database_path=database)
+    restarted.enqueue(SessionMeta("ses_one", "prj_one", priority=10))
+    dispatched_again = restarted.dispatch(now=200)
+
+    assert dispatched_again is not None
+    assert dispatched_again.fencing_token == 2

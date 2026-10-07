@@ -9,7 +9,8 @@
     "persisted Provider UNKNOWN state with request-id reconciliation and retry freeze",
     "persistent Outbox dead-letter state with claim exclusion and error reason",
     "multi-process Saga crash and restart recovery to INTEGRATED with idempotent terminal retry",
-    "Provider UNKNOWN preserves invocation context across restart and freezes duplicate invocation until request-id reconciliation"
+    "Provider UNKNOWN preserves invocation context across restart and freezes duplicate invocation until request-id reconciliation",
+    "Scheduler restart requeues PARKED session without fencing token reuse"
   ],
   "environment": {
     "database": "SQLite",
@@ -23,6 +24,6 @@
     "crash points 6-12",
     "real CCR/provider request-id and usage integration"
   ],
-  "result": "30 targeted passed; full-suite 174 passed",
+  "result": "31 targeted passed; full-suite 179 passed",
   "scope": "CAS, fencing, outbox/inbox and crash-matrix regression"
 }

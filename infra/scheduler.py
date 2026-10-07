@@ -47,7 +47,21 @@ class Scheduler:
 
     def enqueue(self, session: SessionMeta) -> None:
         if session.session_id in self._sessions:
-            self._sessions[session.session_id] = replace(session, slot_state=self._sessions[session.session_id].slot_state)
+            current = self._sessions[session.session_id]
+            if current.slot_state in {"PARKED", "NONE"}:
+                if session.session_id not in self._queue:
+                    self._queue.append(session.session_id)
+                self._sessions[session.session_id] = replace(
+                    session,
+                    slot_state="QUEUED",
+                    fencing_token=current.fencing_token,
+                )
+            else:
+                self._sessions[session.session_id] = replace(
+                    session,
+                    slot_state=current.slot_state,
+                    fencing_token=current.fencing_token,
+                )
             self._persist()
             return
         self._sessions[session.session_id] = replace(session, slot_state="QUEUED")
