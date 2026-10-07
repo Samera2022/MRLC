@@ -1,0 +1,19 @@
+{
+  "gate": "G2-IN_PROGRESS",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "command": "python3 -m pytest -q tests/test_extraction_contracts.py -k unknown",
+  "result": "1 passed",
+  "covered": [
+    "persisted UNKNOWN invocation",
+    "restart-visible retry freeze",
+    "provider request id matching",
+    "usage and terminal status reconciliation",
+    "idempotent post-reconciliation result"
+  ],
+  "remaining": [
+    "real CCR/provider request id and usage capture",
+    "streaming and provider crash injection",
+    "budget audit integration"
+  ]
+}
