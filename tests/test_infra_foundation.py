@@ -91,6 +91,23 @@ def test_task_registry_requires_expected_state(tmp_path) -> None:
         registry.transition(task.task_id, "CREATED", "COMPLETED")
 
 
+def test_task_dependencies_block_and_unblock_transitions(tmp_path) -> None:
+    registry = TaskRegistry(tmp_path / "infra.sqlite3")
+    dependency = registry.create(TaskSpec(project_id="prj_one", title="dependency"))
+    dependent = registry.create(TaskSpec(project_id="prj_one", title="dependent"))
+    registry.add_dependency(dependent.task_id, dependency.task_id)
+
+    with pytest.raises(ValueError, match="dependency"):
+        registry.transition(dependent.task_id, "CREATED", "RUNNABLE")
+    registry.transition(dependency.task_id, "CREATED", "COMPLETED")
+    runnable = registry.transition(dependent.task_id, "CREATED", "RUNNABLE")
+    blocked = registry.block(runnable.task_id, expected_state="RUNNABLE", reason="waiting")
+
+    assert blocked.state == "BLOCKED"
+    assert blocked.block_reason == "waiting"
+    assert registry.unblock(blocked.task_id, expected_state="BLOCKED").state == "RUNNABLE"
+
+
 def test_event_store_replays_project_events(tmp_path) -> None:
     store = EventStore(tmp_path / "infra.sqlite3")
     for index in range(2):

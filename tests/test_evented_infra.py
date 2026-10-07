@@ -231,3 +231,23 @@ def test_plugins_publish_only_workflow_and_primary_belief_events(tmp_path) -> No
         "BELIEF_PROMOTED",
     ]
     assert "harness_metadata" not in infra.events.read("prj-1")[0].payload
+
+
+def test_task_dependency_event_rolls_back_with_dependency_write(tmp_path, monkeypatch) -> None:
+    infra = EventedInfra(tmp_path / "infra.sqlite3")
+    project = infra.create_project("demo", actor_id="owner")
+    dependency = infra.create_task(TaskSpec(project.project_id, "dependency"), actor_id="owner")
+    dependent = infra.create_task(TaskSpec(project.project_id, "dependent"), actor_id="owner")
+
+    def fail_append(*_args, **_kwargs):
+        raise RuntimeError("event append failed")
+
+    monkeypatch.setattr(infra.events, "append_in_connection", fail_append)
+    with pytest.raises(RuntimeError, match="event append failed"):
+        infra.add_task_dependency(dependent.task_id, dependency.task_id, actor_id="owner")
+
+    with sqlite3.connect(tmp_path / "infra.sqlite3") as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM task_dependencies WHERE task_id = ?",
+            (dependent.task_id,),
+        ).fetchone()[0] == 0

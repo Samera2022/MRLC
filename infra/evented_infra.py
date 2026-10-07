@@ -159,6 +159,25 @@ class EventedInfra:
             )
         return task
 
+    def add_task_dependency(self, task_id: str, dependency_task_id: str, *, actor_id: str) -> None:
+        with sqlite3.connect(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            self.tasks.add_dependency_in_connection(connection, task_id, dependency_task_id)
+            row = connection.execute(
+                "SELECT project_id FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown task: {task_id}")
+            self.events.append_in_connection(
+                connection,
+                self.event(
+                    row["project_id"], "TASK_DEPENDENCY_ADDED",
+                    {"task_id": task_id, "dependency_task_id": dependency_task_id},
+                    actor_id=actor_id, task_id=task_id,
+                    idempotency_key=f"task:{task_id}:depends:{dependency_task_id}",
+                ),
+            )
+
     def create_issue(self, issue: Issue, *, actor_id: str) -> Issue:
         with sqlite3.connect(self._database_path) as connection:
             connection.row_factory = sqlite3.Row

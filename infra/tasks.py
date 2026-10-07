@@ -19,16 +19,28 @@ class Task:
     project_id: str
     title: str
     state: str
+    block_reason: str | None = None
 
 
 class TaskRegistry:
     def __init__(self, database_path: str | Path) -> None:
         self._database_path = str(database_path)
         with sqlite3.connect(self._database_path) as connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS tasks "
-                "(task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL)"
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL,
+                    state TEXT NOT NULL, block_reason TEXT
+                );
+                CREATE TABLE IF NOT EXISTS task_dependencies (
+                    task_id TEXT NOT NULL, dependency_task_id TEXT NOT NULL,
+                    PRIMARY KEY (task_id, dependency_task_id)
+                );
+                """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
+            if "block_reason" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN block_reason TEXT")
 
     def create(self, spec: TaskSpec) -> Task:
         if not spec.title.strip():
@@ -40,8 +52,8 @@ class TaskRegistry:
 
     def create_in_connection(self, connection: sqlite3.Connection, task: Task) -> Task:
         connection.execute(
-            "INSERT INTO tasks (task_id, project_id, title, state) VALUES (?, ?, ?, ?)",
-            (task.task_id, task.project_id, task.title, task.state),
+            "INSERT INTO tasks (task_id, project_id, title, state, block_reason) VALUES (?, ?, ?, ?, ?)",
+            (task.task_id, task.project_id, task.title, task.state, task.block_reason),
         )
         return task
 
@@ -57,11 +69,68 @@ class TaskRegistry:
         target_state: str,
     ) -> Task:
         row = connection.execute(
-            "SELECT task_id, project_id, title, state FROM tasks WHERE task_id = ?", (task_id,)
+            "SELECT task_id, project_id, title, state, block_reason FROM tasks WHERE task_id = ?", (task_id,)
         ).fetchone()
         if row is None:
             raise KeyError(f"unknown task: {task_id}")
         if row[3] != expected_state:
             raise ValueError(f"expected state {expected_state}, found {row[3]}")
-        connection.execute("UPDATE tasks SET state = ? WHERE task_id = ?", (target_state, task_id))
-        return Task(row[0], row[1], row[2], target_state)
+        if target_state == "RUNNABLE":
+            pending = connection.execute(
+                "SELECT 1 FROM task_dependencies deps JOIN tasks dep ON dep.task_id = deps.dependency_task_id "
+                "WHERE deps.task_id = ? AND dep.state != 'COMPLETED' LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            if pending is not None:
+                raise ValueError("task dependency is not completed")
+        connection.execute(
+            "UPDATE tasks SET state = ?, block_reason = ? WHERE task_id = ?",
+            (target_state, None if target_state != "BLOCKED" else row[4], task_id),
+        )
+        return Task(row[0], row[1], row[2], target_state, row[4] if target_state == "BLOCKED" else None)
+
+    def add_dependency(self, task_id: str, dependency_task_id: str) -> None:
+        with sqlite3.connect(self._database_path) as connection:
+            self.add_dependency_in_connection(connection, task_id, dependency_task_id)
+
+    def add_dependency_in_connection(
+        self, connection: sqlite3.Connection, task_id: str, dependency_task_id: str
+    ) -> None:
+        task = connection.execute("SELECT project_id FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        dependency = connection.execute("SELECT project_id FROM tasks WHERE task_id = ?", (dependency_task_id,)).fetchone()
+        if task is None or dependency is None:
+            raise KeyError("unknown task dependency")
+        if task[0] != dependency[0]:
+            raise PermissionError("task dependency crosses project boundary")
+        if task_id == dependency_task_id:
+            raise ValueError("task cannot depend on itself")
+        connection.execute(
+            "INSERT OR IGNORE INTO task_dependencies(task_id, dependency_task_id) VALUES (?, ?)",
+            (task_id, dependency_task_id),
+        )
+
+    def block(self, task_id: str, *, expected_state: str, reason: str) -> Task:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute(
+                "SELECT task_id, project_id, title, state, block_reason FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown task: {task_id}")
+            if row[3] != expected_state:
+                raise ValueError(f"expected state {expected_state}, found {row[3]}")
+            connection.execute("UPDATE tasks SET state = 'BLOCKED', block_reason = ? WHERE task_id = ?", (reason, task_id))
+            return Task(row[0], row[1], row[2], "BLOCKED", reason)
+
+    def unblock(self, task_id: str, *, expected_state: str) -> Task:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute(
+                "SELECT task_id, project_id, title, state, block_reason FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown task: {task_id}")
+            if row[3] != expected_state:
+                raise ValueError(f"expected state {expected_state}, found {row[3]}")
+            connection.execute("UPDATE tasks SET state = 'RUNNABLE', block_reason = NULL WHERE task_id = ?", (task_id,))
+            return Task(row[0], row[1], row[2], "RUNNABLE", None)
