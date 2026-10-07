@@ -110,7 +110,19 @@ class Runtime:
         return updated
 
     def invoke_agent_tool(self, request: AgentToolRequest) -> AgentToolResult:
-        return AgentToolResult(request.project_id, request.capability, {"accepted": True})
+        backend = str(request.input.get("backend", "local_176b"))
+        resource_domain = str(request.input.get("resource_domain", backend))
+        return AgentToolResult(
+            request.project_id,
+            request.capability,
+            {
+                "accepted": True,
+                "candidate_only": True,
+                "backend": backend,
+                "resource_domain": resource_domain,
+                "writes_project_state": False,
+            },
+        )
 
     def _get(self, relation_id: str) -> Delegation:
         try:

@@ -1,10 +1,11 @@
 {
   "gate": "G5-IN_PROGRESS",
   "recorded_at": "2026-10-06",
-  "commit": "beb56d4",
+  "commit": "working-tree-after-37874e4",
   "environment": {"python": "3.12", "platform": "Linux x86_64", "database": "SQLite"},
   "command": "python3 -m pytest -q tests/test_runtime_delegation.py tests/test_scheduler.py tests/test_frontier.py",
-  "result": "passed in full repository regression",
+  "result": "27 targeted passed; 168 full-suite passed",
   "scope": "persistent delegation, scheduler, Frontier and review contracts",
-  "remaining": ["real Worker/Runtime integration", "shared capacity load", "Fast Cognition Agent Tool trace"]
+  "covered": ["Fast Cognition candidate-only result", "backend and resource-domain trace", "project-state write denial"],
+  "remaining": ["real Worker/Runtime integration", "shared capacity load", "real Fast Cognition and 176B invocation evidence"]
 }

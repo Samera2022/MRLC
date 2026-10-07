@@ -58,6 +58,18 @@ def test_agent_tool_has_no_task_ownership_or_bank_write() -> None:
     assert runtime.project_state_writes == []
 
 
+def test_fast_cognition_tool_returns_untrusted_candidate_with_backend_trace() -> None:
+    runtime = Runtime(profile())
+    result = runtime.invoke_agent_tool(
+        AgentToolRequest("prj_one", "ses_owner", "memory_judge", {"query": "x"})
+    )
+
+    assert result.output["candidate_only"] is True
+    assert result.output["backend"] == "local_176b"
+    assert result.output["resource_domain"] == "local_176b"
+    assert result.output["writes_project_state"] is False
+
+
 def test_delegation_survives_runtime_restart(tmp_path) -> None:
     database = tmp_path / "runtime.sqlite"
     first = Runtime(profile(), database_path=database)
