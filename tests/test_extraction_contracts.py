@@ -25,21 +25,41 @@ def test_history_orders_messages_and_filters_session(tmp_path) -> None:
 
 def test_mcp_resolution_enforces_role_and_project_acl(tmp_path) -> None:
     registry = McpRegistry(tmp_path / "infra.sqlite3")
-    registry.register(ToolDefinition("tool.search", "search", frozenset({"dev.engineer"}), frozenset({"prj_one"})))
+    registry.register(ToolDefinition(
+        "tool.search", "search", frozenset({"dev.engineer"}), frozenset({"prj_one"}),
+        version="2.1.0", credential_ref="credential://search/main",
+    ))
 
-    assert registry.resolve("tool.search", "dev.engineer", "prj_one").name == "search"
+    resolved = registry.resolve("tool.search", "dev.engineer", "prj_one")
+    assert resolved.name == "search"
+    assert resolved.version == "2.1.0"
+    assert resolved.credential_ref == "credential://search/main"
     with pytest.raises(PermissionError):
         registry.resolve("tool.search", "dev.pm", "prj_one")
     with pytest.raises(PermissionError):
         registry.resolve("tool.search", "dev.engineer", "prj_two")
+    assert [entry.result for entry in registry.access_log("prj_one")] == ["ALLOWED", "DENIED"]
+    with pytest.raises(ValueError, match="credential reference"):
+        registry.register(ToolDefinition(
+            "tool.bad", "bad", frozenset({"dev.engineer"}), frozenset({"prj_one"}),
+            credential_ref="sk-live-secret",
+        ))
 
 
 def test_skill_resolution_chooses_latest_compatible_version(tmp_path) -> None:
     registry = SkillRegistry(tmp_path / "infra.sqlite3")
-    registry.register(SkillVersion("rust-debug", "1.0.0", frozenset({"debugging"})))
-    registry.register(SkillVersion("rust-debug", "1.2.0", frozenset({"debugging"})))
+    registry.register(SkillVersion(
+        "rust-debug", "1.0.0", frozenset({"debugging"}),
+        allowed_roles=frozenset({"dev.engineer"}), allowed_projects=frozenset({"prj_one"}),
+    ))
+    registry.register(SkillVersion(
+        "rust-debug", "1.2.0", frozenset({"debugging"}),
+        allowed_roles=frozenset({"dev.engineer"}), allowed_projects=frozenset({"prj_one"}),
+    ))
 
-    assert registry.resolve("debugging").version == "1.2.0"
+    assert registry.resolve("debugging", "dev.engineer", "prj_one").version == "1.2.0"
+    with pytest.raises(PermissionError):
+        registry.resolve("debugging", "dev.pm", "prj_one")
 
 
 def test_artifacts_are_content_addressed(tmp_path) -> None:
