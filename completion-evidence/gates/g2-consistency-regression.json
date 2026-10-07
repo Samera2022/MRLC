@@ -7,7 +7,8 @@
     "lease fencing",
     "project-bank and event-store atomicity",
     "persisted Provider UNKNOWN state with request-id reconciliation and retry freeze"
-    ,"persistent Outbox dead-letter state with claim exclusion and error reason"
+    ,"persistent Outbox dead-letter state with claim exclusion and error reason",
+    "multi-process Saga crash and restart recovery to INTEGRATED with idempotent terminal retry"
   ],
   "environment": {
     "database": "SQLite",
@@ -17,8 +18,7 @@
   "gate": "G2-IN_PROGRESS",
   "recorded_at": "2026-10-07",
   "remaining": [
-    "full saga evidence",
-    "multi-process crash report",
+    "full Saga evidence across all production workflows",
     "crash points 6-12",
     "real CCR/provider request-id and usage integration"
   ],
