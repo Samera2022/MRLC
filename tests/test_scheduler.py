@@ -104,3 +104,44 @@ def test_scheduler_fencing_token_survives_restart_and_increments(tmp_path) -> No
 
     assert dispatched_again is not None
     assert dispatched_again.fencing_token == 2
+
+
+def test_aging_prevents_low_priority_starvation() -> None:
+    scheduler = Scheduler(capacity=1, aging_interval_seconds=10)
+    scheduler.enqueue(SessionMeta("ses_old", "prj_one", priority=1), now=0)
+    scheduler.enqueue(SessionMeta("ses_new", "prj_one", priority=5), now=35)
+
+    selected = scheduler.dispatch(now=40)
+
+    assert selected is not None
+    assert selected.session_id == "ses_old"
+
+
+def test_repeated_parking_applies_thrashing_cooldown() -> None:
+    scheduler = Scheduler(capacity=1, thrash_limit=2, thrash_cooldown_seconds=30)
+    scheduler.enqueue(SessionMeta("ses_one", "prj_one", priority=1), now=0)
+    assert scheduler.dispatch(now=0) is not None
+    scheduler.park("ses_one", ParkDecision.ACCEPT, "first", now=1)
+    scheduler.enqueue(SessionMeta("ses_one", "prj_one", priority=1), now=2)
+    assert scheduler.dispatch(now=2) is not None
+    scheduler.park("ses_one", ParkDecision.ACCEPT, "second", now=3)
+    scheduler.enqueue(SessionMeta("ses_one", "prj_one", priority=1), now=4)
+
+    assert scheduler.dispatch(now=4) is None
+    assert scheduler.dispatch(now=34) is not None
+
+
+def test_manual_priority_adjustment_is_audited() -> None:
+    scheduler = Scheduler(capacity=1)
+    scheduler.enqueue(SessionMeta("ses_one", "prj_one", priority=1))
+
+    scheduler.adjust_priority("ses_one", 9, actor="operator", reason="interactive request")
+
+    assert scheduler.get("ses_one").priority == 9
+    assert scheduler.priority_adjustments[-1] == {
+        "session_id": "ses_one",
+        "old_priority": 1,
+        "new_priority": 9,
+        "actor": "operator",
+        "reason": "interactive request",
+    }

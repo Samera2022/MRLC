@@ -25,6 +25,9 @@ class SessionMeta:
     park_requested: bool = False
     family_parent: str | None = None
     fencing_token: int = 0
+    queued_at: int = 0
+    park_count: int = 0
+    cooldown_until: int = 0
 
 
 class Scheduler:
@@ -32,20 +35,27 @@ class Scheduler:
         self,
         capacity: int = 2,
         lease_ttl_seconds: int = 300,
+        aging_interval_seconds: int = 60,
+        thrash_limit: int = 3,
+        thrash_cooldown_seconds: int = 30,
         database_path: str | Path | None = None,
     ) -> None:
         if capacity < 1:
             raise ValueError("scheduler capacity must be positive")
         self.capacity = capacity
         self.lease_ttl_seconds = lease_ttl_seconds
+        self.aging_interval_seconds = aging_interval_seconds
+        self.thrash_limit = thrash_limit
+        self.thrash_cooldown_seconds = thrash_cooldown_seconds
         self._database_path = str(database_path) if database_path is not None else None
         self._sessions: dict[str, SessionMeta] = {}
         self._queue: list[str] = []
+        self.priority_adjustments: list[dict[str, object]] = []
         if self._database_path is not None:
             self._initialize_persistence()
             self._load()
 
-    def enqueue(self, session: SessionMeta) -> None:
+    def enqueue(self, session: SessionMeta, *, now: int = 0) -> None:
         if session.session_id in self._sessions:
             current = self._sessions[session.session_id]
             if current.slot_state in {"PARKED", "NONE"}:
@@ -55,16 +65,22 @@ class Scheduler:
                     session,
                     slot_state="QUEUED",
                     fencing_token=current.fencing_token,
+                    queued_at=now,
+                    park_count=current.park_count,
+                    cooldown_until=current.cooldown_until,
                 )
             else:
                 self._sessions[session.session_id] = replace(
                     session,
                     slot_state=current.slot_state,
                     fencing_token=current.fencing_token,
+                    queued_at=current.queued_at,
+                    park_count=current.park_count,
+                    cooldown_until=current.cooldown_until,
                 )
             self._persist()
             return
-        self._sessions[session.session_id] = replace(session, slot_state="QUEUED")
+        self._sessions[session.session_id] = replace(session, slot_state="QUEUED", queued_at=now)
         self._queue.append(session.session_id)
         self._persist()
 
@@ -74,13 +90,19 @@ class Scheduler:
         candidates = [
             session
             for session in self._sessions.values()
-            if self._eligible(session.session_id)
+            if self._eligible(session.session_id, now)
             and (session.session_id in self._queue or session.slot_state == "RESERVED_FAMILY")
         ]
         if not candidates:
             return None
         family_candidates = [session for session in candidates if session.slot_state == "RESERVED_FAMILY"]
-        selected = max(family_candidates or candidates, key=lambda session: session.priority)
+        selected = max(
+            family_candidates or candidates,
+            key=lambda session: (
+                session.priority + max(0, now - session.queued_at) // self.aging_interval_seconds,
+                -self._queue.index(session.session_id) if session.session_id in self._queue else 0,
+            ),
+        )
         if selected.session_id in self._queue:
             self._queue.remove(selected.session_id)
         selected = replace(
@@ -99,18 +121,59 @@ class Scheduler:
             self._sessions[session_id] = replace(session, slot_state="PARKED", lease_started=None, park_requested=False)
             self._persist()
 
-    def park(self, session_id: str, decision: ParkDecision | str, reason: str) -> None:
+    def park(
+        self, session_id: str, decision: ParkDecision | str, reason: str, *, now: int = 0
+    ) -> None:
         try:
             decision = ParkDecision(decision)
         except ValueError as error:
             raise ValueError(f"unknown park decision: {decision}") from error
         session = self._get(session_id)
         if decision is ParkDecision.ACCEPT:
-            self._sessions[session_id] = replace(session, slot_state="PARKED", lease_started=None)
+            park_count = session.park_count + 1
+            cooldown_until = (
+                now + self.thrash_cooldown_seconds
+                if park_count >= self.thrash_limit
+                else session.cooldown_until
+            )
+            self._sessions[session_id] = replace(
+                session,
+                slot_state="PARKED",
+                lease_started=None,
+                park_count=park_count,
+                cooldown_until=cooldown_until,
+            )
         elif decision is ParkDecision.DEFER:
             self._sessions[session_id] = replace(session, park_requested=True)
         elif decision is ParkDecision.DENY:
             self._sessions[session_id] = replace(session, park_requested=False)
+        self._persist()
+
+    def finish(self, session_id: str, *, task_state: str = "COMPLETED") -> None:
+        session = self._get(session_id)
+        self._sessions[session_id] = replace(
+            session,
+            task_state=task_state,
+            slot_state="NONE",
+            lease_started=None,
+            park_requested=False,
+        )
+        self._persist()
+
+    def adjust_priority(
+        self, session_id: str, priority: int, *, actor: str, reason: str
+    ) -> None:
+        if not actor or not reason:
+            raise ValueError("priority adjustment requires actor and reason")
+        session = self._get(session_id)
+        self._sessions[session_id] = replace(session, priority=priority)
+        self.priority_adjustments.append({
+            "session_id": session_id,
+            "old_priority": session.priority,
+            "new_priority": priority,
+            "actor": actor,
+            "reason": reason,
+        })
         self._persist()
 
     def complete_child(self, child_session_id: str, parent_session_id: str) -> None:
@@ -137,8 +200,12 @@ class Scheduler:
     def get(self, session_id: str) -> SessionMeta:
         return self._get(session_id)
 
-    def _eligible(self, session_id: str) -> bool:
-        return self._sessions[session_id].slot_state in {"QUEUED", "RESERVED_FAMILY"}
+    def _eligible(self, session_id: str, now: int) -> bool:
+        session = self._sessions[session_id]
+        return (
+            session.slot_state in {"QUEUED", "RESERVED_FAMILY"}
+            and now >= session.cooldown_until
+        )
 
     def _active_count(self) -> int:
         return sum(session.slot_state in {"ACTIVE", "DRAINING"} for session in self._sessions.values())
@@ -178,10 +245,14 @@ class Scheduler:
                     "park_requested": session.park_requested,
                     "family_parent": session.family_parent,
                     "fencing_token": session.fencing_token,
+                    "queued_at": session.queued_at,
+                    "park_count": session.park_count,
+                    "cooldown_until": session.cooldown_until,
                 }
                 for session_id, session in self._sessions.items()
             },
             "queue": self._queue,
+            "priority_adjustments": self.priority_adjustments,
         }
         with self._connect() as connection:
             connection.execute(
@@ -202,3 +273,4 @@ class Scheduler:
             for session_id, value in sessions.items()
         }
         self._queue = [str(session_id) for session_id in state.get("queue", [])]
+        self.priority_adjustments = [dict(item) for item in state.get("priority_adjustments", [])]

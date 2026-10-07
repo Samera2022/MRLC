@@ -63,6 +63,7 @@ scripts/inf              # Run Infra
 ./scripts/verify-foundation
 CCR_API_KEY=... ./scripts/verify-provider
 ./scripts/verify-workers
+./scripts/verify-runtime
 ./scripts/verify-completion --environment acceptance
 ```
 
@@ -72,6 +73,8 @@ regenerates formal G1/G2 evidence only when every sub-check passes.
 faults, reconciliation, budget, fallback, Frontier, and cancellation checks.
 `verify-workers` validates the recorded real Codex/DSH runs and reruns the
 shared production Adapter contract and recovery suites before emitting G4.
+`verify-runtime` performs a real Strata Fast Cognition slot call and aggregates
+Scheduler, Review, WAIT_USER, Rollover, Frontier, and recovery evidence for G5.
 
 The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
 and R-001-R-036 entry, validates referenced evidence files and optional

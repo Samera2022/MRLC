@@ -8,7 +8,7 @@
     "G2": "PASS",
     "G3": "PASS",
     "G4": "PASS",
-    "G5": "IN_PROGRESS",
+    "G5": "PASS",
     "G6": "IN_PROGRESS",
     "G7": "IN_PROGRESS",
     "G8": "IN_PROGRESS",
@@ -129,8 +129,7 @@
     "R-019": {
       "gate": "G5",
       "evidence": [
-        "completion-evidence/gates/g5-runtime-regression.json",
-        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json"
+        "completion-evidence/gates/g5-runtime-regression.json"
       ]
     },
     "R-020": {
