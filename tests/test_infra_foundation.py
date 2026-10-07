@@ -150,3 +150,29 @@ def test_session_registry_denies_cross_project_lookup(tmp_path) -> None:
     assert registry.get_for_project("prj_one", session.session_id) == session
     with pytest.raises(PermissionError, match="project boundary"):
         registry.get_for_project("prj_two", session.session_id)
+
+
+def test_session_lifecycle_is_versioned_and_recovers_after_restart(tmp_path) -> None:
+    database = tmp_path / "infra.sqlite3"
+    registry = SessionRegistry(database)
+    session = registry.create(
+        SessionSpec(project_id="prj_one", application_id="dev", role_id="dev.engineer")
+    )
+
+    parked = registry.park(session.session_id, expected_version=0, reason="waiting for child")
+    assert parked.lifecycle == "PARKED"
+    assert parked.version == 1
+    assert parked.park_reason == "waiting for child"
+    with pytest.raises(ValueError, match="version"):
+        registry.resume(session.session_id, expected_version=0)
+
+    restarted = SessionRegistry(database)
+    resumed = restarted.resume(session.session_id, expected_version=1)
+    archived = restarted.archive(session.session_id, expected_version=2)
+
+    assert resumed.lifecycle == "ACTIVE"
+    assert resumed.version == 2
+    assert archived.lifecycle == "ARCHIVED"
+    assert archived.version == 3
+    with pytest.raises(ValueError, match="archived"):
+        restarted.bind_runtime(session.session_id, "codex", "router-managed")

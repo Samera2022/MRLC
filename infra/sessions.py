@@ -25,6 +25,9 @@ class Session:
     runtime_adapter: str | None = None
     model_binding: str | None = None
     snapshot: dict[str, Any] | None = None
+    lifecycle: str = "ACTIVE"
+    version: int = 0
+    park_reason: str | None = None
 
 
 class SessionRegistry:
@@ -48,10 +51,24 @@ class SessionRegistry:
                     role_id TEXT NOT NULL,
                     runtime_adapter TEXT,
                     model_binding TEXT,
-                    snapshot TEXT
+                    snapshot TEXT,
+                    lifecycle TEXT NOT NULL DEFAULT 'ACTIVE',
+                    version INTEGER NOT NULL DEFAULT 0,
+                    park_reason TEXT
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
+            if "lifecycle" not in columns:
+                connection.execute(
+                    "ALTER TABLE sessions ADD COLUMN lifecycle TEXT NOT NULL DEFAULT 'ACTIVE'"
+                )
+            if "version" not in columns:
+                connection.execute(
+                    "ALTER TABLE sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
+                )
+            if "park_reason" not in columns:
+                connection.execute("ALTER TABLE sessions ADD COLUMN park_reason TEXT")
 
     def create(self, spec: SessionSpec) -> Session:
         session = Session(
@@ -83,6 +100,13 @@ class SessionRegistry:
         runtime_adapter: str,
         model_binding: str,
     ) -> Session:
+        current = connection.execute(
+            "SELECT lifecycle FROM sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        if current is None:
+            raise KeyError(f"unknown session: {session_id}")
+        if current["lifecycle"] == "ARCHIVED":
+            raise ValueError("archived session cannot bind runtime")
         connection.execute(
             "UPDATE sessions SET runtime_adapter = ?, model_binding = ? WHERE session_id = ?",
             (runtime_adapter, model_binding, session_id),
@@ -94,11 +118,67 @@ class SessionRegistry:
 
     def snapshot(self, session_id: str, snapshot: dict[str, Any]) -> Session:
         with self._connect() as connection:
+            current = connection.execute(
+                "SELECT lifecycle FROM sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+            if current is None:
+                raise KeyError(f"unknown session: {session_id}")
+            if current["lifecycle"] == "ARCHIVED":
+                raise ValueError("archived session cannot snapshot")
             connection.execute(
                 "UPDATE sessions SET snapshot = ? WHERE session_id = ?",
                 (json.dumps(snapshot, sort_keys=True), session_id),
             )
         return self.get(session_id)
+
+    def park(self, session_id: str, *, expected_version: int, reason: str) -> Session:
+        return self._transition_lifecycle(
+            session_id, expected_version, allowed=("ACTIVE",), target="PARKED",
+            park_reason=reason,
+        )
+
+    def resume(self, session_id: str, *, expected_version: int) -> Session:
+        return self._transition_lifecycle(
+            session_id, expected_version, allowed=("PARKED",), target="ACTIVE",
+            park_reason=None,
+        )
+
+    def archive(self, session_id: str, *, expected_version: int) -> Session:
+        return self._transition_lifecycle(
+            session_id, expected_version, allowed=("ACTIVE", "PARKED"),
+            target="ARCHIVED", park_reason=None,
+        )
+
+    def _transition_lifecycle(
+        self, session_id: str, expected_version: int, *, allowed: tuple[str, ...],
+        target: str, park_reason: str | None,
+    ) -> Session:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT lifecycle, version FROM sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown session: {session_id}")
+            if int(row["version"]) != expected_version:
+                raise ValueError(
+                    f"session version mismatch: expected {expected_version}, current {row['version']}"
+                )
+            if row["lifecycle"] not in allowed:
+                raise ValueError(
+                    f"session lifecycle {row['lifecycle']} cannot transition to {target}"
+                )
+            connection.execute(
+                "UPDATE sessions SET lifecycle = ?, version = version + 1, park_reason = ? "
+                "WHERE session_id = ? AND version = ?",
+                (target, park_reason, session_id, expected_version),
+            )
+            updated = connection.execute(
+                "SELECT * FROM sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        assert updated is not None
+        return self._session_from_row(updated)
 
     def get(self, session_id: str) -> Session:
         with self._connect() as connection:
@@ -132,4 +212,7 @@ class SessionRegistry:
             runtime_adapter=row["runtime_adapter"],
             model_binding=row["model_binding"],
             snapshot=json.loads(row["snapshot"]) if row["snapshot"] else None,
+            lifecycle=row["lifecycle"],
+            version=int(row["version"]),
+            park_reason=row["park_reason"],
         )
