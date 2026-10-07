@@ -186,6 +186,7 @@ class DshAdapter:
             process = subprocess.Popen(
                 command, cwd=spec.cwd, env=environment,
                 stdout=stdout_writer, stderr=stderr_writer, text=True,
+                start_new_session=True,
             )
             stdout_writer.close()
             stderr_writer.close()
@@ -195,6 +196,7 @@ class DshAdapter:
                     "log_path": str(log_path), "diagnostics_path": str(diagnostics_path),
                     "cwd": str(spec.cwd), "before_files": sorted(before),
                     "spec": worker_spec_to_dict(spec),
+                    "process_group_id": process.pid,
                 },
             )
             captured = capture_file_process(

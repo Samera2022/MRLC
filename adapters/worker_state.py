@@ -521,7 +521,26 @@ class WorkerRunStore:
         expected = None if row["process_start_ticks"] is None else int(row["process_start_ticks"])
         if not cls._process_alive(int(pid), expected):
             raise RuntimeError(f"worker process {int(pid)} is not alive")
-        os.kill(int(pid), process_signal)
+        process_group_id = cls._process_group_id(row)
+        if process_group_id is None:
+            os.kill(int(pid), process_signal)
+        else:
+            os.killpg(process_group_id, process_signal)
+
+    @staticmethod
+    def _process_group_id(row: sqlite3.Row) -> int | None:
+        try:
+            metadata = json.loads(str(row["metadata_json"]))
+        except (KeyError, TypeError, json.JSONDecodeError):
+            return None
+        if not isinstance(metadata, dict):
+            return None
+        value = metadata.get("process_group_id")
+        if isinstance(value, int) and value > 0:
+            return value
+        if isinstance(value, str) and value.isdigit() and int(value) > 0:
+            return int(value)
+        return None
 
     def _last_sequence(self, handle: str) -> int:
         with self._connect() as connection:

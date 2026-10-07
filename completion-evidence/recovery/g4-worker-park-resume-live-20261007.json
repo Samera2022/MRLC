@@ -1,0 +1,37 @@
+{
+  "gate": "G4-WORKER-PARK-RESUME-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapters": ["codex", "dsh"],
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspaces",
+  "control_boundary": "managed workers start a new session/process group; Park/Resume/Cancel signal the persisted process group",
+  "scenarios": [
+    {
+      "adapter": "codex",
+      "handle": "codex:ses-live-codex-park-fixed:tsk-live-codex-park-fixed",
+      "checkpoint": "checkpoint://runtime-observed/codex-park/2",
+      "park": "READY",
+      "park_health": {"status": "PARKED", "alive": true},
+      "resume_health": {"status": "RUNNING", "alive": true},
+      "return_package_status": "READY_FOR_REVIEW",
+      "artifact_content": "MRLC_CODEX_PARK_OK",
+      "tests_passed": [true],
+      "stored_status": "READY_FOR_REVIEW"
+    },
+    {
+      "adapter": "dsh",
+      "handle": "dsh:ses-live-dsh-park:tsk-live-dsh-park",
+      "checkpoint": "checkpoint://runtime-observed/dsh-park/1",
+      "park": "READY",
+      "park_health": {"status": "PARKED", "alive": true},
+      "resume_health": {"status": "RUNNING", "alive": true},
+      "return_package_status": "READY_FOR_REVIEW",
+      "artifact_content": "MRLC_DSH_PARK_OK",
+      "tests_passed": [true],
+      "stored_status": "READY_FOR_REVIEW"
+    }
+  ],
+  "checkpoint_note": "The acceptance harness injected a runtime-observed checkpoint into WorkerRunStore because these task prompts do not emit a native checkpoint event; the process-group control and result contracts were exercised against real Codex and DSH processes.",
+  "summary": "Real Codex and DSH managed workers were parked and resumed through fresh Adapter instances, with process-group control, live health transitions, successful final ReturnPackages, artifacts, and acceptance tests."
+}

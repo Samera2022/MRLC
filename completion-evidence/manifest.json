@@ -99,7 +99,8 @@
         "completion-evidence/e2e/dev_codex/g4-codex-live-events-20261007.jsonl",
         "completion-evidence/e2e/dev_codex/g4-codex-managed-adapter-20261007.json",
         "completion-evidence/recovery/g4-codex-managed-cancel-20261007.json",
-        "completion-evidence/recovery/g4-codex-runtime-reconcile-20261007.json"
+        "completion-evidence/recovery/g4-codex-runtime-reconcile-20261007.json",
+        "completion-evidence/recovery/g4-worker-park-resume-live-20261007.json"
       ]
     },
     "R-014": {

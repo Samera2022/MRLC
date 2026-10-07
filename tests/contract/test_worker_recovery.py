@@ -61,6 +61,44 @@ time.sleep(30)
     path.chmod(0o755)
 
 
+def test_park_controls_the_managed_worker_process_group(tmp_path: Path) -> None:
+    database = tmp_path / "worker-runs.sqlite"
+    child_pid_file = tmp_path / "child.pid"
+    process = subprocess.Popen(
+        ["bash", "-c", f"sleep 30 & echo $! > {child_pid_file}; wait"],
+        start_new_session=True,
+    )
+    child_pid = None
+    for _ in range(100):
+        if child_pid_file.exists():
+            child_pid = int(child_pid_file.read_text())
+            break
+        time.sleep(0.01)
+    assert child_pid is not None
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    spec = WorkerSessionSpec(
+        project_id="prj-group", session_id="ses-group", task_id="tsk-group",
+        role_id="engineer", profile_id="dev", cwd=workspace,
+        model_binding="router-managed", context_ref="ctx-group",
+        permissions=("workspace-write",), lease_token=91, event_cursor=0,
+    )
+    store = WorkerRunStore(database)
+    store.register_process(
+        "codex", spec, "codex-group", process.pid,
+        {"process_group_id": process.pid},
+    )
+    try:
+        store.mark_checkpoint("codex-group", 91, "checkpoint://group/1")
+        assert store.request_park("codex-group", 5, 91).disposition == "READY"
+        child_state = Path(f"/proc/{child_pid}/stat").read_text().split()[2]
+        assert child_state in {"T", "t"}
+        assert store.resume_parked("codex-group", 91).status == "RUNNING"
+    finally:
+        store.cancel("codex-group", "test complete", 91)
+        process.wait(timeout=5)
+
+
 @pytest.mark.parametrize("kind", ["codex", "dsh"])
 def test_worker_run_can_reattach_replay_cursor_and_fence_old_owner(tmp_path, kind: str) -> None:
     binary = tmp_path / f"fake-{kind}"
