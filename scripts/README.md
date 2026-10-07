@@ -61,12 +61,15 @@ scripts/inf              # Run Infra
 
 ```bash
 ./scripts/verify-foundation
+CCR_API_KEY=... ./scripts/verify-provider
 ./scripts/verify-workers
 ./scripts/verify-completion --environment acceptance
 ```
 
 `verify-foundation` reruns the persistent Infra and consistency suites and
 regenerates formal G1/G2 evidence only when every sub-check passes.
+`verify-provider` performs real CCR and Strata calls plus controlled Provider
+faults, reconciliation, budget, fallback, Frontier, and cancellation checks.
 `verify-workers` validates the recorded real Codex/DSH runs and reruns the
 shared production Adapter contract and recovery suites before emitting G4.
 

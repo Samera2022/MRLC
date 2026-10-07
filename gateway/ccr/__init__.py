@@ -1,0 +1,1 @@
+"""CCR provider gateway boundary."""

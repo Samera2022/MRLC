@@ -1,0 +1,132 @@
+{
+  "checks": {
+    "consistency": {
+      "budget_rejected": true,
+      "fallback": true,
+      "unknown_reconciled": true,
+      "unknown_state": "UNKNOWN"
+    },
+    "fast_cognition": {
+      "content": "FAST_PROFILE_OK",
+      "finish_reason": "stop",
+      "invocation_id": "inv-fast",
+      "model": "gpt-5.6-sol",
+      "provider_request_id": "resp_06edfa9e46936edd016ac657bbdce08199a05ff9e022ae6e89",
+      "usage_input": 4468,
+      "usage_output": 7,
+      "usage_total": 4475
+    },
+    "faults": {
+      "client_disconnect_cancelled": true,
+      "contract_result": "4 passed in 2.26s",
+      "disconnect_result": "1 test passed",
+      "rate_limited": true,
+      "timeout_classified": true
+    },
+    "frontier_consult": {
+      "content": "CONSULT_OK",
+      "finish_reason": "stop",
+      "invocation_id": "inv-consult",
+      "model": "gpt-5.6-sol",
+      "provider_request_id": "resp_019400b38bacfbcc016ac657bfc1dc8194a976b85dc856e6e0",
+      "usage_input": 4467,
+      "usage_output": 7,
+      "usage_total": 4474
+    },
+    "frontier_delegate": {
+      "child_session_id": "ses_a7a5aa71ed8646e7ac83fd310fac4ea0",
+      "model": "gpt-5.6-sol",
+      "provider_content": "DELEGATE_RESULT_OK",
+      "provider_request_id": "resp_009a061a9516ea58016ac657c2a308819aa35086942e9da8a6",
+      "return_contract": "artifact,tests,risks",
+      "review_state": "ACCEPTED",
+      "task_owner_session_id": "ses-owner",
+      "usage_total": 4479
+    },
+    "local_high_quality": {
+      "content": "STRATA_176B_OK",
+      "finish_reason": "stop",
+      "invocation_id": "inv-local-176b",
+      "model": "qwen3.8-flash-next-iq3_s",
+      "provider_request_id": "chatcmpl-591d8c3833e14879951d0604",
+      "usage_input": 62,
+      "usage_output": 40,
+      "usage_total": 102
+    },
+    "local_stream": {
+      "content": "STRATA_STREAM_OK",
+      "finish_reason": "stop",
+      "model": "qwen3.8-flash-next-iq3_s",
+      "provider_request_id": "chatcmpl-58f7a64f5148408384471560",
+      "usage_input": 58,
+      "usage_output": 35,
+      "usage_total": 93
+    },
+    "strata_health": {
+      "api_key": false,
+      "images": false,
+      "loaded": true,
+      "max_context": 262144,
+      "model": "qwen3.8-flash-next-iq3_s",
+      "service": "strata",
+      "status": "ok"
+    },
+    "strata_models": [
+      "qwen3.8-flash-next-iq3_s"
+    ],
+    "validation": {
+      "checks": {
+        "consistency": true,
+        "consult": true,
+        "delegate": true,
+        "fast": true,
+        "faults": true,
+        "local": true,
+        "local_stream": true
+      },
+      "status": "PASS"
+    },
+    "writer_audit": {
+      "approved_non_authoritative": [
+        "adapters/worker_state.py"
+      ],
+      "legacy_writers": [],
+      "status": "PASS"
+    }
+  },
+  "environment": {
+    "ccr_url": "http://127.0.0.1:3456",
+    "platform": "Linux x86_64",
+    "python": "3.12.3",
+    "strata_url": "http://192.168.50.2:18203"
+  },
+  "gate": "PASS",
+  "gate_id": "G3",
+  "generated_at": "2026-10-07T14:31:36.442819+00:00",
+  "requirements": [
+    "R-007",
+    "R-008",
+    "R-009",
+    "R-010",
+    "R-011",
+    "R-012"
+  ],
+  "routing": {
+    "fast_profile": {
+      "candidates": [
+        "CCR router-managed",
+        "strata/qwen3.8-flash-next-iq3_s"
+      ],
+      "reason": "CCR-owned fast profile route",
+      "selected": "gpt-5.6-sol"
+    },
+    "high_quality_profile": {
+      "candidates": [
+        "strata/qwen3.8-flash-next-iq3_s"
+      ],
+      "reason": "local 176B Strata backend loaded",
+      "selected": "qwen3.8-flash-next-iq3_s"
+    }
+  },
+  "source_commit": "4bf086f1a769bf0c91b4403f6d9721cec51b7ee3"
+}

@@ -6,8 +6,8 @@
     "G0": "PASS",
     "G1": "PASS",
     "G2": "PASS",
-    "G3": "IN_PROGRESS",
-    "G4": "IN_PROGRESS",
+    "G3": "PASS",
+    "G4": "PASS",
     "G5": "IN_PROGRESS",
     "G6": "IN_PROGRESS",
     "G7": "IN_PROGRESS",
@@ -57,37 +57,37 @@
     "R-007": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/gates/g3-mrlc-ccr-startup.json",
-        "completion-evidence/gates/g3-dsh-mrlc-routing.json"
+        "completion-evidence/gates/g3-provider-regression.json"
       ]
     },
     "R-008": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/gates/g3-mrlc-ccr-startup.json"
+        "completion-evidence/gates/g3-provider-regression.json"
       ]
     },
     "R-009": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/gates/g3-dsh-mrlc-routing.json",
-        "completion-evidence/gates/g3-profile-live-20261007.json"
+        "completion-evidence/gates/g3-provider-regression.json"
       ]
     },
     "R-010": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/gates/g3-profile-live-20261007.json"
+        "completion-evidence/gates/g3-provider-regression.json"
       ]
     },
     "R-011": {
       "gate": "G3",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/gates/g3-provider-regression.json"
+      ]
     },
     "R-012": {
       "gate": "G3",
       "evidence": [
-        "completion-evidence/chaos/g2-provider-unknown.json"
+        "completion-evidence/gates/g3-provider-regression.json"
       ]
     },
     "R-013": {
