@@ -26,6 +26,7 @@ from adapters.contract import (
 )
 from adapters.process_io import capture_file_process, capture_process
 from adapters.worker_state import WorkerRunStore
+from infra.audit.redaction import redact_value
 
 
 class CodexAdapter:
@@ -123,7 +124,7 @@ class CodexAdapter:
         diagnostics_path = artifact_dir / "diagnostics.log"
         schema_path = artifact_dir / "return-schema.json"
         schema_path.write_text(json.dumps(self._return_schema()))
-        prompt = self._prompt(spec, task)
+        prompt = redact_value(self._prompt(spec, task))
         if existing_handle is None:
             command = [
                 self._binary,
@@ -201,11 +202,13 @@ class CodexAdapter:
                     self._store().collect_result(_managed_handle, spec.lease_token),
                 )
         if _managed_handle is None:
-            log_path.write_text(stdout)
+            log_path.write_text(redact_value(stdout))
         events, handle = self._normalize(stdout, spec)
         after = self._files(spec.cwd)
         changed_files = tuple(sorted(after - before))
-        payload = self._read_final(final_path, stdout)
+        payload = redact_value(self._read_final(final_path, stdout))
+        if final_path.is_file():
+            final_path.write_text(json.dumps(payload, sort_keys=True))
         tests = tuple(
             TestResult(str(item.get("command", "")), bool(item.get("passed")), str(item.get("output", "")))
             for item in payload.get("tests", [])

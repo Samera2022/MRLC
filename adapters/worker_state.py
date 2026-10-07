@@ -18,6 +18,7 @@ from adapters.contract import (
     WorkerHealth,
     WorkerSessionSpec,
 )
+from infra.audit.redaction import redact_value
 
 
 class FencingViolation(RuntimeError):
@@ -200,7 +201,7 @@ class WorkerRunStore:
                 return
             connection.execute(
                 "UPDATE worker_runs SET status = ?, result_json = ? WHERE handle = ?",
-                (package.status, json.dumps(asdict(package), sort_keys=True), handle),
+                (package.status, json.dumps(redact_value(asdict(package)), sort_keys=True), handle),
             )
             latest = connection.execute(
                 "SELECT event_type FROM worker_events WHERE handle = ? ORDER BY sequence DESC LIMIT 1",
@@ -227,7 +228,7 @@ class WorkerRunStore:
             raise CursorGap(f"non-contiguous event sequence for {result.handle}")
         if any(event.fencing_token != spec.lease_token for event in result.events):
             raise FencingViolation(f"event fencing token mismatch for {result.handle}")
-        package_json = json.dumps(asdict(result.return_package), sort_keys=True)
+        package_json = json.dumps(redact_value(asdict(result.return_package)), sort_keys=True)
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
@@ -261,7 +262,7 @@ class WorkerRunStore:
                 ),
             )
             for event in result.events:
-                payload_json = json.dumps(event.payload, sort_keys=True)
+                payload_json = json.dumps(redact_value(event.payload), sort_keys=True)
                 stored = connection.execute(
                     """
                     SELECT event_id, event_type, payload_json, fencing_token
@@ -475,7 +476,7 @@ class WorkerRunStore:
             """,
             (
                 handle, sequence, event_id or f"{handle}:{sequence}:{event_type.lower()}", event_type,
-                json.dumps(payload, sort_keys=True), fencing_token,
+                json.dumps(redact_value(payload), sort_keys=True), fencing_token,
             ),
         )
 

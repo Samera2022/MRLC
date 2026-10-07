@@ -30,6 +30,7 @@ from adapters.contract import (
 )
 from adapters.process_io import capture_file_process, capture_process
 from adapters.worker_state import WorkerRunStore
+from infra.audit.redaction import redact_value
 
 
 class DshAdapter:
@@ -141,7 +142,7 @@ class DshAdapter:
             try:
                 self._bind_model(spec)
             except (OSError, urllib.error.HTTPError, urllib.error.URLError, ValueError) as error:
-                diagnostics_path.write_text(str(error))
+                diagnostics_path.write_text(redact_value(str(error)))
                 event = self._event(
                     spec,
                     1,
@@ -160,7 +161,7 @@ class DshAdapter:
         ]
         if existing_handle is not None:
             command.extend(["--session-id", existing_handle])
-        command.append(self._prompt(spec, task))
+        command.append(redact_value(self._prompt(spec, task)))
         environment = os.environ.copy()
         environment["CCR_BASE_URL"] = self._ccr_base_url
         environment["CCR_CLIENT"] = "dsh"
@@ -212,12 +213,12 @@ class DshAdapter:
                     self._store().collect_result(_managed_handle, spec.lease_token),
                 )
         if _managed_handle is None:
-            log_path.write_text(stdout)
-            diagnostics_path.write_text(stderr)
+            log_path.write_text(redact_value(stdout))
+            diagnostics_path.write_text(redact_value(stderr))
         events, handle, final_text = self._normalize(stdout, spec)
         after = self._files(spec.cwd)
         changed_files = tuple(sorted(after - before))
-        payload = self._read_final(final_text)
+        payload = redact_value(self._read_final(final_text))
         tests = tuple(
             TestResult(str(item.get("command", "")), bool(item.get("passed")), str(item.get("output", "")))
             for item in payload.get("tests", [])
