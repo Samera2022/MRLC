@@ -17,7 +17,10 @@
     "reference-protected Artifact garbage collection",
     "versioned MCP definitions with project and role ACLs",
     "reference-only MCP credentials and allowed/denied access audit",
-    "versioned Skill resolution with project and role ACLs"
+    "versioned Skill resolution with project and role ACLs",
+    "versioned Session ACTIVE, PARKED and ARCHIVED lifecycle with CAS",
+    "Session restart recovery with persisted version and park reason",
+    "archived Session rejects runtime rebinding and snapshots"
   ],
   "environment": {
     "database": "SQLite",
