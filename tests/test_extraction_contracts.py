@@ -44,12 +44,31 @@ def test_skill_resolution_chooses_latest_compatible_version(tmp_path) -> None:
 
 def test_artifacts_are_content_addressed(tmp_path) -> None:
     store = ArtifactStore(tmp_path / "infra.sqlite3")
-    artifact = store.put("prj_one", "ses_one", "text/plain", b"report")
+    artifact = store.put(
+        "prj_one", "ses_one", "text/plain", b"report", sensitivity="private"
+    )
+    duplicate = store.put(
+        "prj_one", "ses_one", "text/plain", b"report", sensitivity="private"
+    )
 
-    assert artifact.content_hash == store.put("prj_one", "ses_one", "text/plain", b"report").content_hash
+    assert duplicate.artifact_id == artifact.artifact_id
+    assert artifact.sensitivity == "private"
+    assert store.read_content("prj_one", artifact.artifact_id) == b"report"
     assert store.get_for_project("prj_one", artifact.artifact_id) == artifact
     with pytest.raises(PermissionError):
         store.get_for_project("prj_two", artifact.artifact_id)
+
+
+def test_artifact_reference_protects_gc(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "infra.sqlite3")
+    artifact = store.put("prj_one", "ses_one", "text/plain", b"report")
+    store.add_reference("prj_one", artifact.artifact_id, "review:rev-1")
+
+    assert store.garbage_collect("prj_one") == ()
+    store.release_reference("prj_one", artifact.artifact_id, "review:rev-1")
+    assert store.garbage_collect("prj_one") == (artifact.artifact_id,)
+    with pytest.raises(KeyError):
+        store.get_for_project("prj_one", artifact.artifact_id)
 
 
 def test_worker_contract_distinguishes_local_tools_from_workflow_events() -> None:
