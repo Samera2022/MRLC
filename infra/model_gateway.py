@@ -21,6 +21,10 @@ class ModelResult:
     mode: str
     invocation_id: str
     fallback_reason: str | None = None
+    status: str = "COMPLETED"
+    provider_request_id: str | None = None
+    usage_input: int = 0
+    usage_output: int = 0
 
 
 class ModelGateway:
@@ -43,6 +47,8 @@ class ModelGateway:
     def invoke(self, request: ModelRequest) -> ModelResult:
         existing = self._load(request.idempotency_key)
         if existing is not None:
+            if existing.status == "UNKNOWN":
+                raise RuntimeError("invocation outcome requires reconciliation")
             return existing
         if self._hard_budget is not None and request.estimated_cost > self._hard_budget:
             raise RuntimeError("budget rejected before invocation")
@@ -72,16 +78,33 @@ class ModelGateway:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS gateway_invocations ("
                 "idempotency_key TEXT PRIMARY KEY, project_id TEXT NOT NULL, model TEXT NOT NULL, "
-                "mode TEXT NOT NULL, invocation_id TEXT NOT NULL, fallback_reason TEXT)"
+                "mode TEXT NOT NULL, invocation_id TEXT NOT NULL, fallback_reason TEXT, "
+                "status TEXT NOT NULL DEFAULT 'COMPLETED', provider_request_id TEXT, "
+                "usage_input INTEGER NOT NULL DEFAULT 0, usage_output INTEGER NOT NULL DEFAULT 0)"
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(gateway_invocations)")}
+            for name, definition in (
+                ("status", "TEXT NOT NULL DEFAULT 'COMPLETED'"),
+                ("provider_request_id", "TEXT"),
+                ("usage_input", "INTEGER NOT NULL DEFAULT 0"),
+                ("usage_output", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE gateway_invocations ADD COLUMN {name} {definition}")
 
     def _persist(self, key: str, result: ModelResult) -> None:
         if self._database_path is None:
             return
         with self._connect() as connection:
             connection.execute(
-                "INSERT INTO gateway_invocations VALUES (?, ?, ?, ?, ?, ?)",
-                (key, result.project_id, result.model, result.mode, result.invocation_id, result.fallback_reason),
+                "INSERT OR REPLACE INTO gateway_invocations "
+                "(idempotency_key, project_id, model, mode, invocation_id, fallback_reason, status, "
+                "provider_request_id, usage_input, usage_output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    key, result.project_id, result.model, result.mode, result.invocation_id,
+                    result.fallback_reason, result.status, result.provider_request_id,
+                    result.usage_input, result.usage_output,
+                ),
             )
 
     def _load(self, key: str) -> ModelResult | None:
@@ -89,9 +112,51 @@ class ModelGateway:
             return None
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT project_id, model, mode, invocation_id, fallback_reason "
+                "SELECT project_id, model, mode, invocation_id, fallback_reason, status, "
+                "provider_request_id, usage_input, usage_output "
                 "FROM gateway_invocations WHERE idempotency_key = ?", (key,)
             ).fetchone()
         if row is None:
             return None
-        return ModelResult(str(row[0]), str(row[1]), str(row[2]), str(row[3]), None if row[4] is None else str(row[4]))
+        return ModelResult(
+            str(row[0]), str(row[1]), str(row[2]), str(row[3]),
+            None if row[4] is None else str(row[4]), str(row[5]),
+            None if row[6] is None else str(row[6]), int(row[7]), int(row[8]),
+        )
+
+    def mark_unknown(
+        self, idempotency_key: str, *, provider_request_id: str, reason: str,
+        project_id: str = "unknown", mode: str = "unknown",
+    ) -> ModelResult:
+        if self._database_path is None:
+            raise RuntimeError("gateway persistence is required for UNKNOWN reconciliation")
+        result = ModelResult(
+            project_id, "unknown", mode, idempotency_key, reason,
+            "UNKNOWN", provider_request_id, 0, 0,
+        )
+        self._persist(idempotency_key, result)
+        return result
+
+    def reconcile(
+        self, idempotency_key: str, *, status: str, usage_input: int,
+        usage_output: int, provider_request_id: str,
+    ) -> ModelResult:
+        existing = self._load(idempotency_key)
+        if existing is None:
+            raise KeyError(f"unknown invocation: {idempotency_key}")
+        if existing.status != "UNKNOWN":
+            if existing.provider_request_id != provider_request_id:
+                raise ValueError("provider request id conflicts with invocation")
+            return existing
+        if existing.provider_request_id != provider_request_id:
+            raise ValueError("provider request id conflicts with UNKNOWN invocation")
+        if status not in {"COMPLETED", "FAILED"}:
+            raise ValueError("reconciliation status must be COMPLETED or FAILED")
+        if usage_input < 0 or usage_output < 0:
+            raise ValueError("usage cannot be negative")
+        result = ModelResult(
+            existing.project_id, existing.model, existing.mode, existing.invocation_id,
+            existing.fallback_reason, status, provider_request_id, usage_input, usage_output,
+        )
+        self._persist(idempotency_key, result)
+        return result

@@ -132,3 +132,22 @@ def test_model_gateway_rejects_hard_budget_before_invocation() -> None:
 
     with pytest.raises(RuntimeError, match="budget"):
         gateway.invoke(ModelRequest("fast", "consult", "prj_one", "idem-budget", estimated_cost=2))
+
+
+def test_model_gateway_unknown_outcome_is_frozen_until_reconciled(tmp_path) -> None:
+    database = tmp_path / "gateway.sqlite"
+    gateway = ModelGateway({"fast": ["local_176b"]}, database_path=database)
+    gateway.mark_unknown("idem-unknown", provider_request_id="provider-42", reason="stream interrupted")
+
+    restarted = ModelGateway({"fast": ["local_176b"]}, database_path=database)
+    with pytest.raises(RuntimeError, match="reconciliation"):
+        restarted.invoke(ModelRequest("fast", "consult", "prj_one", "idem-unknown"))
+
+    reconciled = restarted.reconcile(
+        "idem-unknown", status="COMPLETED", usage_input=12, usage_output=4,
+        provider_request_id="provider-42",
+    )
+    assert reconciled.status == "COMPLETED"
+    assert reconciled.usage_input == 12
+    assert reconciled.usage_output == 4
+    assert restarted.invoke(ModelRequest("fast", "consult", "prj_one", "idem-unknown")) == reconciled
