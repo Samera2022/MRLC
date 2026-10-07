@@ -1,0 +1,15 @@
+{
+  "gate": "G9-IN_PROGRESS",
+  "status": "PASS_SLICE",
+  "recorded_at": "2026-10-07",
+  "schema_version": "mrlc.contracts.v1",
+  "components": ["infra", "ccr", "codex", "dsh", "a2cm"],
+  "contract_version": "1.0.0",
+  "command": "scripts/verify-contracts/run && python3 -m pytest -q",
+  "result": "contract registry PASS; 169 tests passed",
+  "remaining": [
+    "publish and consume the manifest from each deployment unit",
+    "real cross-repository Dev and A2CM traffic version capture",
+    "zero-diff cutover evidence"
+  ]
+}

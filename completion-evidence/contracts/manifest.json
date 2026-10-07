@@ -1,0 +1,40 @@
+{
+  "schema_version": "mrlc.contracts.v1",
+  "components": {
+    "infra": {
+      "owner": "MRLC Infra Core",
+      "contract_version": "1.0.0",
+      "schema_version": "infra.events.v1",
+      "profile_version": "infra.profile.v1",
+      "compatible_with": ["1.x"]
+    },
+    "ccr": {
+      "owner": "CCR Model Gateway",
+      "contract_version": "1.0.0",
+      "schema_version": "gateway.responses.v1",
+      "profile_version": "gateway.routing.v1",
+      "compatible_with": ["1.x"]
+    },
+    "codex": {
+      "owner": "Codex Worker Adapter",
+      "contract_version": "1.0.0",
+      "schema_version": "worker.return-package.v1",
+      "profile_version": "worker.codex.v1",
+      "compatible_with": ["1.x"]
+    },
+    "dsh": {
+      "owner": "DSH Worker Adapter",
+      "contract_version": "1.0.0",
+      "schema_version": "worker.return-package.v1",
+      "profile_version": "worker.dsh.v1",
+      "compatible_with": ["1.x"]
+    },
+    "a2cm": {
+      "owner": "A2CM Product Plugin",
+      "contract_version": "1.0.0",
+      "schema_version": "a2cm.candidate.v1",
+      "profile_version": "a2cm.profile.v1",
+      "compatible_with": ["1.x"]
+    }
+  }
+}
