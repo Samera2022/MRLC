@@ -1,0 +1,32 @@
+{
+  "gate": "G4-WORKER-RECONCILE-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapters": ["codex", "dsh"],
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspaces",
+  "scenario": "Runtime launcher exited after registering a real Worker; a fresh Adapter instance detected the process as not alive and reconciled persisted output.",
+  "scenarios": [
+    {
+      "adapter": "codex",
+      "handle": "codex:ses-live-codex-recovery:tsk-live-codex-recovery",
+      "pre_reconcile_health": {"status": "RUNNING", "alive": false},
+      "return_package_status": "READY_FOR_REVIEW",
+      "artifact_content": "MRLC_CODEX_RECOVERY_OK",
+      "tests_passed": [true],
+      "stored_status": "READY_FOR_REVIEW",
+      "event_types": ["STARTED", "READY_FOR_REVIEW"]
+    },
+    {
+      "adapter": "dsh",
+      "handle": "dsh:ses-live-dsh-recovery:tsk-live-dsh-recovery",
+      "pre_reconcile_health": {"status": "RUNNING", "alive": false},
+      "return_package_status": "READY_FOR_REVIEW",
+      "artifact_content": "MRLC_DSH_RECOVERY_OK",
+      "tests_passed": [true],
+      "stored_status": "READY_FOR_REVIEW",
+      "event_types": ["STARTED", "READY_FOR_REVIEW"]
+    }
+  ],
+  "summary": "Fresh Runtime/Adapter instances reconciled completed real Codex and DSH Workers after the original Runtime launcher exited. Both persisted results converged to READY_FOR_REVIEW without duplicate execution."
+}
