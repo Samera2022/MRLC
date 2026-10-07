@@ -85,11 +85,17 @@
     },
     "R-012": {
       "gate": "G3",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/chaos/g2-provider-unknown.json",
+        "completion-evidence/gates/g2-consistency-regression.json"
+      ]
     },
     "R-013": {
       "gate": "G4",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/e2e/dev_codex/g4-codex-adapter.json",
+        "completion-evidence/e2e/dev_codex/g4-codex-events.jsonl"
+      ]
     },
     "R-014": {
       "gate": "G4",
@@ -99,7 +105,10 @@
     },
     "R-015": {
       "gate": "G4",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/e2e/dev_codex/g4-codex-events.jsonl",
+        "completion-evidence/e2e/dev_dsh/g4-dsh-ccr-live-events.jsonl"
+      ]
     },
     "R-016": {
       "gate": "G4",
