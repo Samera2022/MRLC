@@ -1,0 +1,59 @@
+{
+  "gate": "G3-IN_PROGRESS",
+  "status": "PASS_SLICE",
+  "recorded_at": "2026-10-07",
+  "gateway": "http://127.0.0.1:3456/v1",
+  "model_selection": "CCR-owned router-managed",
+  "profiles": [
+    {
+      "profile": "fast_cognition",
+      "id": "resp_ack_464790caef6c21d858b40fad159c3082",
+      "model": "gpt-5.6-sol",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 7,
+        "total_tokens": 35
+      },
+      "finish_reason": "stop",
+      "content": " FAST_PROFILE_OK"
+    },
+    {
+      "profile": "high_quality",
+      "id": "resp_09906f3a5653d41f016ac651f5bb5087d09f9f856b867630e5",
+      "model": "gpt-5.6-sol",
+      "usage": {
+        "prompt_tokens": 4403,
+        "completion_tokens": 7,
+        "total_tokens": 4410
+      },
+      "finish_reason": "stop",
+      "content": "HIGH_PROFILE_OK"
+    },
+    {
+      "profile": "frontier_consult",
+      "id": "resp_0bb083446c2573c0016ac651f95e4487d1987b5d18455b3f3d",
+      "model": "gpt-5.6-sol",
+      "usage": {
+        "prompt_tokens": 4408,
+        "completion_tokens": 16,
+        "total_tokens": 4424
+      },
+      "finish_reason": "stop",
+      "content": "Use automated tests for critical behavior before refactoring. CONSULT_OK"
+    }
+  ],
+  "observations": {
+    "fast_cognition_real_call": true,
+    "high_quality_real_call": true,
+    "frontier_consult_real_call": true,
+    "resolved_backend": "gpt-5.6-sol",
+    "local_176b_backend_available": false,
+    "local_176b_probe": "No active vLLM/Ollama/SGLang/model process or CCR catalog entry; port 7102 is SakuraFrp WebUI.",
+    "interruption_recovery": "An earlier bounded probe timed out while CCR was interrupted; after CCR health and model discovery recovered, all three calls completed with request id and usage."
+  },
+  "remaining": [
+    "real local 176B high-quality profile call",
+    "formal Frontier DELEGATE aggregation",
+    "streaming/cancel/fallback/UNKNOWN full gate aggregation"
+  ]
+}

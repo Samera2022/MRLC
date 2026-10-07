@@ -1,7 +1,7 @@
 {
   "checks": {
     "consistency_regression": {
-      "result": "36 passed in 1.26s",
+      "result": "36 passed in 1.34s",
       "status": "PASS"
     },
     "saga_crash_recovery": {
@@ -9,7 +9,7 @@
         51,
         52
       ],
-      "database": "/tmp/mrlc-foundation-7v6rzst1/saga.sqlite",
+      "database": "/tmp/mrlc-foundation-ku10yuvs/saga.sqlite",
       "final_state": "INTEGRATED",
       "idempotent_terminal_retry": true,
       "replayed_operations": 2,
@@ -27,12 +27,12 @@
   },
   "gate": "PASS",
   "gate_id": "G2",
-  "generated_at": "2026-10-07T13:30:03.841170+00:00",
+  "generated_at": "2026-10-07T14:09:06.861744+00:00",
   "requirements": [
     "R-003",
     "R-004",
     "R-005",
     "R-006"
   ],
-  "source_commit": "2c0dcb07e5b6bf77adf9460777e3c1dbf7bab547"
+  "source_commit": "3a16190bb7f264690679a3451faba0ba835b58d7"
 }

@@ -1,0 +1,56 @@
+{
+  "checks": {
+    "adapter_contracts": {
+      "command": "/usr/bin/python3 -m pytest -q tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py tests/test_worker_integration.py",
+      "result": "20 passed in 1.36s",
+      "status": "PASS",
+      "workflow_events": [
+        "NEED_EXPERT",
+        "NEED_USER",
+        "TASK_BLOCKED",
+        "READY_FOR_REVIEW"
+      ]
+    },
+    "live_worker_chain": {
+      "adapters": [
+        "codex",
+        "dsh"
+      ],
+      "live_tasks": 2,
+      "parent_review": true,
+      "park_resume": true,
+      "runtime_reconcile": true,
+      "status": "PASS",
+      "tool_loop_local": true
+    },
+    "managed_cancel": {
+      "status": "PASS",
+      "stored_status": "CANCELLED"
+    }
+  },
+  "environment": {
+    "infra_gateway": "http://127.0.0.1:8787",
+    "platform": "Linux x86_64",
+    "provider_gateway": "http://127.0.0.1:3456/v1",
+    "python": "3.12.3"
+  },
+  "evidence_refs": [
+    "completion-evidence/e2e/dev_codex/g4-codex-managed-adapter-20261007.json",
+    "completion-evidence/e2e/dev_dsh/g4-dsh-managed-adapter-20261007.json",
+    "completion-evidence/recovery/g4-worker-park-resume-live-20261007.json",
+    "completion-evidence/recovery/g4-worker-runtime-reconcile-live-20261007.json",
+    "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json",
+    "completion-evidence/gates/g3-dsh-mrlc-routing.json",
+    "completion-evidence/recovery/g4-codex-managed-cancel-20261007.json"
+  ],
+  "gate": "PASS",
+  "gate_id": "G4",
+  "generated_at": "2026-10-07T14:09:09.217421+00:00",
+  "requirements": [
+    "R-013",
+    "R-014",
+    "R-015",
+    "R-016"
+  ],
+  "source_commit": "3a16190bb7f264690679a3451faba0ba835b58d7"
+}

@@ -61,11 +61,14 @@ scripts/inf              # Run Infra
 
 ```bash
 ./scripts/verify-foundation
+./scripts/verify-workers
 ./scripts/verify-completion --environment acceptance
 ```
 
 `verify-foundation` reruns the persistent Infra and consistency suites and
 regenerates formal G1/G2 evidence only when every sub-check passes.
+`verify-workers` validates the recorded real Codex/DSH runs and reruns the
+shared production Adapter contract and recovery suites before emitting G4.
 
 The verifier reads `completion-evidence/manifest.json`, checks every G0-G12
 and R-001-R-036 entry, validates referenced evidence files and optional

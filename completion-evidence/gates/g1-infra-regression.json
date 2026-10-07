@@ -19,7 +19,7 @@
       "status": "PASS"
     },
     "cross_process_replay": {
-      "database": "/tmp/mrlc-foundation-7v6rzst1/cross-process.sqlite",
+      "database": "/tmp/mrlc-foundation-ku10yuvs/cross-process.sqlite",
       "event_types": [
         "PROJECT_CREATED",
         "SESSION_CREATED",
@@ -27,21 +27,21 @@
         "TASK_CREATED"
       ],
       "processes": 2,
-      "project_id": "prj_e5ac67473bd945b5a847a5f624cdfcd7",
+      "project_id": "prj_f76314c5267d4752a33542f4c8c1bfd6",
       "replay_equal": true,
       "status": "PASS"
     },
     "regression": {
-      "result": "187 passed in 8.18s",
+      "result": "189 passed in 8.01s",
       "status": "PASS"
     },
     "snapshot_restore": {
       "replay_equal": true,
       "restored_files": 2,
       "rpo_events": 2,
-      "rto_seconds": 0.001356,
+      "rto_seconds": 0.001256,
       "status": "PASS",
-      "workdir": "/tmp/mrlc-foundation-7v6rzst1/snapshot"
+      "workdir": "/tmp/mrlc-foundation-ku10yuvs/snapshot"
     },
     "writer_audit": {
       "approved_non_authoritative": [
@@ -84,10 +84,10 @@
   },
   "gate": "PASS",
   "gate_id": "G1",
-  "generated_at": "2026-10-07T13:30:03.840384+00:00",
+  "generated_at": "2026-10-07T14:09:06.860917+00:00",
   "requirements": [
     "R-001",
     "R-002"
   ],
-  "source_commit": "2c0dcb07e5b6bf77adf9460777e3c1dbf7bab547"
+  "source_commit": "3a16190bb7f264690679a3451faba0ba835b58d7"
 }
