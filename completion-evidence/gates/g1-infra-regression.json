@@ -25,7 +25,9 @@
     "explicit BLOCKED reason and unblock transition",
     "dependency and domain event atomic rollback through EventedInfra",
     "concurrent SQLite EventStore appends serialized by an immediate write transaction",
-    "replay performed twice produces identical event order and state input"
+    "replay performed twice produces identical event order and state input",
+    "legacy Event schema migration adds envelope columns without losing old replay order",
+    "old and new Event records remain readable and appendable in one store"
   ],
   "environment": {
     "database": "SQLite",
