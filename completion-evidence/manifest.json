@@ -48,7 +48,7 @@
     "R-028": {"gate": "G8", "evidence": []},
     "R-029": {"gate": "G9", "evidence": []},
     "R-030": {"gate": "G10", "evidence": []},
-    "R-031": {"gate": "G11", "evidence": []},
+    "R-031": {"gate": "G11", "evidence": ["completion-evidence/recovery/g11-backup-restore-slice.json"]},
     "R-032": {"gate": "G11", "evidence": []},
     "R-033": {"gate": "G11", "evidence": []},
     "R-034": {"gate": "G12", "evidence": []},
