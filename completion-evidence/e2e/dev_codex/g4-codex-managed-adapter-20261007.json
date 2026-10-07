@@ -1,0 +1,28 @@
+{
+  "gate": "G4-CODEX-ADAPTER-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "adapters.codex.adapter.CodexAdapter",
+  "binary": "~/.local/share/cxa/bin/cxa",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspace",
+  "task": {
+    "project_id": "prj-live-codex",
+    "session_id": "ses-live-codex",
+    "task_id": "tsk-live-codex",
+    "model_binding": "router-managed",
+    "objective": "Create result.txt containing exactly MRLC_CODEX_ADAPTER_OK",
+    "acceptance": "test \"$(cat result.txt)\" = \"MRLC_CODEX_ADAPTER_OK\""
+  },
+  "result": {
+    "handle": "codex:ses-live-codex:tsk-live-codex",
+    "process_exit_code": 0,
+    "return_package_status": "READY_FOR_REVIEW",
+    "stored_status": "READY_FOR_REVIEW",
+    "changed_files": ["result.txt"],
+    "artifact_content": "MRLC_CODEX_ADAPTER_OK",
+    "tests_passed": [true],
+    "events": ["STARTED", "READY_FOR_REVIEW"],
+    "persisted_event_count": 2
+  },
+  "summary": "A real managed CodexAdapter run persisted worker state in WorkerRunStore, routed through CCR, created the requested artifact, passed its acceptance command, and returned READY_FOR_REVIEW. This is not complete recovery or Parent Review evidence."
+}

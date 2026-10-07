@@ -1,0 +1,23 @@
+{
+  "gate": "G4-CODEX-CANCEL-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "adapters.codex.adapter.CodexAdapter",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspace",
+  "task": {
+    "handle": "codex:ses-live-cancel:tsk-live-cancel",
+    "model_binding": "router-managed",
+    "objective": "Run a long command before creating an artifact so the managed process can be cancelled"
+  },
+  "result": {
+    "initial_alive": true,
+    "cancel_status": "CANCELLED",
+    "return_package_status": "CANCELLED",
+    "final_health": {
+      "status": "CANCELLED",
+      "alive": false
+    },
+    "stored_status": "CANCELLED",
+    "event_types": ["STARTED", "CANCELLED"]
+  },
+  "summary": "A real managed Codex process reached RUNNING, was cancelled through the Adapter, exited, and converged to CANCELLED in both health and WorkerRunStore state. This closes only the live cancel slice; Park/Resume and Crash/Reattach remain open."
+}

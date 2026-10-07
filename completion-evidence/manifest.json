@@ -94,20 +94,26 @@
       "gate": "G4",
       "evidence": [
         "completion-evidence/e2e/dev_codex/g4-codex-adapter.json",
-        "completion-evidence/e2e/dev_codex/g4-codex-events.jsonl"
+        "completion-evidence/e2e/dev_codex/g4-codex-events.jsonl",
+        "completion-evidence/e2e/dev_codex/g4-codex-live-acceptance-20261007.json",
+        "completion-evidence/e2e/dev_codex/g4-codex-live-events-20261007.jsonl",
+        "completion-evidence/e2e/dev_codex/g4-codex-managed-adapter-20261007.json",
+        "completion-evidence/recovery/g4-codex-managed-cancel-20261007.json"
       ]
     },
     "R-014": {
       "gate": "G4",
       "evidence": [
-        "completion-evidence/gates/g3-dsh-mrlc-routing.json"
+        "completion-evidence/gates/g3-dsh-mrlc-routing.json",
+        "completion-evidence/e2e/dev_dsh/g4-dsh-managed-adapter-20261007.json"
       ]
     },
     "R-015": {
       "gate": "G4",
       "evidence": [
         "completion-evidence/e2e/dev_codex/g4-codex-events.jsonl",
-        "completion-evidence/e2e/dev_dsh/g4-dsh-ccr-live-events.jsonl"
+        "completion-evidence/e2e/dev_dsh/g4-dsh-ccr-live-events.jsonl",
+        "completion-evidence/e2e/dev_dsh/g4-dsh-managed-adapter-20261007.json"
       ]
     },
     "R-016": {

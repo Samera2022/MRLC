@@ -1,0 +1,30 @@
+{
+  "gate": "G4-DSH-LIVE-SLICE",
+  "status": "PASS",
+  "recorded_at": "2026-10-07",
+  "adapter": "dsh-headless",
+  "command": "node Harness/deepseek-harness/apps/cli/lib/bin.js --patch operations/config/dsh-mrlc-ccr.patch.yml --profile headless --json 'Reply with exactly: DSH_MRLC_ACCEPTANCE_OK'",
+  "gateway": {
+    "base_url": "http://127.0.0.1:3456",
+    "protocol": "openai_chat_completions",
+    "model_binding": "router-managed",
+    "selection_owner": "CCR router order list and fallback policy"
+  },
+  "observations": {
+    "exit_code": 0,
+    "session_created": true,
+    "turn_completed": true,
+    "step_completed": true,
+    "final_text": "DSH_MRLC_ACCEPTANCE_OK",
+    "event_projection": [
+      "session",
+      "status:turn_start",
+      "status:step_start",
+      "text",
+      "status:step_end",
+      "status:turn_end",
+      "final"
+    ]
+  },
+  "summary": "A fresh DSH headless process completed a real CCR-backed request with structured JSON events and a successful final result. This is a live DSH/CCR slice and does not close the remaining G4 recovery, Codex, and review contracts."
+}

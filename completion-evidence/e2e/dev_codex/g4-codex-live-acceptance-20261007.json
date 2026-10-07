@@ -1,0 +1,33 @@
+{
+  "gate": "G4-CODEX-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "codex",
+  "binary": "~/.local/share/cxa/bin/cxa",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "environment": {
+    "workspace": "isolated temporary Git repository",
+    "model_binding": "router-managed",
+    "execution": "real Codex exec process through local CCR"
+  },
+  "command": "cxa exec --dangerously-bypass-approvals-and-sandbox --json --cd <isolated-workspace> <task>",
+  "task": {
+    "objective": "Create result.txt containing exactly MRLC_CODEX_LIVE_OK",
+    "acceptance": "test \"$(cat result.txt)\" = \"MRLC_CODEX_LIVE_OK\""
+  },
+  "result": {
+    "process_exit_code": 0,
+    "artifact": "result.txt",
+    "artifact_content": "MRLC_CODEX_LIVE_OK",
+    "acceptance_exit_code": 0,
+    "turn_completed": true,
+    "structured_events": true,
+    "usage_reported": true
+  },
+  "observations": [
+    "CCR remained the model-selection owner through router-managed binding.",
+    "Codex created the requested artifact and executed the acceptance command in the isolated workspace.",
+    "Codex emitted a model metadata fallback warning for router-managed; this did not prevent task completion.",
+    "The Codex live task is a production-adapter slice, not complete G4 evidence for recovery, review, or full Dev E2E."
+  ],
+  "summary": "A real Codex exec process completed a CCR-backed isolated coding task and passed its acceptance command. G4 remains incomplete pending worker recovery, Parent Review, and full Dev E2E evidence."
+}

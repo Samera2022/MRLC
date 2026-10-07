@@ -1,0 +1,35 @@
+{
+  "gate": "G4-DSH-ADAPTER-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "adapter": "adapters.dsh.adapter.DshAdapter",
+  "binary": "Harness/deepseek-harness/apps/cli/lib/bin.js",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "state_store": "SQLite WorkerRunStore in isolated temporary workspace",
+  "task": {
+    "project_id": "prj-live-dsh-full",
+    "session_id": "ses-live-dsh-full",
+    "task_id": "tsk-live-dsh-full",
+    "model_binding": "router-managed",
+    "permission_mode": "danger-full-access",
+    "objective": "Create result.txt containing exactly MRLC_DSH_ADAPTER_FULL_OK",
+    "acceptance": "test \"$(cat result.txt)\" = \"MRLC_DSH_ADAPTER_FULL_OK\""
+  },
+  "result": {
+    "handle": "dsh:ses-live-dsh-full:tsk-live-dsh-full",
+    "process_exit_code": 0,
+    "return_package_status": "READY_FOR_REVIEW",
+    "stored_status": "READY_FOR_REVIEW",
+    "changed_files": ["result.txt"],
+    "artifact_content": "MRLC_DSH_ADAPTER_FULL_OK",
+    "tests_passed": [true],
+    "events": ["STARTED", "READY_FOR_REVIEW"],
+    "persisted_event_count": 2
+  },
+  "permission_boundary": {
+    "workspace_write_without_approval": "FAILED as expected: sandbox escalation required approval, but no approval channel was available",
+    "danger_full_access_explicit": "PASSED",
+    "interpretation": "Managed headless execution does not silently escalate workspace-write; the caller must explicitly grant the stronger permission or provide an approval channel."
+  },
+  "summary": "A real managed DSH adapter run routed through CCR and Infra, persisted WorkerRunStore state, created the requested artifact, passed its acceptance command, and returned READY_FOR_REVIEW. Recovery and Parent Review remain open."
+}
