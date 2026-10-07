@@ -10,7 +10,8 @@
     "persistent Outbox dead-letter state with claim exclusion and error reason",
     "multi-process Saga crash and restart recovery to INTEGRATED with idempotent terminal retry",
     "Provider UNKNOWN preserves invocation context across restart and freezes duplicate invocation until request-id reconciliation",
-    "Scheduler restart requeues PARKED session without fencing token reuse"
+    "Scheduler restart requeues PARKED session without fencing token reuse",
+    "independent-process Scheduler crash/restart with watchdog recovery and fencing increment"
   ],
   "environment": {
     "database": "SQLite",
@@ -24,6 +25,6 @@
     "crash points 6-12",
     "real CCR/provider request-id and usage integration"
   ],
-  "result": "31 targeted passed; full-suite 179 passed",
+  "result": "32 targeted passed; full-suite 180 passed",
   "scope": "CAS, fencing, outbox/inbox and crash-matrix regression"
 }
