@@ -167,7 +167,9 @@
     },
     "R-029": {
       "gate": "G9",
-      "evidence": []
+      "evidence": [
+        "completion-evidence/contracts/g9-contract-registry.json"
+      ]
     },
     "R-030": {
       "gate": "G10",
