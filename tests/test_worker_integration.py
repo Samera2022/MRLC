@@ -43,7 +43,7 @@ def test_bridge_dispatches_only_after_scheduler_grants_slot() -> None:
     receipt = bridge.dispatch(SessionMeta("ses-one", "prj-one", priority=1), spec(), task)
 
     assert receipt == DispatchReceipt("fake:ses-one:tsk-one", True, 0)
-    assert adapter.sent == [("fake:ses-one:tsk-one", "implement", 7)]
+    assert adapter.sent == [("fake:ses-one:tsk-one", "implement", 1)]
     assert scheduler.slot_state("ses-one") == "ACTIVE"
 
 

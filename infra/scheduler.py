@@ -24,6 +24,7 @@ class SessionMeta:
     lease_started: int | None = None
     park_requested: bool = False
     family_parent: str | None = None
+    fencing_token: int = 0
 
 
 class Scheduler:
@@ -68,7 +69,12 @@ class Scheduler:
         selected = max(family_candidates or candidates, key=lambda session: session.priority)
         if selected.session_id in self._queue:
             self._queue.remove(selected.session_id)
-        selected = replace(selected, slot_state="ACTIVE", lease_started=now)
+        selected = replace(
+            selected,
+            slot_state="ACTIVE",
+            lease_started=now,
+            fencing_token=selected.fencing_token + 1,
+        )
         self._sessions[selected.session_id] = selected
         self._persist()
         return selected
@@ -157,6 +163,7 @@ class Scheduler:
                     "lease_started": session.lease_started,
                     "park_requested": session.park_requested,
                     "family_parent": session.family_parent,
+                    "fencing_token": session.fencing_token,
                 }
                 for session_id, session in self._sessions.items()
             },

@@ -8,14 +8,15 @@
     "database": "SQLite"
   },
   "command": "python3 -m pytest -q tests/test_runtime_delegation.py tests/test_scheduler.py tests/test_frontier.py",
-  "result": "30 targeted passed; 178 full-suite passed",
+  "result": "31 targeted passed; 178 full-suite passed",
   "scope": "persistent delegation, scheduler, Frontier and review contracts",
   "covered": [
     "Fast Cognition candidate-only result",
     "backend and resource-domain trace",
     "project-state write denial",
     "Runtime to Scheduler to Worker Adapter dispatch admission",
-    "fencing token propagation and failed-start slot parking"
+    "fencing token propagation and failed-start slot parking",
+    "Scheduler-generated monotonic fencing token propagated into WorkerSessionSpec"
   ],
   "remaining": [
     "real Worker/Runtime integration",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Protocol
+from dataclasses import replace
 
 from adapters.contract import DispatchReceipt, TaskPackage, WorkerSessionSpec
 from infra.scheduler import ParkDecision, Scheduler, SessionMeta
@@ -29,6 +30,7 @@ class RuntimeWorkerBridge:
         selected = self._scheduler.dispatch(now=now)
         if selected is None or selected.session_id != session.session_id:
             return None
+        spec = replace(spec, lease_token=selected.fencing_token)
         try:
             handle = self._adapter.start(spec)
             return self._adapter.send_task(handle, task, fencing_token=spec.lease_token)
