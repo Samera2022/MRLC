@@ -1,0 +1,20 @@
+{
+  "gate": "G8-IN_PROGRESS",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "tests": {
+    "command": "python3 -m pytest -q tests/test_secret_redaction.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py",
+    "result": "8 passed in 0.47s"
+  },
+  "covered": [
+    "recursive redaction of runtime Event and Return Package values",
+    "Codex and DSH prompt and diagnostic redaction",
+    "static release-scope secret scan regression"
+  ],
+  "remaining": [
+    "full permission and risk-policy control plane",
+    "production log transport redaction during live managed execution",
+    "UI, audit export, metrics and alert drill"
+  ],
+  "summary": "Runtime secret persistence is hardened for the shared worker boundary; G8 remains IN_PROGRESS."
+}
