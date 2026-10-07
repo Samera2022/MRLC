@@ -14,7 +14,10 @@
     "read-only retrieval projection from authoritative Infra Memory with provenance",
     "immutable content-addressed Artifact deduplication and project isolation",
     "Artifact sensitivity metadata and checksum-verified reads",
-    "reference-protected Artifact garbage collection"
+    "reference-protected Artifact garbage collection",
+    "versioned MCP definitions with project and role ACLs",
+    "reference-only MCP credentials and allowed/denied access audit",
+    "versioned Skill resolution with project and role ACLs"
   ],
   "environment": {
     "database": "SQLite",
