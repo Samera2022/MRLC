@@ -1,0 +1,28 @@
+{
+  "gate": "G8-SHARED-CAPACITY-LIVE-SLICE",
+  "recorded_at": "2026-10-07",
+  "capacity": 2,
+  "project_id": "prj-shared-load",
+  "provider_gateway": "http://127.0.0.1:3456/v1",
+  "infra_gateway": "http://127.0.0.1:8787",
+  "dispatched_sessions": ["ses-shared-codex", "ses-shared-dsh"],
+  "results": [
+    {
+      "adapter": "codex",
+      "handle": "codex:ses-shared-codex:tsk-shared-codex",
+      "stored_status": "READY_FOR_REVIEW",
+      "tests_passed": [true],
+      "artifact_content": "MRLC_SHARED_CODEX_OK",
+      "changed_files": ["result.txt"]
+    },
+    {
+      "adapter": "dsh",
+      "handle": "dsh:ses-shared-dsh:tsk-shared-dsh",
+      "stored_status": "READY_FOR_REVIEW",
+      "tests_passed": [true],
+      "artifact_content": "MRLC_SHARED_DSH_OK",
+      "changed_files": ["result.txt"]
+    }
+  ],
+  "summary": "Two real Worker processes, Codex and DSH, were dispatched concurrently through the capacity=2 Scheduler and both completed CCR-backed tasks with persisted READY_FOR_REVIEW results, passing tests, and isolated artifacts. This is a shared-capacity slice, not the full Dev+A2CM fairness, overload, or long-running load gate."
+}
