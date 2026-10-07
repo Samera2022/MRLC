@@ -1,0 +1,21 @@
+{
+  "gate": "G8-IN_PROGRESS",
+  "status": "PARTIAL",
+  "generated_at": "2026-10-07",
+  "tests": {
+    "command": "python3 -m pytest -q tests/test_risk_policy.py",
+    "result": "2 passed in 0.08s"
+  },
+  "covered": [
+    "action, target and environment risk classification",
+    "R2 role-authority enforcement",
+    "R3/R4 explicit user authorization requirement",
+    "append-only project-scoped approval and denial audit"
+  ],
+  "remaining": [
+    "unified UI/API approval flow",
+    "policy enforcement at every dangerous operation",
+    "negative end-to-end permission scenarios"
+  ],
+  "summary": "The shared risk-policy core is implemented; G8 remains IN_PROGRESS pending control-plane integration."
+}

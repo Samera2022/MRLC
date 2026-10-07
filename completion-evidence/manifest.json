@@ -44,7 +44,7 @@
     "R-024": {"gate": "G7", "evidence": []},
     "R-025": {"gate": "G7", "evidence": []},
     "R-026": {"gate": "G8", "evidence": []},
-    "R-027": {"gate": "G8", "evidence": []},
+    "R-027": {"gate": "G8", "evidence": ["completion-evidence/gates/g8-permission-slice.json"]},
     "R-028": {"gate": "G8", "evidence": ["completion-evidence/gates/g8-security-slice.json"]},
     "R-029": {"gate": "G9", "evidence": []},
     "R-030": {"gate": "G10", "evidence": []},
