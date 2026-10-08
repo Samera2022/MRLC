@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 from scripts import final_acceptance
 from scripts.final_acceptance import (
@@ -55,6 +58,18 @@ def test_final_acceptance_cli_returns_success_only_for_pass(
 
 def test_final_acceptance_uses_running_python_interpreter() -> None:
     assert final_acceptance.sys.executable
+
+
+def test_final_acceptance_script_direct_execution_resolves_repo_modules() -> None:
+    result = subprocess.run(
+        [sys.executable, str(Path("scripts/final_acceptance.py")), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Run MRLC G12 final acceptance" in result.stdout
 
 
 def test_project_bank_open_issues_block_final_acceptance(tmp_path) -> None:

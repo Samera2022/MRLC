@@ -14,11 +14,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from scripts.verify_completion import scan_secrets
 from scripts.verify_cutover import scan_legacy_paths
 
 
-ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION_ROOTS = ("infra", "runtime", "gateway", "adapters", "plugins", "ui", "operations")
 MOCK_PATTERNS = (
     re.compile(r"\bfrom\s+unittest\.mock\b"),
