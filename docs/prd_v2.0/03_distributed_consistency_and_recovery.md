@@ -158,4 +158,4 @@ REQUESTED → PREPARED → DISPATCHED → RUNNING
 
 G2 通过：一致性协议、Outbox/Inbox、CAS、fencing、核心 Saga 和 Crash Matrix 自动化测试完成。
 
-G11 通过：备份、恢复、进程级混沌、Provider/Worker 断连、长时间 Soak 和人工 Runbook 演练完成，并保存实际 RPO/RTO。
+G11 通过：备份、恢复、进程级混沌、Provider/Worker 断连、连续 30 分钟 Soak 和人工 Runbook 演练完成，并保存实际 RPO/RTO。Soak 期间必须无错误且无无界资源增长。

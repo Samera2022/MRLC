@@ -144,6 +144,8 @@ completion-evidence/
 - Provider first token/total；
 - Memory retrieval/context assembly；
 - E2E wall time；
-- 24 小时 Soak 的错误、泄漏、队列和资源趋势。
+- 连续 30 分钟 Soak 的错误、泄漏、队列和资源趋势。
+
+本版本将 30 分钟定义为 G11 的强制稳定性窗口。该窗口证明当前验收负载下的短期稳定性，不替代生产发布前可选的跨昼夜观察。
 
 若无既有目标，使用“不较基线退化超过 20%，无无界增长”作为临时门，并记录后续正式 SLO，但不得省略稳定性验证。

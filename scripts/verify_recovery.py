@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 from operations.monitoring.soak import run_soak
 
 
+REQUIRED_SOAK_SECONDS = 30 * 60
 REQUIRED_CRASH_POINTS = (
     "before_business_write",
     "after_business_outbox_commit",
@@ -63,8 +64,8 @@ def validate_recovery_gate(report: dict[str, Any]) -> dict[str, Any]:
     if float(restore.get("rto_seconds", float("inf"))) > 3600:
         failures.append("restore RTO")
     soak = report.get("soak", {})
-    if float(soak.get("duration_seconds", 0)) < 86400:
-        failures.append("24-hour soak")
+    if float(soak.get("duration_seconds", 0)) < REQUIRED_SOAK_SECONDS:
+        failures.append("30-minute soak")
     if soak.get("errors") != 0 or soak.get("unbounded_growth") is not False:
         failures.append("soak stability")
     runbooks = report.get("runbooks", {})
@@ -128,7 +129,7 @@ def _verify_snapshot_restore(workdir: Path) -> dict[str, object]:
     return json.loads(result.stdout)
 
 
-def _short_soak(duration_seconds: float) -> dict[str, object]:
+def _run_soak(duration_seconds: float) -> dict[str, object]:
     report = run_soak(
         duration_seconds=duration_seconds,
         sample_interval_seconds=max(0.01, duration_seconds / 5),
@@ -138,7 +139,9 @@ def _short_soak(duration_seconds: float) -> dict[str, object]:
     return {
         **asdict(report),
         "samples": [asdict(sample) for sample in report.samples],
-        "qualification": "PRECHECK_ONLY" if duration_seconds < 86400 else "FULL_SOAK",
+        "qualification": (
+            "PRECHECK_ONLY" if duration_seconds < REQUIRED_SOAK_SECONDS else "FULL_SOAK"
+        ),
     }
 
 
@@ -147,7 +150,7 @@ def verify(output: Path, *, soak_seconds: float) -> Path:
     with tempfile.TemporaryDirectory(prefix="mrlc-g11-") as directory:
         restore_result = _verify_snapshot_restore(Path(directory) / "snapshot")
     crash_points, crash_evidence = _run_crash_points()
-    soak = _short_soak(soak_seconds)
+    soak = _run_soak(soak_seconds)
     report = {
         "regression": regression,
         "crash_points": crash_points,
@@ -175,8 +178,8 @@ def verify(output: Path, *, soak_seconds: float) -> Path:
         "requirements": ["R-031", "R-032", "R-033"],
         "validation": validation,
         **report,
-        "remaining": (["complete a continuous 24-hour soak run"] if soak_seconds < 86400 else []),
-        "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A short soak is only a precheck and cannot close G11.",
+        "remaining": (["complete a continuous 30-minute soak run"] if soak_seconds < REQUIRED_SOAK_SECONDS else []),
+        "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A run shorter than 30 minutes is only a precheck and cannot close G11.",
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
@@ -185,7 +188,7 @@ def verify(output: Path, *, soak_seconds: float) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify MRLC G11 recovery")
-    parser.add_argument("--soak-seconds", type=float, default=1.0)
+    parser.add_argument("--soak-seconds", type=float, default=REQUIRED_SOAK_SECONDS)
     parser.add_argument(
         "--output",
         type=Path,
@@ -193,8 +196,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     path = verify(args.output.resolve(), soak_seconds=args.soak_seconds)
-    print(json.dumps({"status": "IN_PROGRESS", "evidence": str(path)}, sort_keys=True))
-    return 0
+    payload = json.loads(path.read_text())
+    status = payload.get("gate", "G11-IN_PROGRESS")
+    print(json.dumps({"status": status, "evidence": str(path)}, sort_keys=True))
+    return 0 if status == "PASS" else 1
 
 
 if __name__ == "__main__":

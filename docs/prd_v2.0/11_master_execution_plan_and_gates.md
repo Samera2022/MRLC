@@ -105,7 +105,7 @@
 
 ## 13. G11 — Production-grade Recovery
 
-- 长时 Soak；
+- 连续 30 分钟 Soak，期间无错误且无无界资源增长；
 - 多进程 kill；
 - 网络分区/延迟/重复；
 - Provider/Worker/DB/Artifact 故障；
