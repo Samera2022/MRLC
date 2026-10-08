@@ -135,7 +135,12 @@ def _verify_evidence(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify MRLC PRD v2.0 completion evidence")
     parser.add_argument("--environment", default="acceptance")
+    parser.add_argument("--refresh", action="store_true")
     args = parser.parse_args(argv)
+    if args.refresh:
+        from scripts.final_acceptance import refresh_final_acceptance
+
+        refresh_final_acceptance()
     result = audit_completion(Path(__file__).resolve().parents[1])
     print(json.dumps({"environment": args.environment, "status": result.status,
                       "passed_gates": list(result.passed_gates),

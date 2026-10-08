@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import json
+
+from scripts import final_acceptance
+from scripts.final_acceptance import validate_real_dependency_evidence
+
+
+def _evidence() -> dict[str, dict[str, object]]:
+    return {
+        "g3": {"gate": "PASS", "checks": {"strata_models": ["model"]}},
+        "g6": {"gate": "PASS", "live_workers": {"codex": {"status": "PASS"}, "dsh": {"status": "PASS"}}},
+        "g7": {"gate": "PASS", "real_model_trace": {"status": "PASS"}},
+        "g8": {"gate": "PASS", "live_reconnect": {"status": "PASS"}},
+        "g10": {"gate": "PASS", "legacy_guards": {"status": "PASS"}},
+        "g11": {"gate": "PASS", "soak": {"qualification": "FULL_SOAK"}},
+    }
+
+
+def test_final_acceptance_requires_real_dependencies_and_full_soak() -> None:
+    assert validate_real_dependency_evidence(_evidence()) == []
+
+    evidence = _evidence()
+    evidence["g11"] = {"gate": "G11-IN_PROGRESS", "soak": {"qualification": "PRECHECK_ONLY"}}
+    assert validate_real_dependency_evidence(evidence) == ["production recovery evidence"]
+
+
+def test_final_acceptance_cli_reports_incomplete_gate(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    evidence = tmp_path / "g12.json"
+    evidence.write_text(json.dumps({"gate": "G12-IN_PROGRESS"}))
+    monkeypatch.setattr(final_acceptance, "refresh_final_acceptance", lambda: evidence)
+
+    assert final_acceptance.main([]) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "evidence": str(evidence),
+        "status": "G12-IN_PROGRESS",
+    }
+
+
+def test_final_acceptance_cli_returns_success_only_for_pass(
+    tmp_path, monkeypatch
+) -> None:
+    evidence = tmp_path / "g12.json"
+    evidence.write_text(json.dumps({"gate": "PASS"}))
+    monkeypatch.setattr(final_acceptance, "refresh_final_acceptance", lambda: evidence)
+
+    assert final_acceptance.main([]) == 0
+
+
+def test_final_acceptance_uses_running_python_interpreter() -> None:
+    assert final_acceptance.sys.executable

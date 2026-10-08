@@ -1,3 +1,6 @@
+- id: session-persistence-jsonl
+  disabled: true
+
 - id: agent-default-model
   config:
     provider: ccr

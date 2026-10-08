@@ -11,6 +11,9 @@ from typing import Any
 from ui.control_plane import ControlPlane
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 def _json_default(value: object) -> object:
     if is_dataclass(value):
         return asdict(value)
@@ -78,6 +81,9 @@ def build_parser() -> argparse.ArgumentParser:
     audit_commands = audit.add_subparsers(dest="audit_command", required=True)
     audit_export = audit_commands.add_parser("export")
     audit_export.add_argument("--project", required=True)
+
+    acceptance = commands.add_parser("acceptance")
+    acceptance.add_argument("product", choices=("dev", "a2cm", "control-plane"))
     return parser
 
 
@@ -127,6 +133,38 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if decision.allowed else 3
         elif args.command == "audit" and args.audit_command == "export":
             _print(control.snapshot(args.project)["permission_audit"])
+        elif args.command == "acceptance" and args.product == "dev":
+            from scripts.verify_dev import build_evidence
+
+            path = build_evidence(
+                ROOT,
+                ROOT / "completion-evidence/gates/g6-dev-regression.json",
+                user_entrypoint=True,
+            )
+            payload = json.loads(path.read_text())
+            _print({"status": payload["gate"], "evidence": str(path)})
+            return 0 if payload["gate"] == "PASS" else 1
+        elif args.command == "acceptance" and args.product == "a2cm":
+            from scripts.verify_a2cm import build_evidence
+
+            path = build_evidence(
+                ROOT / "completion-evidence/gates/g7-a2cm-regression.json",
+                root=ROOT,
+                user_entrypoint=True,
+            )
+            payload = json.loads(path.read_text())
+            _print({"status": payload["gate"], "evidence": str(path)})
+            return 0 if payload["gate"] == "PASS" else 1
+        elif args.command == "acceptance" and args.product == "control-plane":
+            from scripts.verify_control_plane import verify
+
+            path = verify(
+                ROOT / "completion-evidence/gates/g8-control-plane-regression.json",
+                user_entrypoint=True,
+            )
+            payload = json.loads(path.read_text())
+            _print({"status": payload["gate"], "evidence": str(path)})
+            return 0 if payload["gate"] == "PASS" else 1
         else:  # pragma: no cover
             raise ValueError("unsupported control-plane command")
     except (KeyError, ValueError, PermissionError, RuntimeError) as error:

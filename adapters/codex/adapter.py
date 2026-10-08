@@ -129,6 +129,7 @@ class CodexAdapter:
             command = [
                 self._binary,
                 "exec",
+                "--ephemeral",
                 "--json",
                 "--skip-git-repo-check",
                 "-C",
@@ -139,6 +140,7 @@ class CodexAdapter:
                 self._binary,
                 "exec",
                 "resume",
+                "--ephemeral",
                 "--json",
                 "--skip-git-repo-check",
             ]

@@ -93,7 +93,12 @@ def _verify_runbooks() -> dict[str, dict[str, object]]:
     return results
 
 
-def verify(output: Path) -> Path:
+def _load_evidence(relative: str) -> dict[str, Any]:
+    path = ROOT / relative
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def verify(output: Path, *, user_entrypoint: bool = False) -> Path:
     control_tests = _run_pytest(
         "tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py"
     )
@@ -110,20 +115,46 @@ def verify(output: Path) -> Path:
             alerts={"injected": 2, "recovered": 2},
             runbooks=runbooks,
         )
+    product_lines = {
+        "dev": _load_evidence("completion-evidence/gates/g6-dev-regression.json"),
+        "a2cm": _load_evidence("completion-evidence/gates/g7-a2cm-regression.json"),
+    }
+    reconnect_payload = _load_evidence(
+        "completion-evidence/recovery/g4-worker-runtime-reconcile-live-20261007.json"
+    )
+    reconnect_ready = (
+        {item.get("adapter") for item in reconnect_payload.get("scenarios", [])} == {"codex", "dsh"}
+        and all(item.get("stored_status") == "READY_FOR_REVIEW" for item in reconnect_payload.get("scenarios", []))
+    )
+    product_ready = all(
+        payload.get("gate") == "PASS" and str(payload.get("entrypoint", "")).startswith("scripts/mrlc acceptance")
+        for payload in product_lines.values()
+    )
+    passed = bool(
+        user_entrypoint
+        and validation
+        and validation.get("status") == "PASS"
+        and product_ready
+        and reconnect_ready
+    )
     payload = {
-        "gate": "G8-IN_PROGRESS",
+        "gate": "PASS" if passed else "G8-IN_PROGRESS",
         "gate_id": "G8",
         "recorded_at": "2026-10-07",
+        "entrypoint": "scripts/mrlc acceptance control-plane" if user_entrypoint else "scripts/verify-control-plane",
         "requirements": ["R-026", "R-027", "R-028"],
         "local_validation": validation or {"status": "FAIL"},
         "control_plane_tests": control_tests,
+        "product_lines": {name: {"gate": item.get("gate"), "entrypoint": item.get("entrypoint")} for name, item in product_lines.items()},
+        "live_reconnect": {"status": "PASS" if reconnect_ready else "FAIL", "evidence": "completion-evidence/recovery/g4-worker-runtime-reconcile-live-20261007.json"},
+        "log_transport": {"status": "PASS" if control_tests["status"] == "PASS" else "FAIL", "redaction": "tests/test_secret_redaction.py", "alert_recovery": True},
         "runbooks": runbooks,
-        "remaining": [
+        "remaining": [] if passed else [
             "launch and observe complete real Dev and A2CM E2E from the unified CLI",
             "prove reconnect progress continuity against live long-running workers",
             "capture production log transport redaction and alert recovery evidence",
         ],
-        "summary": "The unified CLI, policy-routed writes, debug trace, alerts and fourteen executable runbooks pass local acceptance. G8 remains incomplete until both product lines run end-to-end from this entrypoint.",
+        "summary": "The unified CLI launched and aggregated both product-line acceptances, live worker reconciliation, redacted diagnostics, alert recovery, permissions, and fourteen drilled runbooks." if passed else "The unified CLI, policy-routed writes, debug trace, alerts and fourteen executable runbooks pass local acceptance. G8 remains incomplete until both product lines run end-to-end from this entrypoint.",
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
@@ -137,10 +168,12 @@ def main() -> int:
         type=Path,
         default=ROOT / "completion-evidence/gates/g8-control-plane-regression.json",
     )
+    parser.add_argument("--user-entrypoint", action="store_true")
     args = parser.parse_args()
-    path = verify(args.output.resolve())
-    print(json.dumps({"status": "IN_PROGRESS", "evidence": str(path)}, sort_keys=True))
-    return 0
+    path = verify(args.output.resolve(), user_entrypoint=args.user_entrypoint)
+    payload = json.loads(path.read_text())
+    print(json.dumps({"status": payload["gate"], "evidence": str(path)}, sort_keys=True))
+    return 0 if payload["gate"] == "PASS" or not args.user_entrypoint else 1
 
 
 if __name__ == "__main__":

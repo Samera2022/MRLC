@@ -19,6 +19,7 @@ USAGE
 fi
 
 cd "$CCR_DIR"
+export MRLC_INFRA_AUTHORITY="${MRLC_INFRA_AUTHORITY:-required}"
 CLI_ENTRY="$CCR_DIR/packages/cli/dist/main/cli.js"
 if [[ ! -f "$CLI_ENTRY" ]]; then
   printf 'ccr: built CLI not found; run scripts/bccr first\n' >&2

@@ -43,6 +43,16 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
+            if content == "stream-cut":
+                payload = {
+                    "id": "req-cut",
+                    "model": "local-176b",
+                    "choices": [{"delta": {"content": "PARTIAL"}, "finish_reason": None}],
+                }
+                self.wfile.write(f"data: {json.dumps(payload)}\n\n".encode())
+                self.wfile.flush()
+                self.close_connection = True
+                return
             for payload in (
                 {"id": "req-stream", "model": "local-176b", "choices": [{"delta": {"content": "LOCAL"}, "finish_reason": None}]},
                 {"id": "req-stream", "model": "local-176b", "choices": [{"delta": {"content": "_OK"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}},
@@ -110,6 +120,25 @@ def test_provider_normalizes_stream_events_and_usage() -> None:
         assert "".join(event.content_delta for event in events) == "LOCAL_OK"
         assert events[-1].finish_reason == "stop"
         assert events[-1].usage_total == 5
+    finally:
+        server.shutdown()
+
+
+def test_provider_rejects_stream_without_terminal_event() -> None:
+    server, base_url = _server()
+    try:
+        provider = OpenAICompatibleProvider("strata", base_url, timeout_seconds=5)
+        stream = provider.stream(
+            ProviderRequest(
+                "inv-cut",
+                "local-176b",
+                [{"role": "user", "content": "stream-cut"}],
+            )
+        )
+
+        assert next(stream).content_delta == "PARTIAL"
+        with pytest.raises(ProviderTransportError, match="without a terminal event"):
+            next(stream)
     finally:
         server.shutdown()
 

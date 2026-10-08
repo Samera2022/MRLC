@@ -82,7 +82,7 @@ import json, pathlib, sys
 args=sys.argv
 assert args[1:3] == ['exec', 'resume']
 assert 'thread-existing' in args
-assert '--ephemeral' not in args
+assert '--ephemeral' in args
 assert pathlib.Path.cwd().name == 'workspace'
 out=pathlib.Path(args[args.index('-o')+1])
 out.write_text(json.dumps({'summary':'resumed','tests':[]}))

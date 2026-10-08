@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import sqlite3
 from dataclasses import dataclass, replace
+from pathlib import Path
 from uuid import uuid4
 
 
@@ -69,10 +72,15 @@ class ConflictPackage:
 
 
 class Coordination:
-    def __init__(self) -> None:
+    def __init__(self, database_path: str | Path | None = None) -> None:
         self._children: dict[str, Child] = {}
         self._intents: dict[str, WriteIntent] = {}
         self._changes: dict[str, ChangeRecord] = {}
+        self._database_path = Path(database_path) if database_path is not None else None
+        if self._database_path is not None:
+            self._database_path.parent.mkdir(parents=True, exist_ok=True)
+            self._initialize_database()
+            self._load_persisted_state()
 
     def spawn(self, contract: SpawnContract) -> Child:
         if not contract.return_contract.strip():
@@ -107,6 +115,7 @@ class Coordination:
 
     def register_intent(self, intent: WriteIntent) -> None:
         self._intents[intent.change_id] = intent
+        self._persist("write_intents", intent.change_id, intent)
 
     def start_change(self, record: ChangeRecord) -> ChangeRecord:
         intent = self._intents.get(record.change_id)
@@ -116,6 +125,7 @@ class Coordination:
             raise ValueError("change target refs do not match write intent")
         active = replace(record, status="active")
         self._changes[record.change_id] = active
+        self._persist("change_records", record.change_id, active)
         return active
 
     def integrate_change(
@@ -136,7 +146,14 @@ class Coordination:
             raise ValueError("integrated change requires tests")
         integrated = replace(change, status="integrated", commit_sha=commit_sha, tests=tests)
         self._changes[change_id] = integrated
+        self._persist("change_records", change_id, integrated)
         return integrated
+
+    def get_change(self, change_id: str) -> ChangeRecord:
+        try:
+            return self._changes[change_id]
+        except KeyError as error:
+            raise KeyError(f"unknown change: {change_id}") from error
 
     def check_target(self, change_id: str, current_revision: str) -> None:
         change = self._changes[change_id]
@@ -154,3 +171,43 @@ class Coordination:
             return self._children[child_id]
         except KeyError as error:
             raise KeyError(f"unknown child: {child_id}") from error
+
+    def _initialize_database(self) -> None:
+        assert self._database_path is not None
+        with sqlite3.connect(self._database_path) as connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS write_intents (
+                    change_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS change_records (
+                    change_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL
+                );
+                """
+            )
+
+    def _load_persisted_state(self) -> None:
+        assert self._database_path is not None
+        with sqlite3.connect(self._database_path) as connection:
+            for change_id, payload in connection.execute("SELECT change_id, payload FROM write_intents"):
+                data = json.loads(payload)
+                data["target_refs"] = tuple(data["target_refs"])
+                self._intents[change_id] = WriteIntent(**data)
+            for change_id, payload in connection.execute("SELECT change_id, payload FROM change_records"):
+                data = json.loads(payload)
+                for field in ("target_refs", "implements", "resolves", "assumptions", "tests"):
+                    data[field] = tuple(data[field])
+                self._changes[change_id] = ChangeRecord(**data)
+
+    def _persist(self, table: str, change_id: str, value: WriteIntent | ChangeRecord) -> None:
+        if self._database_path is None:
+            return
+        payload = json.dumps({field: getattr(value, field) for field in value.__dataclass_fields__})
+        with sqlite3.connect(self._database_path) as connection:
+            connection.execute(
+                f"INSERT INTO {table}(change_id, payload) VALUES (?, ?) "
+                "ON CONFLICT(change_id) DO UPDATE SET payload = excluded.payload",
+                (change_id, payload),
+            )

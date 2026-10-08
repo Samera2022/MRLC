@@ -65,6 +65,7 @@ def test_dsh_uses_the_mrlc_ccr_patch() -> None:
     assert "Boolean(process.env.CCR_BASE_URL)" not in patch.read_text()
     assert "provider: ccr" in patch.read_text()
     assert "model: router-managed" in patch.read_text()
+    assert "- id: session-persistence-jsonl\n  disabled: true" in patch.read_text()
 
 
 def test_ccr_starts_the_gateway_surface() -> None:
@@ -73,6 +74,13 @@ def test_ccr_starts_the_gateway_surface() -> None:
     assert 'CCR_WEB_PORT="${MRLC_CCR_WEB_PORT:-3467}"' in launcher
     assert "port 3456" in launcher
     assert "CCR_GATEWAY_PORT" not in launcher
+
+
+def test_official_workers_disable_legacy_persistence() -> None:
+    cxa = (ROOT / "scripts" / "cxa").read_text()
+    dsh = (ROOT / "scripts" / "dsh").read_text()
+    assert "ephemeral=true" in cxa
+    assert 'MRLC_INFRA_AUTHORITY="${MRLC_INFRA_AUTHORITY:-required}"' in dsh
 
 
 def test_infra_server_health_endpoint(tmp_path) -> None:

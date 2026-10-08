@@ -25,6 +25,7 @@ fi
 cd "$DSH_DIR"
 export CCR_BASE_URL="${MRLC_CCR_BASE_URL:-http://127.0.0.1:${CCR_PORT}}"
 export DSH_CCR_LLM_ADAPTER="${DSH_CCR_LLM_ADAPTER:-pi-ai}"
+export MRLC_INFRA_AUTHORITY="${MRLC_INFRA_AUTHORITY:-required}"
 if [[ -z "${CCR_TOKEN:-}" && -n "${CCR_API_KEY:-}" ]]; then
   export CCR_TOKEN="$CCR_API_KEY"
 fi

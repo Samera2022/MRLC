@@ -22,9 +22,12 @@ assert os.environ['CCR_CLIENT'] == 'dsh'
 assert os.environ['CCR_SESSION_ID'] == 'ses-1'
 assert os.environ['MRLC_INFRA_BASE_URL'] == 'http://127.0.0.1:8787'
 assert os.environ['MRLC_PROJECT_ID'] == 'prj-1'
+assert os.environ['MRLC_INFRA_AUTHORITY'] == 'required'
 assert os.environ['DSH_PERMISSION_MODE'] == 'workspace-write'
 assert 'provider: ccr' in patch
 assert 'model: router-managed' in patch
+assert 'id: session-persistence-jsonl' in patch
+assert 'disabled: true' in patch
 assert "name: '@deepseek-ai/dsh-llm-pi-ai'" in patch
 assert 'api: openai-completions' in patch
 assert 'baseURL: http://127.0.0.1:3456/v1' in patch

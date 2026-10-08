@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts.verify_cutover import REQUIRED_FIELDS, scan_legacy_paths, validate_source_target_map
+from scripts.verify_cutover import (
+    REQUIRED_FIELDS,
+    scan_legacy_paths,
+    validate_deployment_manifests,
+    validate_source_target_map,
+)
 
 
 def entry() -> dict[str, object]:
@@ -60,3 +65,27 @@ def test_legacy_scanner_detects_ui_sql_and_provider_bypass(tmp_path: Path) -> No
     assert "ui direct database access: ui/direct.py" in findings
     assert "provider bypass outside gateway: runtime/bypass.py" in findings
     assert not any("gateway/allowed.py" in finding for finding in findings)
+
+
+def test_deployment_manifests_match_authority(tmp_path: Path) -> None:
+    root = Path(__file__).parents[1]
+    authority = json.loads((root / "completion-evidence/contracts/manifest.json").read_text())
+    for component in ("ccr", "codex", "dsh", "a2cm"):
+        target = tmp_path / component
+        target.mkdir()
+        component_contract = authority["components"][component]
+        payload = {
+            "component": component,
+            **{
+                key: component_contract[key]
+                for key in (
+                    "contract_version",
+                    "schema_version",
+                    "profile_version",
+                    "compatible_with",
+                )
+            },
+        }
+        (target / "mrlc-contract.json").write_text(json.dumps(payload))
+
+    assert validate_deployment_manifests(tmp_path)["status"] == "PASS"

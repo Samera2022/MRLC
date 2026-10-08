@@ -13,4 +13,9 @@ USAGE
   exit 0
 fi
 
-exec "$SCRIPT_DIR/deprecated/cxa" "$@"
+if [[ "${1:-}" == "safe" ]]; then
+  shift
+  exec "$SCRIPT_DIR/deprecated/cxa" safe -c 'ephemeral=true' "$@"
+fi
+
+exec "$SCRIPT_DIR/deprecated/cxa" -c 'ephemeral=true' "$@"

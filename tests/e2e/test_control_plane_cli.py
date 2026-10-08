@@ -104,3 +104,16 @@ def test_unified_cli_returns_nonzero_for_unauthorized_priority_change(tmp_path: 
 
     assert result.returncode == 3
     assert json.loads(result.stdout)["allowed"] is False
+
+
+def test_unified_cli_runs_dev_acceptance(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [str(CLI), "--db", str(tmp_path / "control.sqlite3"), "acceptance", "dev"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "PASS"

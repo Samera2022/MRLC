@@ -131,6 +131,7 @@ class OpenAICompatibleProvider:
                 "stream": True,
             },
         )
+        terminal_event_seen = False
         try:
             with self._opener.open(http_request, timeout=self.timeout_seconds) as response:
                 for raw_line in response:
@@ -144,6 +145,8 @@ class OpenAICompatibleProvider:
                     choice = payload.get("choices", [{}])[0]
                     delta = choice.get("delta", {})
                     usage = payload.get("usage", {})
+                    if choice.get("finish_reason") is not None:
+                        terminal_event_seen = True
                     yield ProviderStreamEvent(
                         invocation_id=request.invocation_id,
                         provider_request_id=str(payload.get("id", request.invocation_id)),
@@ -155,6 +158,11 @@ class OpenAICompatibleProvider:
                         usage_output=int(usage.get("completion_tokens", 0)),
                         usage_total=int(usage.get("total_tokens", 0)),
                     )
+            if not terminal_event_seen:
+                raise ProviderTransportError(
+                    f"provider stream ended without a terminal event: {self.provider_id}",
+                    code=ProviderErrorCode.PROVIDER_UNAVAILABLE,
+                )
         except HTTPError as error:
             raise self._http_error(error, "stream") from error
         except (TimeoutError, OSError) as error:

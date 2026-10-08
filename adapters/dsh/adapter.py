@@ -168,6 +168,7 @@ class DshAdapter:
         environment["CCR_CLIENT"] = "dsh"
         environment["CCR_SESSION_ID"] = spec.session_id
         environment["MRLC_PROJECT_ID"] = spec.project_id
+        environment["MRLC_INFRA_AUTHORITY"] = "required"
         environment["DSH_PERMISSION_MODE"] = self._permission_mode(spec.permissions)
         if self._infra_base_url is not None:
             environment["MRLC_INFRA_BASE_URL"] = self._infra_base_url
@@ -411,6 +412,9 @@ class DshAdapter:
     def _ccr_patch(self) -> str:
         base_url = f"{self._ccr_base_url}/v1"
         return (
+            "- id: session-persistence-jsonl\n"
+            "  disabled: true\n"
+            "\n"
             "- id: agent-default-model\n"
             "  config:\n"
             "    provider: ccr\n"
