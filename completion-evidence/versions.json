@@ -1,0 +1,37 @@
+{
+  "components": {
+    "a2cm": {
+      "branch": "feat/mrlc-cutover",
+      "commit": "64bf484dafd4274dbb966ddc934bcd4634182d52",
+      "dirty": false,
+      "path": ".mrlc/worktrees/a2cm"
+    },
+    "ccr": {
+      "branch": "feat/mrlc-cutover",
+      "commit": "f25e4bbab3dac8a036ce37c3daa4a0c3fe2f70c7",
+      "dirty": false,
+      "path": ".mrlc/worktrees/ccr"
+    },
+    "codex": {
+      "branch": "feat/mrlc-cutover",
+      "commit": "823784de6bc60ad2078e7d1a107b09575f77b530",
+      "dirty": false,
+      "path": ".mrlc/worktrees/codex"
+    },
+    "dsh": {
+      "branch": "feat/mrlc-cutover",
+      "commit": "94ebca935c812fbeb24aa40b39708e0c683eb6e9",
+      "dirty": false,
+      "path": ".mrlc/worktrees/dsh"
+    },
+    "mrlc": {
+      "branch": "feat/epic-0-infra-foundation",
+      "commit": "2ed7f5ab2c00ab6498f071d301713faca764d724",
+      "dirty": false,
+      "path": "."
+    }
+  },
+  "generated_at": "2026-10-08T00:48:06.281301+00:00",
+  "platform": "Linux x86_64",
+  "python": "3.12.3"
+}
