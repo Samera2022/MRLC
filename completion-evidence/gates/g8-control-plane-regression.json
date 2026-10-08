@@ -1,21 +1,37 @@
 {
   "control_plane_tests": {
     "command": "/usr/bin/python3 -m pytest -q tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py",
-    "result": "10 passed in 1.52s",
+    "result": "11 passed in 2.02s",
     "status": "PASS"
   },
-  "gate": "G8-IN_PROGRESS",
+  "entrypoint": "scripts/mrlc acceptance control-plane",
+  "gate": "PASS",
   "gate_id": "G8",
+  "live_reconnect": {
+    "evidence": "completion-evidence/recovery/g4-worker-runtime-reconcile-live-20261007.json",
+    "status": "PASS"
+  },
   "local_validation": {
     "runbook_count": 14,
     "status": "PASS"
   },
+  "log_transport": {
+    "alert_recovery": true,
+    "redaction": "tests/test_secret_redaction.py",
+    "status": "PASS"
+  },
+  "product_lines": {
+    "a2cm": {
+      "entrypoint": "scripts/mrlc acceptance a2cm",
+      "gate": "PASS"
+    },
+    "dev": {
+      "entrypoint": "scripts/mrlc acceptance dev",
+      "gate": "PASS"
+    }
+  },
   "recorded_at": "2026-10-07",
-  "remaining": [
-    "launch and observe complete real Dev and A2CM E2E from the unified CLI",
-    "prove reconnect progress continuity against live long-running workers",
-    "capture production log transport redaction and alert recovery evidence"
-  ],
+  "remaining": [],
   "requirements": [
     "R-026",
     "R-027",
@@ -25,7 +41,7 @@
     "artifact-store-unavailable": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_artifact_reference_protects_gc",
-        "result": "1 passed in 0.06s",
+        "result": "1 passed in 0.07s",
         "status": "PASS"
       },
       "drilled": true,
@@ -47,7 +63,7 @@
     "database-restore": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_backup_restore.py::test_backup_restores_sqlite_and_artifacts_with_manifest",
-        "result": "1 passed in 0.04s",
+        "result": "1 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,
@@ -58,7 +74,7 @@
     "event-publisher-stopped": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_consistency.py::test_outbox_claim_and_publish_are_recoverable",
-        "result": "1 passed in 0.06s",
+        "result": "1 passed in 0.10s",
         "status": "PASS"
       },
       "drilled": true,
@@ -69,7 +85,7 @@
     "infra-database-unavailable": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_backup_restore.py",
-        "result": "2 passed in 0.06s",
+        "result": "2 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,
@@ -91,7 +107,7 @@
     "migration-rollback": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_infra_foundation.py::test_event_store_reads_legacy_schema_and_migrates_new_columns",
-        "result": "1 passed in 0.07s",
+        "result": "1 passed in 0.08s",
         "status": "PASS"
       },
       "drilled": true,
@@ -102,7 +118,7 @@
     "provider-unavailable": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/contract/providers/test_openai_compatible_provider.py",
-        "result": "4 passed in 2.25s",
+        "result": "5 passed in 2.81s",
         "status": "PASS"
       },
       "drilled": true,
@@ -113,7 +129,7 @@
     "provider-unknown": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-        "result": "1 passed in 0.04s",
+        "result": "1 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,
@@ -124,7 +140,7 @@
     "scheduler-restart": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_scheduler.py::test_scheduler_state_survives_controller_restart",
-        "result": "1 passed in 0.05s",
+        "result": "1 passed in 0.06s",
         "status": "PASS"
       },
       "drilled": true,
@@ -135,7 +151,7 @@
     "secret-rotation": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_secret_redaction.py tests/test_extraction_contracts.py::test_mcp_resolution_enforces_role_and_project_acl",
-        "result": "2 passed in 0.09s",
+        "result": "2 passed in 0.10s",
         "status": "PASS"
       },
       "drilled": true,
@@ -146,7 +162,7 @@
     "snapshot-damaged": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_snapshot_restore_verification.py",
-        "result": "1 passed in 0.20s",
+        "result": "1 passed in 0.22s",
         "status": "PASS"
       },
       "drilled": true,
@@ -157,7 +173,7 @@
     "worker-orphan": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py",
-        "result": "6 passed in 1.24s",
+        "result": "6 passed in 1.30s",
         "status": "PASS"
       },
       "drilled": true,
@@ -177,5 +193,5 @@
       "status": "PASS"
     }
   },
-  "summary": "The unified CLI, policy-routed writes, debug trace, alerts and fourteen executable runbooks pass local acceptance. G8 remains incomplete until both product lines run end-to-end from this entrypoint."
+  "summary": "The unified CLI launched and aggregated both product-line acceptances, live worker reconciliation, redacted diagnostics, alert recovery, permissions, and fourteen drilled runbooks."
 }

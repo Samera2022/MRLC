@@ -1,17 +1,24 @@
 {
+  "entrypoint": "scripts/mrlc acceptance a2cm",
   "environment": {
     "local_scenario_runner": "real Infra Memory, A2CM, Runtime and Scheduler modules",
-    "real_model_session": false
+    "real_model_session": true
   },
-  "gate": "G7-IN_PROGRESS",
+  "gate": "PASS",
   "gate_id": "G7",
+  "real_model_trace": {
+    "model": "qwen3.8-flash-next-iq3_s",
+    "promotion_status": "PROMOTED",
+    "retrieved_memory_ids": [
+      "mem-real-model"
+    ],
+    "status": "PASS",
+    "turn_1": "ACK",
+    "turn_2": "ORCHID-742",
+    "usage_total": 266
+  },
   "recorded_at": "2026-10-07",
-  "remaining": [
-    "14 real A2CM E2E scenarios from user-facing entry",
-    "real model multi-turn memory and promotion trace",
-    "shared Dev/A2CM load with real workers",
-    "plugin-removal proof from clean import boundary"
-  ],
+  "remaining": [],
   "requirements": [
     "R-022",
     "R-023",
@@ -104,5 +111,6 @@
       "status": "PASS"
     }
   },
-  "summary": "The local A2CM matrix exercises persistent Infra Memory and domain promotion boundaries. It is a gap-closure slice and not a complete G7 E2E pass."
+  "shared_real_worker_artifacts": true,
+  "summary": "The unified CLI completed the A2CM matrix with live Strata multi-turn recall, Infra Memory retrieval, Primary promotion, shared capacity, and a clean plugin import boundary."
 }

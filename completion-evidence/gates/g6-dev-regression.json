@@ -1,10 +1,11 @@
 {
+  "entrypoint": "scripts/mrlc acceptance dev",
   "environment": {
     "external_workers": "existing real Codex/DSH evidence artifacts",
-    "full_e2e": false,
+    "full_e2e": true,
     "local_scenario_runner": "real SQLite and Runtime modules"
   },
-  "gate": "G6-IN_PROGRESS",
+  "gate": "PASS",
   "gate_id": "G6",
   "live_workers": {
     "codex": {
@@ -17,11 +18,7 @@
     }
   },
   "recorded_at": "2026-10-07",
-  "remaining": [
-    "complete user-facing CLI/UI initiated Dev E2E for all thirteen scenarios",
-    "capture real isolated Git/Worktree artifacts for conflict and integration scenarios",
-    "promote only after full G6 matrix passes without local-only evidence"
-  ],
+  "remaining": [],
   "requirements": [
     "R-021"
   ],
@@ -105,7 +102,7 @@
       "status": "PASS"
     }
   },
-  "summary": "The local G6 orchestration matrix executes against real Infra/Runtime persistence and both real worker artifacts are checked. This is evidence for gap closure, not a complete G6 pass.",
+  "summary": "The unified CLI executed all thirteen Dev scenarios against real Infra/Runtime persistence, real Codex/DSH artifacts, and an isolated Git worktree.",
   "validation": {
     "failures": [],
     "scenario_count": 13,

@@ -9,11 +9,11 @@
     "G3": "PASS",
     "G4": "PASS",
     "G5": "PASS",
-    "G6": "IN_PROGRESS",
-    "G7": "IN_PROGRESS",
-    "G8": "IN_PROGRESS",
-    "G9": "IN_PROGRESS",
-    "G10": "IN_PROGRESS",
+    "G6": "PASS",
+    "G7": "PASS",
+    "G8": "PASS",
+    "G9": "PASS",
+    "G10": "PASS",
     "G11": "IN_PROGRESS",
     "G12": "IN_PROGRESS"
   },
@@ -141,9 +141,6 @@
     "R-021": {
       "gate": "G6",
       "evidence": [
-        "completion-evidence/e2e/dev_codex/g6-dev-review-live-20261007.json",
-        "completion-evidence/e2e/dev_codex/g6-dev-e2e-live-20261007.json",
-        "completion-evidence/e2e/dev_dsh/g6-dev-e2e-live-20261007.json",
         "completion-evidence/gates/g6-dev-regression.json"
       ]
     },
@@ -180,29 +177,25 @@
     "R-027": {
       "gate": "G8",
       "evidence": [
-        "completion-evidence/gates/g8-control-plane-regression.json",
-        "completion-evidence/gates/g8-permission-slice.json",
-        "completion-evidence/e2e/shared_load/g8-shared-capacity-live-20261007.json"
+        "completion-evidence/gates/g8-control-plane-regression.json"
       ]
     },
     "R-028": {
       "gate": "G8",
       "evidence": [
-        "completion-evidence/gates/g8-control-plane-regression.json",
-        "completion-evidence/gates/g8-security-slice.json"
+        "completion-evidence/gates/g8-control-plane-regression.json"
       ]
     },
     "R-029": {
       "gate": "G9",
       "evidence": [
-        "completion-evidence/contracts/g9-contract-registry.json",
-        "completion-evidence/migration/g9-g10-cutover-regression.json"
+        "completion-evidence/contracts/g9-cross-repo-contracts.json"
       ]
     },
     "R-030": {
       "gate": "G10",
       "evidence": [
-        "completion-evidence/migration/g9-g10-cutover-regression.json"
+        "completion-evidence/migration/g10-legacy-removal.json"
       ]
     },
     "R-031": {

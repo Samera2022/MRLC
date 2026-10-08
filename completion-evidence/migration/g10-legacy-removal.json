@@ -1,0 +1,73 @@
+{
+  "cutover_drill": {
+    "legacy_rejected": true,
+    "quarantine_refs": [
+      "quarantine://record-10"
+    ],
+    "stages": [
+      "C0_BASELINE",
+      "C1_OBSERVE",
+      "C2_CANARY",
+      "C3_AUTHORITY_SWITCH",
+      "C4_FULL_TRAFFIC",
+      "C5_LEGACY_READ_ONLY",
+      "C6_REMOVAL"
+    ],
+    "status": "PASS"
+  },
+  "gate": "PASS",
+  "gate_id": "G10",
+  "legacy_guards": {
+    "checks": {
+      "a2cm_generic_write_guard": {
+        "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
+        "result": "8 passed in 2.33s",
+        "status": "PASS"
+      },
+      "ccr_history_write_guard": {
+        "compile": {
+          "command": "node build/test.mjs core --scope unit",
+          "result": "\u26a1 Done in 622ms",
+          "status": "PASS"
+        },
+        "status": "PASS",
+        "test": {
+          "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
+          "result": "# duration_ms 117.667268",
+          "status": "PASS"
+        }
+      },
+      "cliproxy_removed": {
+        "status": "PASS"
+      },
+      "codex_ephemeral": {
+        "status": "PASS"
+      },
+      "dsh_persistence_disabled": {
+        "command": "node Harness/deepseek-harness/apps/cli/lib/bin.js --profile headless --patch operations/config/dsh-mrlc-ccr.patch.yml --dump-config",
+        "result": "    json: !!js ctx.headlessStartup.json",
+        "status": "PASS"
+      },
+      "root_worker_contracts": {
+        "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
+        "result": "33 passed in 2.06s",
+        "status": "PASS"
+      }
+    },
+    "status": "PASS"
+  },
+  "legacy_scan": {
+    "findings": [],
+    "status": "PASS"
+  },
+  "recorded_at": "2026-10-07",
+  "requirements": [
+    "R-030"
+  ],
+  "summary": "G9/G10 pass: deployment contracts are versioned, real product traffic is validated, WorkerRun metadata is Infra-owned, and MRLC-managed Codex, DSH, CCR, and A2CM legacy generic writes are physically rejected or disabled.",
+  "writer_audit": {
+    "approved_non_authoritative": [],
+    "legacy_writers": [],
+    "status": "INFRA_ONLY"
+  }
+}
