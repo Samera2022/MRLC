@@ -10,7 +10,14 @@ from scripts.verify_completion import audit_completion
 def _write_manifest(root: Path, *, gate_status: str = "PASS") -> None:
     evidence = root / "completion-evidence" / "gates" / "g0.json"
     evidence.parent.mkdir(parents=True)
-    evidence.write_text(json.dumps({"gate": gate_status, "requirements": ["R-001"]}))
+    evidence.write_text(
+        json.dumps(
+            {
+                "gate": gate_status,
+                "requirements": [f"R-{i:03d}" for i in range(1, 37)],
+            }
+        )
+    )
     manifest = {
         "prd_version": "2.0",
         "commit": "abc123",
@@ -68,6 +75,22 @@ def test_audit_rejects_missing_evidence_hash(tmp_path: Path) -> None:
     result = audit_completion(tmp_path)
 
     assert any("evidence hash is missing" in failure for failure in result.failures)
+
+
+def test_audit_rejects_evidence_without_requirement_declaration(tmp_path: Path) -> None:
+    _write_manifest(tmp_path)
+    evidence = tmp_path / "completion-evidence" / "gates" / "g0.json"
+    evidence.write_text(json.dumps({"gate": "PASS", "requirements": ["R-001"]}))
+    manifest_path = tmp_path / "completion-evidence" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    digest = hashlib.sha256(evidence.read_bytes()).hexdigest()
+    for entry in manifest["requirements"].values():
+        entry["sha256"]["completion-evidence/gates/g0.json"] = digest
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = audit_completion(tmp_path)
+
+    assert any("R-002 is not declared by evidence" in failure for failure in result.failures)
 
 
 def test_audit_rejects_secret_canary_in_release_scope(tmp_path: Path) -> None:

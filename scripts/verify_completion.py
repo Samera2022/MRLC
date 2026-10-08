@@ -129,6 +129,9 @@ def _verify_evidence(
     if not isinstance(payload, dict):
         failures.append(f"{requirement} evidence is not an object: {ref}")
         return
+    declared_requirements = payload.get("requirements")
+    if not isinstance(declared_requirements, list) or requirement not in declared_requirements:
+        failures.append(f"{requirement} is not declared by evidence: {ref}")
     gate = payload.get("gate")
     if isinstance(gate, str) and gate != "PASS":
         failures.append(f"{requirement} evidence gate is not PASS: {gate} ({ref})")
