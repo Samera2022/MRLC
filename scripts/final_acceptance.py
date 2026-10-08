@@ -32,7 +32,7 @@ def _run(command: list[str], *, environment: dict[str, str] | None = None) -> di
         text=True,
         check=False,
     )
-    output = (result.stdout + result.stderr).strip()
+    output = (result.stdout + result.stderr).strip().replace(str(ROOT), ".")
     return {
         "status": "PASS" if result.returncode == 0 else "FAIL",
         "command": " ".join(_display_path(Path(item)) if item.startswith(str(ROOT)) else item for item in command),
@@ -96,7 +96,16 @@ def _git_version(path: Path) -> dict[str, Any]:
             check=True,
         ).stdout.strip()
 
-    status = git("status", "--porcelain=v1")
+    status_args = ["status", "--porcelain=v1"]
+    if path.resolve() == ROOT.resolve():
+        status_args.extend(
+            [
+                "--",
+                ":(exclude)completion-evidence/gates/g12-final-acceptance.json",
+                ":(exclude)completion-evidence/versions.json",
+            ]
+        )
+    status = git(*status_args)
     return {
         "path": _display_path(path),
         "commit": git("rev-parse", "HEAD"),
