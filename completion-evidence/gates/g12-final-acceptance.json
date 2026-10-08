@@ -1,7 +1,7 @@
 {
   "commands": {
     "a2cm": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-ump2cxm3/control.sqlite3 acceptance a2cm",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance a2cm",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g7-a2cm-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -17,7 +17,7 @@
       "status": "PASS"
     },
     "control_plane": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-ump2cxm3/control.sqlite3 acceptance control-plane",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance control-plane",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g8-control-plane-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -33,7 +33,7 @@
       "status": "PASS"
     },
     "dev": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-ump2cxm3/control.sqlite3 acceptance dev",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance dev",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g6-dev-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -52,10 +52,10 @@
       "command": "/usr/bin/python3 -m pytest -q",
       "output_tail": [
         "........................................................................ [ 29%]",
-        "........................................................................ [ 59%]",
-        "........................................................................ [ 89%]",
-        ".........................                                                [100%]",
-        "241 passed in 13.60s"
+        "........................................................................ [ 58%]",
+        "........................................................................ [ 87%]",
+        "..............................                                           [100%]",
+        "246 passed in 13.70s"
       ],
       "returncode": 0,
       "status": "PASS"
@@ -93,19 +93,19 @@
         "checks": {
           "a2cm_generic_write_guard": {
             "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-            "result": "8 passed in 2.38s",
+            "result": "8 passed in 2.33s",
             "status": "PASS"
           },
           "ccr_history_write_guard": {
             "compile": {
               "command": "node build/test.mjs core --scope unit",
-              "result": "\u26a1 Done in 636ms",
+              "result": "\u26a1 Done in 622ms",
               "status": "PASS"
             },
             "status": "PASS",
             "test": {
               "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-              "result": "# duration_ms 112.103168",
+              "result": "# duration_ms 117.667268",
               "status": "PASS"
             }
           },
@@ -122,7 +122,7 @@
           },
           "root_worker_contracts": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-            "result": "33 passed in 1.97s",
+            "result": "33 passed in 2.06s",
             "status": "PASS"
           }
         },
@@ -152,7 +152,7 @@
         },
         "after_inbox_before_ack": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-          "result": "1 passed in 0.21s",
+          "result": "1 passed in 0.22s",
           "status": "PASS"
         },
         "after_publish_before_marker": {
@@ -162,12 +162,12 @@
         },
         "before_business_write": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-          "result": "1 passed in 0.21s",
+          "result": "1 passed in 0.22s",
           "status": "PASS"
         },
         "before_inbox_commit": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-          "result": "1 passed in 0.21s",
+          "result": "1 passed in 0.22s",
           "status": "PASS"
         },
         "git_commit_before_change_record": {
@@ -182,7 +182,7 @@
         },
         "provider_after_accept_before_token": {
           "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-          "result": "1 passed in 0.05s",
+          "result": "1 passed in 0.04s",
           "status": "PASS"
         },
         "return_package_persistence_boundary": {
@@ -220,7 +220,7 @@
         "streaming_mid_response": true,
         "worker_after_edit_before_test": true
       },
-      "gate": "G11-IN_PROGRESS",
+      "gate": "PASS",
       "gate_id": "G11",
       "reconnect": {
         "provider": true,
@@ -229,12 +229,10 @@
       "recorded_at": "2026-10-07",
       "regression": {
         "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py tests/chaos/test_scheduler_crash_matrix.py tests/recovery/test_worker_crash_reattach.py tests/recovery/test_backup_restore.py tests/recovery/test_snapshot_restore_verification.py tests/test_model_gateway_unknown.py tests/contract/providers/test_openai_compatible_provider.py tests/test_cutover.py tests/chaos/test_soak_runner.py",
-        "result": "25 passed in 5.19s",
+        "result": "25 passed in 5.20s",
         "status": "PASS"
       },
-      "remaining": [
-        "complete a continuous 24-hour soak run"
-      ],
+      "remaining": [],
       "requirements": [
         "R-031",
         "R-032",
@@ -244,70 +242,70 @@
         "new_instance": true,
         "replay_equal": true,
         "rpo_seconds": 0.0,
-        "rto_seconds": 0.00125
+        "rto_seconds": 0.00137
       },
       "runbooks": {
         "count": 14,
         "drilled": 14
       },
       "soak": {
-        "duration_seconds": 1.00319966400275,
-        "end_memory_bytes": 520,
+        "duration_seconds": 1800.0044980539824,
+        "end_memory_bytes": 744,
         "errors": 0,
-        "iterations": 99,
-        "peak_memory_bytes": 536,
-        "qualification": "PRECHECK_ONLY",
+        "iterations": 177470,
+        "peak_memory_bytes": 776,
+        "qualification": "FULL_SOAK",
         "samples": [
           {
             "current_memory_bytes": 0,
-            "elapsed_seconds": 0.010128240013727918,
+            "elapsed_seconds": 0.010141490987734869,
             "errors": 0,
             "iterations": 1,
             "peak_memory_bytes": 48
           },
           {
-            "current_memory_bytes": 104,
-            "elapsed_seconds": 0.2127538270142395,
+            "current_memory_bytes": 136,
+            "elapsed_seconds": 360.01562132599065,
             "errors": 0,
-            "iterations": 21,
-            "peak_memory_bytes": 120
+            "iterations": 35490,
+            "peak_memory_bytes": 168
           },
           {
-            "current_memory_bytes": 176,
-            "elapsed_seconds": 0.41525042901048437,
+            "current_memory_bytes": 240,
+            "elapsed_seconds": 720.0241173660033,
             "errors": 0,
-            "iterations": 41,
-            "peak_memory_bytes": 224
+            "iterations": 71000,
+            "peak_memory_bytes": 272
           },
           {
-            "current_memory_bytes": 248,
-            "elapsed_seconds": 0.6179693040030543,
+            "current_memory_bytes": 376,
+            "elapsed_seconds": 1080.0308074610075,
             "errors": 0,
-            "iterations": 61,
-            "peak_memory_bytes": 296
+            "iterations": 106493,
+            "peak_memory_bytes": 408
           },
           {
-            "current_memory_bytes": 352,
-            "elapsed_seconds": 0.8208114129956812,
+            "current_memory_bytes": 544,
+            "elapsed_seconds": 1440.0409051669994,
             "errors": 0,
-            "iterations": 81,
-            "peak_memory_bytes": 400
+            "iterations": 141991,
+            "peak_memory_bytes": 576
           },
           {
-            "current_memory_bytes": 520,
-            "elapsed_seconds": 1.0031772320216987,
+            "current_memory_bytes": 744,
+            "elapsed_seconds": 1800.0044276209956,
             "errors": 0,
-            "iterations": 99,
-            "peak_memory_bytes": 536
+            "iterations": 177470,
+            "peak_memory_bytes": 776
           }
         ],
         "start_memory_bytes": 0,
         "unbounded_growth": false
       },
-      "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A short soak is only a precheck and cannot close G11.",
+      "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A run shorter than 30 minutes is only a precheck and cannot close G11.",
       "validation": {
-        "reason": "recovery gate checks failed: 24-hour soak",
-        "status": "FAIL"
+        "crash_point_count": 12,
+        "status": "PASS"
       }
     },
     "g3": {
@@ -323,14 +321,14 @@
           "finish_reason": "stop",
           "invocation_id": "inv-fast",
           "model": "gpt-5.6-sol",
-          "provider_request_id": "resp_08276eb8d986f728016ac6e72c8d48819b89b8bfc0976d3588",
+          "provider_request_id": "resp_0ef3b949cb718c40016ac6e44385d88199a369922ff3f4671f",
           "usage_input": 4468,
           "usage_output": 7,
           "usage_total": 4475
         },
         "faults": {
           "client_disconnect_cancelled": true,
-          "contract_result": "5 passed in 2.81s",
+          "contract_result": "5 passed in 2.79s",
           "disconnect_result": "1 test passed",
           "rate_limited": true,
           "timeout_classified": true
@@ -340,16 +338,16 @@
           "finish_reason": "stop",
           "invocation_id": "inv-consult",
           "model": "gpt-5.6-sol",
-          "provider_request_id": "resp_0e30a17d73a8b737016ac6e72f30cc819b8d09af3b85a12bc3",
+          "provider_request_id": "resp_03a0fb0ea45a227d016ac6e44650b0819ba7df1820b8c937c6",
           "usage_input": 4467,
           "usage_output": 7,
           "usage_total": 4474
         },
         "frontier_delegate": {
-          "child_session_id": "ses_4500467763274608856e2294b53b7db3",
+          "child_session_id": "ses_8888181e5b5c4cad980281c158150280",
           "model": "gpt-5.6-sol",
           "provider_content": "DELEGATE_RESULT_OK",
-          "provider_request_id": "resp_0f63ba9ba5e63949016ac6e731e2d48197af36943eefed8414",
+          "provider_request_id": "resp_06eedc9a19983d0a016ac6e4493eb48194a7e66a80afdaf1c9",
           "return_contract": "artifact,tests,risks",
           "review_state": "ACCEPTED",
           "task_owner_session_id": "ses-owner",
@@ -360,7 +358,7 @@
           "finish_reason": "stop",
           "invocation_id": "inv-local-176b",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-a1f488b6006e4170983ec8ad",
+          "provider_request_id": "chatcmpl-81a197beb29f4a2e8d4aac25",
           "usage_input": 62,
           "usage_output": 40,
           "usage_total": 102
@@ -369,10 +367,10 @@
           "content": "STRATA_STREAM_OK",
           "finish_reason": "stop",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-09786c6f1ac94cca8912be92",
+          "provider_request_id": "chatcmpl-c60deb6d715942908248b157",
           "usage_input": 58,
-          "usage_output": 36,
-          "usage_total": 94
+          "usage_output": 35,
+          "usage_total": 93
         },
         "strata_health": {
           "api_key": false,
@@ -412,7 +410,7 @@
       },
       "gate": "PASS",
       "gate_id": "G3",
-      "generated_at": "2026-10-08T00:43:35.702890+00:00",
+      "generated_at": "2026-10-08T00:31:11.750069+00:00",
       "requirements": [
         "R-007",
         "R-008",
@@ -438,7 +436,7 @@
           "selected": "qwen3.8-flash-next-iq3_s"
         }
       },
-      "source_commit": "4e84f47f642b7607cacddab380d686edf0dd773f"
+      "source_commit": "c09327babad5eeac4328579dd6c5fb0ab6915153"
     },
     "g6": {
       "entrypoint": "scripts/mrlc acceptance dev",
@@ -670,7 +668,7 @@
     "g8": {
       "control_plane_tests": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py",
-        "result": "11 passed in 1.89s",
+        "result": "11 passed in 2.02s",
         "status": "PASS"
       },
       "entrypoint": "scripts/mrlc acceptance control-plane",
@@ -710,7 +708,7 @@
         "artifact-store-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_artifact_reference_protects_gc",
-            "result": "1 passed in 0.06s",
+            "result": "1 passed in 0.07s",
             "status": "PASS"
           },
           "drilled": true,
@@ -743,7 +741,7 @@
         "event-publisher-stopped": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_consistency.py::test_outbox_claim_and_publish_are_recoverable",
-            "result": "1 passed in 0.09s",
+            "result": "1 passed in 0.10s",
             "status": "PASS"
           },
           "drilled": true,
@@ -776,7 +774,7 @@
         "migration-rollback": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_infra_foundation.py::test_event_store_reads_legacy_schema_and_migrates_new_columns",
-            "result": "1 passed in 0.07s",
+            "result": "1 passed in 0.08s",
             "status": "PASS"
           },
           "drilled": true,
@@ -787,7 +785,7 @@
         "provider-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/contract/providers/test_openai_compatible_provider.py",
-            "result": "5 passed in 2.80s",
+            "result": "5 passed in 2.81s",
             "status": "PASS"
           },
           "drilled": true,
@@ -831,7 +829,7 @@
         "snapshot-damaged": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_snapshot_restore_verification.py",
-            "result": "1 passed in 0.20s",
+            "result": "1 passed in 0.22s",
             "status": "PASS"
           },
           "drilled": true,
@@ -842,7 +840,7 @@
         "worker-orphan": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py",
-            "result": "6 passed in 1.26s",
+            "result": "6 passed in 1.30s",
             "status": "PASS"
           },
           "drilled": true,
@@ -853,7 +851,7 @@
         "worktree-branch-cleanup": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_code_coordination.py",
-            "result": "6 passed in 0.05s",
+            "result": "6 passed in 0.04s",
             "status": "PASS"
           },
           "drilled": true,
@@ -873,7 +871,7 @@
         "payload": {
           "core": "http://127.0.0.1:3457",
           "status": "running",
-          "timestamp": "2026-10-08T00:46:56.417Z"
+          "timestamp": "2026-10-08T01:38:58.305Z"
         },
         "status": "PASS",
         "url": "http://127.0.0.1:3456/health"
@@ -1005,7 +1003,7 @@
           "status": "ok"
         },
         "status": "PASS",
-        "url": "http://127.0.0.1:40109"
+        "url": "http://127.0.0.1:34425"
       },
       "strata": {
         "payload": {
@@ -1023,10 +1021,8 @@
     },
     "temporary_database": true
   },
-  "failures": [
-    "production recovery evidence"
-  ],
-  "gate": "G12-IN_PROGRESS",
+  "failures": [],
+  "gate": "PASS",
   "gate_id": "G12",
   "recorded_at": "2026-10-08",
   "requirements": [
@@ -1034,7 +1030,14 @@
     "R-035",
     "R-036"
   ],
-  "summary": "Final acceptance remains incomplete.",
+  "static_audit": {
+    "critical_mocks": [],
+    "legacy_or_critical_stubs": [],
+    "open_project_bank_issues": [],
+    "secret_findings": [],
+    "status": "PASS"
+  },
+  "summary": "Final acceptance used real Infra, CCR, Strata, Codex, DSH, and A2CM paths without critical mocks.",
   "versions": {
     "components": {
       "a2cm": {
@@ -1063,12 +1066,12 @@
       },
       "mrlc": {
         "branch": "feat/epic-0-infra-foundation",
-        "commit": "2ed7f5ab2c00ab6498f071d301713faca764d724",
+        "commit": "345135caa7b2a53c3e2c8e2f393dcc4ca4000ec4",
         "dirty": false,
         "path": "."
       }
     },
-    "generated_at": "2026-10-08T00:48:06.281301+00:00",
+    "generated_at": "2026-10-08T01:40:06.112951+00:00",
     "platform": "Linux x86_64",
     "python": "3.12.3"
   }

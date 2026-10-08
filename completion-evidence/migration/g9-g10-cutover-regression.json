@@ -58,19 +58,19 @@
     "checks": {
       "a2cm_generic_write_guard": {
         "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-        "result": "8 passed in 2.33s",
+        "result": "8 passed in 2.27s",
         "status": "PASS"
       },
       "ccr_history_write_guard": {
         "compile": {
           "command": "node build/test.mjs core --scope unit",
-          "result": "\u26a1 Done in 622ms",
+          "result": "\u26a1 Done in 651ms",
           "status": "PASS"
         },
         "status": "PASS",
         "test": {
           "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-          "result": "# duration_ms 117.667268",
+          "result": "# duration_ms 107.788758",
           "status": "PASS"
         }
       },
@@ -87,7 +87,7 @@
       },
       "root_worker_contracts": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-        "result": "33 passed in 2.06s",
+        "result": "33 passed in 2.05s",
         "status": "PASS"
       }
     },

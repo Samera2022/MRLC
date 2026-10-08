@@ -11,14 +11,14 @@
       "finish_reason": "stop",
       "invocation_id": "inv-fast",
       "model": "gpt-5.6-sol",
-      "provider_request_id": "resp_0ef3b949cb718c40016ac6e44385d88199a369922ff3f4671f",
+      "provider_request_id": "resp_01d2dcc9fb5bd95d016ac6f445d8b081999c6da26009da5bfb",
       "usage_input": 4468,
       "usage_output": 7,
       "usage_total": 4475
     },
     "faults": {
       "client_disconnect_cancelled": true,
-      "contract_result": "5 passed in 2.79s",
+      "contract_result": "5 passed in 2.81s",
       "disconnect_result": "1 test passed",
       "rate_limited": true,
       "timeout_classified": true
@@ -28,16 +28,16 @@
       "finish_reason": "stop",
       "invocation_id": "inv-consult",
       "model": "gpt-5.6-sol",
-      "provider_request_id": "resp_03a0fb0ea45a227d016ac6e44650b0819ba7df1820b8c937c6",
+      "provider_request_id": "resp_02bbcda7e79e837a016ac6f448a97081938bc3e921d26cc781",
       "usage_input": 4467,
       "usage_output": 7,
       "usage_total": 4474
     },
     "frontier_delegate": {
-      "child_session_id": "ses_8888181e5b5c4cad980281c158150280",
+      "child_session_id": "ses_7e2dc7d0b5dc48de98db21cb83265046",
       "model": "gpt-5.6-sol",
       "provider_content": "DELEGATE_RESULT_OK",
-      "provider_request_id": "resp_06eedc9a19983d0a016ac6e4493eb48194a7e66a80afdaf1c9",
+      "provider_request_id": "resp_0be5e19310cceabc016ac6f44d5824819a8f96750bc7188cea",
       "return_contract": "artifact,tests,risks",
       "review_state": "ACCEPTED",
       "task_owner_session_id": "ses-owner",
@@ -48,7 +48,7 @@
       "finish_reason": "stop",
       "invocation_id": "inv-local-176b",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-81a197beb29f4a2e8d4aac25",
+      "provider_request_id": "chatcmpl-51d606d3899341d79ed9d6f0",
       "usage_input": 62,
       "usage_output": 40,
       "usage_total": 102
@@ -57,7 +57,7 @@
       "content": "STRATA_STREAM_OK",
       "finish_reason": "stop",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-c60deb6d715942908248b157",
+      "provider_request_id": "chatcmpl-e7bc1730c8cb46318d24551c",
       "usage_input": 58,
       "usage_output": 35,
       "usage_total": 93
@@ -100,7 +100,7 @@
   },
   "gate": "PASS",
   "gate_id": "G3",
-  "generated_at": "2026-10-08T00:31:11.750069+00:00",
+  "generated_at": "2026-10-08T01:39:32.038100+00:00",
   "requirements": [
     "R-007",
     "R-008",
@@ -126,5 +126,5 @@
       "selected": "qwen3.8-flash-next-iq3_s"
     }
   },
-  "source_commit": "c09327babad5eeac4328579dd6c5fb0ab6915153"
+  "source_commit": "345135caa7b2a53c3e2c8e2f393dcc4ca4000ec4"
 }

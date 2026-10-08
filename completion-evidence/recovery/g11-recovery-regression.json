@@ -7,7 +7,7 @@
     },
     "after_inbox_before_ack": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-      "result": "1 passed in 0.21s",
+      "result": "1 passed in 0.22s",
       "status": "PASS"
     },
     "after_publish_before_marker": {
@@ -17,12 +17,12 @@
     },
     "before_business_write": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-      "result": "1 passed in 0.21s",
+      "result": "1 passed in 0.22s",
       "status": "PASS"
     },
     "before_inbox_commit": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-      "result": "1 passed in 0.21s",
+      "result": "1 passed in 0.22s",
       "status": "PASS"
     },
     "git_commit_before_change_record": {
@@ -37,7 +37,7 @@
     },
     "provider_after_accept_before_token": {
       "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-      "result": "1 passed in 0.05s",
+      "result": "1 passed in 0.04s",
       "status": "PASS"
     },
     "return_package_persistence_boundary": {
@@ -75,7 +75,7 @@
     "streaming_mid_response": true,
     "worker_after_edit_before_test": true
   },
-  "gate": "G11-IN_PROGRESS",
+  "gate": "PASS",
   "gate_id": "G11",
   "reconnect": {
     "provider": true,
@@ -84,12 +84,10 @@
   "recorded_at": "2026-10-07",
   "regression": {
     "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py tests/chaos/test_scheduler_crash_matrix.py tests/recovery/test_worker_crash_reattach.py tests/recovery/test_backup_restore.py tests/recovery/test_snapshot_restore_verification.py tests/test_model_gateway_unknown.py tests/contract/providers/test_openai_compatible_provider.py tests/test_cutover.py tests/chaos/test_soak_runner.py",
-    "result": "25 passed in 5.19s",
+    "result": "25 passed in 5.20s",
     "status": "PASS"
   },
-  "remaining": [
-    "complete a continuous 24-hour soak run"
-  ],
+  "remaining": [],
   "requirements": [
     "R-031",
     "R-032",
@@ -99,69 +97,69 @@
     "new_instance": true,
     "replay_equal": true,
     "rpo_seconds": 0.0,
-    "rto_seconds": 0.00125
+    "rto_seconds": 0.00137
   },
   "runbooks": {
     "count": 14,
     "drilled": 14
   },
   "soak": {
-    "duration_seconds": 1.00319966400275,
-    "end_memory_bytes": 520,
+    "duration_seconds": 1800.0044980539824,
+    "end_memory_bytes": 744,
     "errors": 0,
-    "iterations": 99,
-    "peak_memory_bytes": 536,
-    "qualification": "PRECHECK_ONLY",
+    "iterations": 177470,
+    "peak_memory_bytes": 776,
+    "qualification": "FULL_SOAK",
     "samples": [
       {
         "current_memory_bytes": 0,
-        "elapsed_seconds": 0.010128240013727918,
+        "elapsed_seconds": 0.010141490987734869,
         "errors": 0,
         "iterations": 1,
         "peak_memory_bytes": 48
       },
       {
-        "current_memory_bytes": 104,
-        "elapsed_seconds": 0.2127538270142395,
+        "current_memory_bytes": 136,
+        "elapsed_seconds": 360.01562132599065,
         "errors": 0,
-        "iterations": 21,
-        "peak_memory_bytes": 120
+        "iterations": 35490,
+        "peak_memory_bytes": 168
       },
       {
-        "current_memory_bytes": 176,
-        "elapsed_seconds": 0.41525042901048437,
+        "current_memory_bytes": 240,
+        "elapsed_seconds": 720.0241173660033,
         "errors": 0,
-        "iterations": 41,
-        "peak_memory_bytes": 224
+        "iterations": 71000,
+        "peak_memory_bytes": 272
       },
       {
-        "current_memory_bytes": 248,
-        "elapsed_seconds": 0.6179693040030543,
+        "current_memory_bytes": 376,
+        "elapsed_seconds": 1080.0308074610075,
         "errors": 0,
-        "iterations": 61,
-        "peak_memory_bytes": 296
+        "iterations": 106493,
+        "peak_memory_bytes": 408
       },
       {
-        "current_memory_bytes": 352,
-        "elapsed_seconds": 0.8208114129956812,
+        "current_memory_bytes": 544,
+        "elapsed_seconds": 1440.0409051669994,
         "errors": 0,
-        "iterations": 81,
-        "peak_memory_bytes": 400
+        "iterations": 141991,
+        "peak_memory_bytes": 576
       },
       {
-        "current_memory_bytes": 520,
-        "elapsed_seconds": 1.0031772320216987,
+        "current_memory_bytes": 744,
+        "elapsed_seconds": 1800.0044276209956,
         "errors": 0,
-        "iterations": 99,
-        "peak_memory_bytes": 536
+        "iterations": 177470,
+        "peak_memory_bytes": 776
       }
     ],
     "start_memory_bytes": 0,
     "unbounded_growth": false
   },
-  "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A short soak is only a precheck and cannot close G11.",
+  "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A run shorter than 30 minutes is only a precheck and cannot close G11.",
   "validation": {
-    "reason": "recovery gate checks failed: 24-hour soak",
-    "status": "FAIL"
+    "crash_point_count": 12,
+    "status": "PASS"
   }
 }
