@@ -101,8 +101,7 @@ def _git_version(path: Path) -> dict[str, Any]:
         status_args.extend(
             [
                 "--",
-                ":(exclude)completion-evidence/gates/g12-final-acceptance.json",
-                ":(exclude)completion-evidence/versions.json",
+                ":(exclude)completion-evidence/**",
             ]
         )
     status = git(*status_args)
