@@ -1,0 +1,612 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const sections = [
+  ["conversation", "项目群聊", "messages-square"],
+  ["projects", "项目", "folder"], ["overview", "总览", "layout-dashboard"],
+  ["tasks", "任务", "list-todo"], ["sessions", "会话", "messages-square"],
+  ["scheduler", "调度", "layers"], ["issues", "待决策", "circle-help"],
+  ["decisions", "决策记录", "book-check"], ["delegations", "Review", "git-pull-request"],
+  ["frontier", "Frontier", "orbit"], ["candidates", "A2CM", "brain"],
+  ["artifacts", "交付物", "package"], ["memory", "Memory", "database"],
+  ["usage", "预算与用量", "chart-no-axes-combined"],
+  ["audit", "审计", "shield-check"], ["events", "Debug Trace", "activity"],
+  ["operations", "运维", "wrench"], ["admin", "管理", "settings"],
+];
+const state = { me: null, snapshot: null, project: "", section: "projects", filter: "", online: false,
+  stream: null, epoch: 0, pending: null, editor: null, loading: false, lastFocus: null,
+  resources: null, reference: null, cursor: 0, debug: false, selected: null };
+const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
+  ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决" };
+const schemas = {
+  projects: [["name", "项目"], ["project_id", "项目 ID"]],
+  tasks: [["title", "任务"], ["task_state", "Task State"], ["block_reason", "阻塞原因"], ["task_id", "Task ID"]],
+  sessions: [["role_id", "角色"], ["lifecycle", "Session Lifecycle"], ["slot_state", "Slot State"], ["application_id", "产品线"]],
+  scheduler: [["session_id", "Session"], ["task_state", "Task State"], ["slot_state", "Slot State"], ["priority", "优先级"]],
+  issues: [["title", "问题"], ["status", "状态"], ["decision_owner", "决策者"], ["blocking", "影响"]],
+  decisions: [["title", "决策"], ["authority", "决策者"], ["risk", "风险"], ["rationale", "原因"]],
+  delegations: [["relation_id", "委派"], ["state", "Review 状态"], ["owner_session_id", "Owner"], ["return_contract", "返回合同"]],
+  frontier: [["request_id", "调用"], ["mode", "模式"], ["review_state", "Review"], ["budget_used", "预算用量"]],
+  candidates: [["candidate_id", "候选"], ["status", "状态"], ["confidence", "置信度"]],
+  artifacts: [["artifact_id", "交付物"], ["media_type", "类型"], ["content_hash", "校验"]],
+  memory: [["memory_id", "记忆"], ["kind", "类型"], ["content", "内容"]],
+  audit: [["action", "动作"], ["result", "授权结果"], ["actor_id", "操作者"], ["reason", "原因"]],
+  events: [["event_type", "事件"], ["sequence", "Sequence"], ["actor_id", "操作者"], ["occurred_at", "时间"]],
+  usage: [["invocation_id", "调用"], ["status", "状态"], ["mode", "模式"], ["usage_json", "用量"]],
+  operations: [["job_id", "作业"], ["kind", "操作"], ["state", "状态"], ["result", "结果"]],
+};
+const editors = {
+  send_message: {title:"发送项目消息", label:"消息内容", main:"content", fields:[]},
+  create_project: {title:"新建项目", label:"项目名称", main:"name", fields:[]},
+  create_task: {title:"新建任务", label:"任务标题", main:"title", fields:[]},
+  create_session: {title:"新建会话", label:"角色 ID", main:"role_id", fields:[["application_id","产品线","select",["dev","a2cm"]]]},
+  answer_issue: {title:"回答问题", label:"决策与原因", main:"rationale", fields:[]},
+  change_priority: {title:"调整优先级", label:"调整原因", main:"rationale", fields:[["priority","优先级","number"]]},
+  review_delegation: {title:"审查结果", label:"审查意见", main:"rationale", fields:[["decision","审查结论","select",["REWORK","ACCEPT"]]]},
+  export_audit: {title:"导出审计", label:"导出原因", main:"rationale", fields:[]},
+  export_evidence: {title:"导出证据", label:"导出原因", main:"rationale", fields:[]},
+  create_backup: {title:"备份 Infra · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述目标：infra","text"]]},
+  restore_drill: {title:"恢复到新实例 · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述备份作业 ID","text"]]},
+};
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function icon(name) { const node = el("i"); node.dataset.lucide = name; return node; }
+function icons() { if (window.lucide) window.lucide.createIcons(); }
+async function api(path, body) {
+  const response = await fetch(path, { credentials: "same-origin", cache: "no-store",
+    method: body === undefined ? "GET" : "POST", headers: body === undefined ? {} : {
+      "Content-Type": "application/json", "X-CSRF-Token": state.me?.csrf || "" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await response.json();
+  if (response.status === 401) { logoutLocal(); throw new Error("身份已过期，请重新登录"); }
+  if (!response.ok) { const error = new Error(data.error || "请求失败"); error.status = response.status; throw error; }
+  return data;
+}
+function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+function connected(value) {
+  state.online = value;
+  $("connection").textContent = value ? "已同步" : "离线 · 只读";
+  $("connection").className = "connection " + (value ? "online" : "offline");
+  $("create").disabled = !value;
+  $("submit-editor").disabled = !value || !!state.pending;
+  $("send-message").disabled = !value || !!state.pending || !state.me?.authority.includes("conversation.send");
+}
+function route() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  state.project = params.get("project") || "";
+  state.section = sections.some(s => s[0] === params.get("view")) ? params.get("view") : "projects";
+  state.filter = params.get("filter") || "";
+  $("filter").value = state.filter;
+  $("inspector").hidden = true;
+  state.resources = null;
+  state.reference = null;
+  $("message-input").value = "";
+  refresh(true);
+}
+function navigate(section, project = state.project) {
+  const params = new URLSearchParams();
+  if (project) params.set("project", project);
+  params.set("view", section);
+  location.hash = params.toString();
+  $("sidebar").classList.remove("open");
+}
+function renderPalette(query = "") {
+  const target = $("palette-results"); target.replaceChildren();
+  const needle = query.trim().toLocaleLowerCase();
+  for (const [key, label, symbol] of sections.filter(item => !needle || item[1].toLocaleLowerCase().includes(needle) || key.includes(needle))) {
+    const button = el("button", label, "palette-item"); button.type = "button"; button.append(icon(symbol));
+    button.onclick = () => { $("palette").close(); navigate(key); };
+    target.append(button);
+  }
+}
+async function refresh(reconnect = false) {
+  if (!state.me) return;
+  const epoch = ++state.epoch;
+  if (reconnect && state.stream) { state.stream.close(); state.stream = null; }
+  try {
+    connected(false);
+    const snapshot = await api("/api/snapshot" + (state.project ? "?project_id=" + encodeURIComponent(state.project) : ""));
+    if (epoch !== state.epoch) return;
+    state.snapshot = snapshot;
+    state.cursor = snapshot.cursor;
+    connected(true);
+    $("sync-time").textContent = "同步于 " + new Date(snapshot.server_time).toLocaleTimeString();
+    if (!state.pending) notice("");
+    render();
+    if (!state.stream) subscribe();
+    loadResources();
+  } catch (error) {
+    if (epoch !== state.epoch) return;
+    connected(false); notice("同步失败：" + error.message + "。保留的快照不可用于写入。");
+    // Never show another project's stale data after navigation.
+    if (state.snapshot?.project_id !== (state.project || null)) { state.snapshot = null; render(); }
+  }
+}
+function subscribe() {
+  state.stream = new EventSource("/api/stream" + (state.project ? "?project_id=" + encodeURIComponent(state.project) + "&after=" + state.cursor : ""));
+  state.stream.addEventListener("domain", event => {
+    const data = JSON.parse(event.data);
+    if (data.sequence <= state.cursor) return;
+    if (data.sequence !== state.cursor + 1) { refresh(true); return; }
+    state.cursor = data.sequence;
+    refresh();
+  });
+  state.stream.addEventListener("change", event => {
+    const change = JSON.parse(event.data);
+    if (change.revision !== state.snapshot?.revision) refresh();
+  });
+  state.stream.onerror = () => connected(false);
+  state.stream.onopen = () => { if (!state.online) refresh(); };
+}
+function renderNavigation() {
+  $("navigation").replaceChildren();
+  for (const [key, label, symbol] of sections) {
+    const button = el("button", undefined, "nav-item" + (state.section === key ? " active" : ""));
+    if (state.section === key) button.setAttribute("aria-current", "page");
+    button.append(icon(symbol), el("span", label));
+    button.onclick = () => navigate(key);
+    $("navigation").append(button);
+  }
+  $("bottom-nav").replaceChildren();
+  for (const key of ["conversation", "scheduler", "issues", "tasks", "more"]) {
+    const section = sections.find(s => s[0] === key) || ["more", "更多", "menu"];
+    const button = el("button", undefined, state.section === key ? "active" : "");
+    button.append(icon(section[2]), el("span", section[1]));
+    button.onclick = () => key === "more" ? $("sidebar").classList.toggle("open") : navigate(key);
+    $("bottom-nav").append(button);
+  }
+}
+function render() {
+  renderNavigation();
+  const snapshot = state.snapshot;
+  $("page-title").textContent = sections.find(s => s[0] === state.section)[1];
+  $("breadcrumb").textContent = snapshot?.project?.name || "WORKSPACE";
+  const select = $("project-select"); select.replaceChildren(new Option("所有项目", ""));
+  for (const project of snapshot?.projects || []) select.add(new Option(project.name, project.project_id));
+  select.value = state.project;
+  const createKind = state.section === "projects" ? "project.create" : state.section === "tasks" && state.project ? "task.create" : state.section === "sessions" && state.project ? "session.create" : null;
+  $("create").hidden = !createKind || !state.me?.authority.includes(createKind);
+  $("create").querySelector("span").textContent = state.section === "projects" ? "新建项目" : state.section === "sessions" ? "新建会话" : "新建任务";
+  $("content").replaceChildren();
+  $("message-form").hidden = state.section !== "conversation" || !state.project || !snapshot;
+  $("clear-reference").hidden = !state.reference;
+  $("message-context").textContent = state.reference ? "引用消息：" + state.reference :
+    "自动按模块分派；也可使用 @角色ID。只读咨询，不授予工具执行权限。";
+  $("result-count").textContent = "";
+  if (!snapshot) { empty("尚未取得快照", "检查连接后重新同步。", "wifi-off"); icons(); return; }
+  if (state.section !== "projects" && !state.project && !["admin", "operations"].includes(state.section)) {
+    empty("选择一个项目", "", "folder-open"); icons(); return;
+  }
+  if (state.section === "conversation") renderConversation(snapshot);
+  else if (state.section === "scheduler") renderScheduler(snapshot);
+  else if (state.section === "overview") renderOverview(snapshot);
+  else if (state.section === "admin") renderAdmin();
+  else if (state.section === "operations") renderOperations();
+  else {
+    const capability = snapshot.capabilities?.[state.section];
+    if (capability && !capability.available) empty("能力不可用", capability.reason, "unplug");
+    else {
+      let rows = state.section === "scheduler" ? Object.values(snapshot.scheduler?.sessions || {}) : snapshot[state.section] || [];
+      if (state.section === "issues") rows = rows.filter(r => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(r.status));
+      rows = rows.filter(r => JSON.stringify(r).toLocaleLowerCase().includes(state.filter.toLocaleLowerCase()));
+      $("result-count").textContent = rows.length + " 条";
+      renderRecords(rows, state.section);
+      if (capability?.truncated) {
+        const more = el("button", "加载更多"); more.append(icon("chevron-down"));
+        more.onclick = async () => {
+          more.disabled = true;
+          try {
+            const section = state.section, project = state.project, epoch = state.epoch;
+            const page = await api(`/api/rows?project_id=${encodeURIComponent(project)}&kind=${section}&after=${capability.cursor}`);
+            if (epoch !== state.epoch) return;
+            snapshot[section].push(...page.rows); capability.cursor = page.cursor; capability.truncated = page.has_more; render();
+          } catch (error) { notice(error.message); more.disabled = false; }
+        }; $("content").append(more);
+      }
+    }
+  }
+  icons();
+}
+function empty(title, text, symbol = "inbox") {
+  const box = el("div", undefined, "empty"); box.append(icon(symbol), el("h2", title), el("p", text)); $("content").append(box);
+}
+function status(text) {
+  const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED"].includes(text);
+  const bad = ["FAILED", "DENIED"].includes(text);
+  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK/.test(text);
+  const badge = el("span", labels[text] ? labels[text] + " · " + text : text, "status " + (good ? "good" : bad ? "bad" : wait ? "wait" : ""));
+  return badge;
+}
+function value(row, key) { return row[key] === null || row[key] === undefined ? "—" : String(row[key]); }
+function renderRecords(rows, section) {
+  if (!rows.length) { empty("暂无记录", state.filter ? "没有匹配的记录。" : "", "inbox"); return; }
+  const fields = schemas[section];
+  const wrapper = el("div", undefined, "table-wrap"); const table = el("table");
+  const caption = el("caption", sections.find(s => s[0] === section)?.[1] || section); caption.hidden = true; table.append(caption);
+  const head = el("thead"); const tr = el("tr");
+  for (const [, label] of fields) { const th = el("th", label); th.scope = "col"; tr.append(th); } head.append(tr); table.append(head);
+  const tbody = el("tbody"); const mobile = el("div", undefined, "mobile-list");
+  for (const row of rows) {
+    const tr = el("tr");
+    fields.forEach(([key], index) => {
+      const td = el("td");
+      if (index === 0) { const b = el("button", value(row, key), "row-action"); b.onclick = () => detail(row, section, b); td.append(b); }
+      else if (/state|lifecycle|status|result/.test(key)) td.append(status(value(row, key)));
+      else td.textContent = value(row, key);
+      tr.append(td);
+    }); tbody.append(tr);
+    const item = el("article", undefined, "mobile-record"); const button = el("button", value(row, fields[0][0]), "row-action record-title");
+    button.onclick = () => detail(row, section, button); item.append(button);
+    const meta = el("div", undefined, "record-meta");
+    for (const [key, label] of fields.slice(1)) {
+      const text = /state|status|lifecycle|result/.test(key) ? status(value(row, key)) : el("span", label + "：" + value(row, key), "record-info"); meta.append(text);
+    } item.append(meta); mobile.append(item);
+  }
+  table.append(tbody); wrapper.append(table); $("content").append(wrapper, mobile);
+}
+function detail(row, section, trigger) {
+  if (section === "projects") { navigate("conversation", row.project_id); return; }
+  state.lastFocus = trigger;
+  state.selected = {row, section};
+  $("detail").replaceChildren();
+  const identity = ["task_id", "session_id", "issue_id", "decision_id", "relation_id", "request_id", "artifact_id", "memory_id", "event_id", "job_id", "invocation_id", "candidate_id"].find(key => row[key]);
+  $("detail").append(el("h3", row.title || row.role_id || row.event_type || row[identity] || "对象详情"));
+  if (identity) $("detail").append(el("p", row[identity], "muted"));
+  const dl = el("dl");
+  const fields = state.debug ? Object.entries(row) : Object.entries(row).filter(([key]) =>
+    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at)$/.test(key));
+  const names = {task_state:"Task State · 任务状态", lifecycle:"Session Lifecycle · 生命周期", slot_state:"Slot State · 资源状态",
+    role_id:"负责角色", owner_session_id:"Owner", executor_session_id:"Executor", block_reason:"阻塞原因", dependencies:"依赖",
+    blocking:"影响范围", auto_decidable:"可自动裁决", reversible:"可逆性", decision_owner:"决策负责人",
+    return_contract:"验收合同", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用"};
+  for (const [key, item] of fields) {
+    const part = el("div", undefined, "detail-row");
+    const description = el("dd");
+    if (key === "dependencies" && Array.isArray(item)) {
+      if (!item.length) description.textContent = "无依赖";
+      for (const dependency of item) {
+        const line = el("p", dependency.title + " · " + dependency.task_id + " ");
+        line.append(status(dependency.task_state)); description.append(line);
+      }
+    } else if (["auto_decidable", "reversible"].includes(key)) description.textContent = item === null ? "未知" : item ? "是" : "否";
+    else if (["task_state", "state", "slot_state", "lifecycle", "status"].includes(key)) description.append(status(String(item ?? "UNKNOWN")));
+    else description.textContent = typeof item === "object" && item !== null ? JSON.stringify(item, null, 2) : String(item ?? "—");
+    part.append(el("dt", names[key] || key), description); dl.append(part);
+  }
+  $("detail").append(dl);
+  if (!state.debug) $("detail").append(el("p", "基础设施原始字段可通过顶部 Debug 开关查看；敏感信息始终脱敏。", "muted"));
+  if (section === "issues" && !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status)) {
+    const b = el("button", "回答问题", "primary");
+    b.disabled = !state.online || !state.me.authority.includes("bank.decide");
+    b.onclick = () => edit("answer_issue", row); $("detail").append(b);
+  }
+  if (section === "scheduler") {
+    const button = el("button", "调整优先级"); button.append(icon("arrow-up-down"));
+    button.disabled = !state.online || !state.me.authority.includes("task.prioritize");
+    button.onclick = () => edit("change_priority", row); $("detail").append(button);
+  }
+  if (section === "delegations" && row.state === "WAIT_OWNER_REVIEW") {
+    const button = el("button", "审查结果", "primary"); button.append(icon("clipboard-check"));
+    button.disabled = !state.online || !state.me.authority.includes("delegation.review") || !state.me.sessions.includes(row.owner_session_id);
+    if (button.disabled) button.title = "需要绑定 Owner 会话的 Review 权限";
+    button.onclick = () => edit("review_delegation", row); $("detail").append(button);
+  }
+  if (section === "operations" && row.kind === "create_backup" && row.state === "SUCCEEDED") {
+    const button = el("button", "恢复演练"); button.append(icon("archive-restore"));
+    button.disabled = !state.online || !state.me.authority.includes("infra.restore");
+    button.onclick = () => edit("restore_drill", row); $("detail").append(button);
+  }
+  $("inspector").hidden = false; $("close-detail").focus();
+}
+function renderOverview(snapshot) {
+  const band = el("div", undefined, "summary-band");
+  for (const [label, count] of [["任务", snapshot.tasks.length], ["活动会话", snapshot.sessions.filter(s => s.lifecycle === "ACTIVE").length],
+    ["待决策", snapshot.issues.filter(i => i.status === "OPEN").length], ["事件游标", snapshot.cursor]]) {
+    const item = el("div", undefined, "summary-item"); item.append(el("span", label, "muted"), el("strong", String(count))); band.append(item);
+  }
+  $("content").append(band);
+  const actions = el("section", undefined, "resource-panel");
+  actions.append(el("h2", "需要你处理"));
+  for (const [section, title, rows] of [
+    ["issues", "待决策", snapshot.issues.filter(row => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status))],
+    ["delegations", "待 Review", snapshot.delegations.filter(row => row.state === "WAIT_OWNER_REVIEW")],
+  ]) {
+    const button = el("button", `${title} · ${rows.length}`);
+    button.onclick = () => navigate(section); actions.append(button);
+  }
+  actions.append(el("p", "危险事项不自动批准；任务执行完成不等于最终验收通过。", "muted"));
+  $("content").append(actions, resourcePanel(snapshot), el("h2", "任务进展", "section-heading"));
+  const groups = new Map();
+  for (const task of snapshot.tasks) {
+    const key = task.task_state || "UNKNOWN";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(task);
+  }
+  for (const [key, tasks] of groups) {
+    const heading = el("h3"); heading.append(status(key), el("span", ` · ${tasks.length}`));
+    $("content").append(heading); renderRecords(tasks, "tasks");
+  }
+  if (!groups.size) $("content").append(el("p", "尚无任务。", "muted"));
+  if (snapshot.capabilities?.tasks?.truncated) $("content").append(el("p", "仅展示已加载任务；前往任务页加载更多。", "muted"));
+  $("content").append(el("h2", "会话与算力", "section-heading")); renderRecords(snapshot.sessions.slice(0, 8), "sessions");
+  $("content").append(el("h2", "最近活动", "section-heading"));
+  const timeline = el("ol", undefined, "activity-timeline");
+  for (const event of snapshot.events.slice(-12).reverse()) {
+    const item = el("li");
+    const button = el("button", event.event_type, "row-action"); button.onclick = () => detail(event, "events", button);
+    item.append(button, el("p", `${event.actor_id || "未知操作者"} · ${event.occurred_at || "时间未知"}`, "muted")); timeline.append(item);
+  }
+  $("content").append(timeline);
+}
+async function loadResources() {
+  const project = state.project;
+  if (!project) return;
+  try {
+    const resources = await api("/api/resources?project_id=" + encodeURIComponent(project));
+    if (project !== state.project) return;
+    state.resources = resources;
+    if (["conversation", "scheduler", "overview"].includes(state.section)) render();
+  } catch (_) {
+    if (project === state.project) state.resources = {strata: {status:"UNKNOWN", models:[], reason:"资源采集不可用"}};
+    if (project === state.project && ["conversation", "scheduler", "overview"].includes(state.section)) render();
+  }
+}
+function resourcePanel(snapshot) {
+  const panel = el("section", undefined, "resource-panel");
+  panel.setAttribute("aria-label", "Strata 与逻辑 Slot");
+  panel.append(el("h2", "资源 · 两个独立来源"));
+  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
+  panel.append(el("h3", "MRLC 逻辑 Slot"), el("p", "容量：" + (scheduler.capacity ?? "未知") +
+    " · 当前项目占用：" + (scheduler.project_active ?? "未知") + " · 全局占用：" + (scheduler.global_active ?? "未授权")));
+  if (scheduler.reason) panel.append(el("p", scheduler.reason, "muted"));
+  panel.append(el("p", "排队：" + (scheduler.queue?.length ?? "未知") + " · 来源：Infra Scheduler", "muted"));
+  const strata = state.resources?.strata;
+  panel.append(el("h3", "Strata 后端"), status(strata?.status || "UNKNOWN"));
+  panel.append(el("p", "实际发现模型：" + (strata?.models?.join("、") || "尚未取得")));
+  panel.append(el("p", "原生槽位：" + (strata?.native_slots?.status || "UNKNOWN") +
+    " · 占用：" + (strata?.native_slots?.occupied ?? "未知"), "muted"));
+  panel.append(el("p", strata?.reason || strata?.native_slots?.reason || "正在采集", "muted"));
+  if (strata?.collected_at) panel.append(el("p", "采集于 " + new Date(strata.collected_at).toLocaleTimeString(), "muted"));
+  panel.append(el("p", "逻辑空闲不代表 Strata 全局空闲；外部请求可能占用后端。", "muted"));
+  return panel;
+}
+function renderScheduler(snapshot) {
+  $("content").append(resourcePanel(snapshot), el("h2", "项目队列与 Lease", "section-heading"));
+  const sessions = snapshot.scheduler?.sessions || {};
+  const members = snapshot.members || [];
+  for (const session of Object.values(sessions)) {
+    const card = el("article", undefined, "slot-card");
+    const member = members.find(item => item.session_id === session.session_id);
+    card.append(el("h3", member ? member.module + " · " + member.role_id : session.session_id));
+    for (const [label, field] of [["Task State", "task_state"], ["Slot State", "slot_state"]]) {
+      const line = el("p", label + "："); line.append(status(session[field])); card.append(line);
+    }
+    const lifecycle = snapshot.sessions.find(item => item.session_id === session.session_id)?.lifecycle;
+    card.append(el("p", "Session Lifecycle：" + (lifecycle || "UNKNOWN")));
+    card.append(el("p", "Lease 开始：" + (session.lease_started ? new Date(session.lease_started * 1000).toLocaleString() : "未分配") +
+      " · Fencing：" + session.fencing_token, "muted"));
+    const button = el("button", "查看会话与调度详情"); button.onclick = () => detail(session, "scheduler", button);
+    card.append(button); $("content").append(card);
+  }
+  if (!Object.keys(sessions).length) $("content").append(el("p", "本项目尚无调度记录；这不表示后端空闲。", "muted"));
+}
+function renderConversation(snapshot) {
+  const layout = el("div", undefined, "conversation-layout");
+  const timeline = el("section", undefined, "message-timeline");
+  timeline.setAttribute("aria-label", "项目消息时间线");
+  if (!snapshot.messages?.length) timeline.append(el("h2", "与项目团队开始协作"),
+    el("p", "输入模块问题，Runtime 会按 Profile 的责任分工路由。回复为真实模型咨询，不表示已执行开发或验收。", "muted"));
+  for (const message of snapshot.messages || []) {
+    const article = el("article", undefined, "message user-message");
+    article.append(el("h3", message.actor_id + " · 用户"), el("p", message.content, "message-text"));
+    if (message.reply_to) article.append(el("p", "引用：" + message.reply_to, "muted"));
+    const meta = el("div", undefined, "record-meta");
+    meta.append(el("span", "分派给 " + message.role_id + " · " + message.route_reason, "muted"), status(message.state));
+    article.append(meta);
+    const quote = el("button", "引用回复"); quote.onclick = () => { state.reference = message.message_id; render(); $("message-input").focus(); };
+    article.append(quote);
+    if (message.state === "FAILED") {
+      const retry = el("button", "编辑后重新发送"); retry.disabled = !state.online || !!state.pending;
+      retry.onclick = () => { $("message-input").value = message.content; state.reference = message.message_id; render(); $("message-input").focus(); };
+      article.append(retry);
+    }
+    timeline.append(article);
+    if (message.reply) {
+      const reply = el("article", undefined, "message role-message");
+      const member = snapshot.members.find(item => item.role_id === message.role_id);
+      reply.append(el("h3", message.role_id + " · " + (member?.module || "负责角色")),
+        el("p", message.reply, "message-text"), el("p", "AI 生成 · 只读咨询 · 任务 " + message.task_id, "muted"));
+      const inspect = el("button", "查看真实执行记录"); inspect.onclick = () => detail(message, "messages", inspect);
+      reply.append(inspect); timeline.append(reply);
+    } else if (message.error) timeline.append(el("p", message.error, "notice"));
+  }
+  const side = el("aside", undefined, "conversation-resources");
+  const disclosure = el("details");
+  disclosure.open = window.matchMedia("(min-width: 1024px)").matches;
+  disclosure.append(el("summary", "角色与资源 · Strata " + (state.resources?.strata?.status || "UNKNOWN")));
+  disclosure.append(resourcePanel(snapshot), el("h2", "项目角色", "section-heading"));
+  for (const member of snapshot.members || []) disclosure.append(el("p", member.module + " · @" + member.role_id));
+  if (!snapshot.members?.length) disclosure.append(el("p", "发送首条消息后，从服务端 Profile 建立受管理成员。", "muted"));
+  side.append(disclosure);
+  layout.append(timeline, side); $("content").append(layout);
+}
+function renderAdmin() {
+  const dl = el("dl");
+  for (const [key, text] of [["身份", state.me.actor_id], ["项目范围", state.me.projects.join(", ")], ["权限", state.me.authority.join(", ")], ["Schema", "ui.v1"]]) {
+    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
+  } $("content").append(dl);
+}
+function renderOperations() {
+  if (!state.project) { empty("选择一个项目", "", "folder-open"); return; }
+  const actions = el("div", undefined, "operation-actions");
+  for (const [kind, label, symbol] of [["create_backup","备份 Infra","database-backup"],
+      ["export_audit","导出审计","download"], ["export_evidence","导出证据","file-down"]]) {
+    const button = el("button", label); button.append(icon(symbol));
+    const authority = {create_backup:"infra.backup",export_audit:"audit.export",export_evidence:"evidence.export"}[kind];
+    button.disabled = !state.online || !state.me.authority.includes(authority);
+    if (button.disabled) button.title = "需要权限：" + authority;
+    button.onclick = () => edit(kind, {target:"infra"}); actions.append(button);
+  }
+  $("content").append(actions); renderRecords(state.snapshot.operations || [], "operations");
+}
+async function edit(kind, row) {
+  if (!state.online || state.pending) return;
+  let snapshot = state.snapshot;
+  if (kind === "create_project" && state.project) {
+    try { snapshot = await api("/api/snapshot"); }
+    catch (error) { notice(error.message); return; }
+  }
+  state.editor = { kind, row, revision: snapshot.revision, project: kind === "create_project" ? null : state.project || null };
+  if (["create_backup", "restore_drill"].includes(kind)) {
+    try {
+      state.editor.grant = await api("/api/authorizations", {kind, project_id:state.project,
+        target:kind === "restore_drill" ? row.job_id : "infra", expected_revision:snapshot.revision});
+    } catch (error) { notice(error.message); return; }
+  }
+  const config = editors[kind];
+  $("editor-title").textContent = config.title;
+  $("editor-label").textContent = config.label;
+  $("editor-fields").replaceChildren();
+  for (const [name, label, type, options] of config.fields) {
+    const field = el(type === "select" ? "select" : "input"); field.id = "field-" + name;
+    const caption = el("label", label); caption.htmlFor = field.id;
+    field.required = true;
+    if (type === "select") for (const option of options) field.add(new Option(option, option));
+    else { field.type = type; if (type === "number") { field.min = -100; field.max = 100; field.step = 1; field.value = row?.priority ?? 0; } }
+    $("editor-fields").append(caption, field);
+  }
+  $("editor-context").textContent = row?.title || (state.snapshot.project?.name ?? "工作空间");
+  if (state.editor.grant) $("editor-context").textContent = "R3 · 整个 Infra 数据库，包含全部项目及私有领域数据。仅创建本地备份/新实例，不覆盖运行中的数据库。目标：" + state.editor.grant.target;
+  $("editor-input").value = ""; $("editor-error").textContent = "";
+  $("editor").showModal(); $("editor-input").focus();
+}
+async function submitEditor(event) {
+  event.preventDefault();
+  if (!state.online || state.pending) return;
+  const editor = state.editor;
+  const text = $("editor-input").value.trim();
+  if (!text) return;
+  const config = editors[editor.kind], parameters = {[config.main]:text};
+  for (const [name,,type] of config.fields) parameters[name] = type === "number" ? Number($("field-" + name).value) : $("field-" + name).value;
+  if (editor.kind === "answer_issue") parameters.issue_id = editor.row.issue_id;
+  if (editor.kind === "change_priority") parameters.session_id = editor.row.session_id;
+  if (editor.kind === "review_delegation") parameters.relation_id = editor.row.relation_id;
+  if (editor.kind === "send_message") parameters.reply_to = state.reference;
+  if (editor.grant) {
+    if (parameters.confirmation !== editor.grant.confirmation) {
+      $("editor-error").textContent = "目标复述不一致，操作未执行。"; return;
+    }
+    parameters.target = editor.grant.target; parameters.authorization_ref = editor.grant.authorization_ref;
+  }
+  const command = {operation_id: crypto.randomUUID(), expected_revision: editor.revision, project_id: editor.project,
+    kind: editor.kind, parameters};
+  state.pending = command; $("submit-editor").disabled = true;
+  try {
+    const receipt = await api("/api/commands", command);
+    completeReceipt(receipt);
+  } catch (error) {
+    if (error.status) {
+      state.pending = null;
+      $("editor-error").textContent = error.status === 409 ? "状态已变化，草稿已保留。同步后请再次审查并提交。" : error.message;
+      await refresh();
+      state.editor.revision = state.snapshot?.revision;
+    } else {
+      $("editor-error").textContent = "提交结果未知，正在按原操作编号对账。";
+      await reconcile();
+    }
+  } finally { $("submit-editor").disabled = !state.online || !!state.pending; }
+}
+function completeReceipt(receipt) {
+  const kind = state.pending?.kind; state.pending = null;
+  if (kind?.startsWith("export_")) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(receipt.result, null, 2)], {type:"application/json"}));
+    const link = el("a"); link.href = url; link.download = kind + ".json"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  $("editor").close();
+  if (kind === "send_message") { $("message-input").value = ""; state.reference = null; }
+  if (kind === "create_project") navigate("conversation", receipt.project_id);
+  else refresh();
+}
+async function reconcile() {
+  if (!state.pending) return;
+  try { completeReceipt(await api("/api/operations/" + encodeURIComponent(state.pending.operation_id))); }
+  catch (error) {
+    if (error.status === 404) {
+      // A receipt may still be committing. Keep the original ID and reconcile on the next sync.
+      notice("操作尚未查到，保留原操作编号等待对账：" + state.pending.operation_id);
+    } else notice("结果未知，暂时禁止再次提交。同步后继续对账。");
+  }
+}
+function logoutLocal() {
+  state.me = null; state.snapshot = null; ++state.epoch;
+  if (state.stream) state.stream.close(); state.stream = null;
+  $("workspace").hidden = true; $("login").hidden = false;
+  $("editor").close(); $("token").value = "";
+}
+async function boot() {
+  try { state.me = await api("/api/me"); $("actor").textContent = state.me.actor_id;
+    $("login").hidden = true; $("workspace").hidden = false; route(); }
+  catch (_) { logoutLocal(); } icons();
+}
+$("login-form").onsubmit = async event => { event.preventDefault(); $("login-error").textContent = "";
+  try { await api("/api/login", {token: $("token").value}); $("token").value = ""; await boot(); }
+  catch (error) { $("login-error").textContent = error.message; } };
+$("logout").onclick = async () => { try { await api("/api/logout", {}); logoutLocal(); } catch (error) { notice(error.message); } };
+$("refresh").onclick = async () => { await refresh(true); await reconcile(); };
+$("debug-toggle").onclick = () => {
+  state.debug = !state.debug;
+  $("debug-toggle").setAttribute("aria-pressed", String(state.debug));
+  $("debug-notice").hidden = !state.debug;
+  if (state.selected && !$("inspector").hidden) detail(state.selected.row, state.selected.section, state.lastFocus);
+};
+$("menu").onclick = () => $("sidebar").classList.toggle("open");
+$("project-select").onchange = event => navigate(event.target.value ? "conversation" : "projects", event.target.value);
+$("message-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!state.online || state.pending || !state.me.authority.includes("conversation.send")) return;
+  const content = $("message-input").value.trim();
+  if (!content) return;
+  const command = {operation_id: crypto.randomUUID(), expected_revision: state.snapshot.revision,
+    project_id: state.project, kind:"send_message", parameters:{content, reply_to:state.reference}};
+  state.pending = command; connected(state.online);
+  try { completeReceipt(await api("/api/commands", command)); }
+  catch (error) {
+    if (error.status) {
+      state.pending = null;
+      await refresh();
+      notice(error.status === 409 ? "状态已变化，消息草稿已保留。审查后重新发送。" : error.message);
+    } else { notice("发送结果未知，保留原操作编号等待对账。"); await reconcile(); }
+  }
+  connected(state.online);
+};
+$("clear-reference").onclick = () => { state.reference = null; render(); };
+$("palette-input").oninput = event => renderPalette(event.target.value);
+$("filter").oninput = event => { state.filter = event.target.value; const p = new URLSearchParams(location.hash.slice(1)); p.set("filter", state.filter); history.replaceState(null, "", "#" + p); render(); };
+$("create").onclick = () => edit(state.section === "projects" ? "create_project" : state.section === "sessions" ? "create_session" : "create_task");
+$("close-detail").onclick = () => { $("inspector").hidden = true; if (state.lastFocus?.isConnected) state.lastFocus.focus(); };
+$("cancel-editor").onclick = $("cancel-action").onclick = () => $("editor").close();
+$("editor-form").onsubmit = submitEditor;
+window.addEventListener("hashchange", route);
+window.addEventListener("online", async () => { await refresh(true); await reconcile(); });
+window.addEventListener("offline", () => connected(false));
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (state.stream) state.stream.close(); state.stream = null; connected(false); } else refresh(true); });
+window.addEventListener("keydown", event => { if (event.key === "Escape" && !$("editor").open) { $("sidebar").classList.remove("open"); $("inspector").hidden = true; } });
+window.addEventListener("keydown", event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault(); renderPalette(); $("palette").showModal(); $("palette-input").focus();
+  }
+});
+// Network recovery does not always produce a browser online event (for example,
+// a reverse proxy restarting while the network interface remains connected).
+setInterval(async () => {
+  if (state.me && !state.online && !document.hidden) {
+    await refresh(true);
+    if (state.online) await reconcile();
+  }
+}, 3000);
+setInterval(() => { if (state.me && !document.hidden && state.online) loadResources(); }, 10000);
+boot();

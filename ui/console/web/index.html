@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>MRLC · 工作台</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/lucide.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至工作区</a>
+  <section id="login" class="login" aria-labelledby="login-title">
+    <img src="/mark.svg" alt="" width="48" height="48">
+    <p class="eyebrow">UNIFIED AGENT WORKSPACE</p>
+    <h1 id="login-title">MRLC</h1>
+    <p class="muted">登录工作台</p>
+    <form id="login-form">
+      <label for="token">工作台访问凭据</label>
+      <input id="token" type="password" autocomplete="current-password" required>
+      <p id="login-error" class="error" role="alert"></p>
+      <button class="primary" type="submit">登录 <i data-lucide="arrow-right"></i></button>
+    </form>
+  </section>
+  <div id="workspace" hidden>
+    <header class="topbar">
+      <button id="menu" class="icon mobile-only" aria-label="打开导航" title="导航"><i data-lucide="menu"></i></button>
+      <a class="brand" href="#"><img src="/mark.svg" alt="" width="28" height="28">MRLC <span>工作台</span></a>
+      <div class="topright"><span id="connection" class="connection">正在同步</span><span id="actor" class="muted"></span>
+        <button id="debug-toggle" class="icon" title="Debug 模式" aria-label="Debug 模式" aria-pressed="false"><i data-lucide="bug"></i></button>
+        <button id="refresh" class="icon" title="同步" aria-label="同步"><i data-lucide="refresh-cw"></i></button>
+        <button id="logout" class="icon" title="退出登录" aria-label="退出登录"><i data-lucide="log-out"></i></button>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="sidebar" class="sidebar" aria-label="工作台导航">
+        <label class="section-label" for="project-select">当前项目</label>
+        <select id="project-select"><option value="">所有项目</option></select>
+        <nav id="navigation"></nav>
+        <div class="sidebar-foot"><span class="section-label">INFRA / 唯一真源</span><span id="sync-time" class="muted">尚未取得快照</span></div>
+      </aside>
+      <main id="main" tabindex="-1">
+        <p id="debug-notice" class="notice" role="status" hidden>Debug Mode exposes infrastructure details. Secrets remain redacted.</p>
+        <div id="notice" class="notice" role="status" hidden></div>
+        <div class="page-heading"><div><p id="breadcrumb" class="eyebrow">WORKSPACE</p><h1 id="page-title">项目</h1></div>
+          <button id="create" class="primary" hidden><i data-lucide="plus"></i><span>新建项目</span></button>
+        </div>
+        <div class="view-toolbar"><label class="search"><i data-lucide="search"></i><input id="filter" type="search" placeholder="筛选当前列表" aria-label="筛选当前列表"></label><span id="result-count" class="muted"></span></div>
+        <div id="content"></div>
+        <form id="message-form" class="message-composer" hidden>
+          <label for="message-input">发送给项目负责角色</label>
+          <p id="message-context" class="muted">自动按模块分派；也可使用 @角色ID。消息不授予工具执行权限。</p>
+          <textarea id="message-input" rows="3" maxlength="4000" required placeholder="描述需求、问题或反馈…"></textarea>
+          <div class="dialog-actions"><button id="clear-reference" type="button" hidden>取消引用</button><button id="send-message" type="submit" class="primary">发送消息</button></div>
+        </form>
+      </main>
+      <aside id="inspector" class="inspector" aria-label="对象详情" hidden>
+        <div class="inspector-heading"><h2>详情</h2><button id="close-detail" class="icon" title="关闭详情" aria-label="关闭详情"><i data-lucide="x"></i></button></div>
+        <div id="detail"></div>
+      </aside>
+    </div>
+    <nav id="bottom-nav" class="bottom-nav" aria-label="快捷导航"></nav>
+  </div>
+  <dialog id="palette" aria-labelledby="palette-title">
+    <form method="dialog" class="palette-form">
+      <div class="dialog-heading"><h2 id="palette-title">快速导航</h2><button class="icon" value="cancel" aria-label="关闭快速导航">×</button></div>
+      <label for="palette-input">安全导航与只读页面</label>
+      <input id="palette-input" type="search" placeholder="搜索项目、调度、待决策…">
+      <div id="palette-results" class="palette-results"></div>
+    </form>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <div class="dialog-heading"><h2 id="editor-title">新建项目</h2><button type="button" id="cancel-editor" class="icon" aria-label="取消" title="取消"><i data-lucide="x"></i></button></div>
+      <p id="editor-context" class="muted"></p>
+      <label id="editor-label" for="editor-input">名称</label>
+      <textarea id="editor-input" rows="3" maxlength="4000" required aria-describedby="editor-error"></textarea>
+      <div id="editor-fields"></div>
+      <p id="editor-error" class="error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="cancel-action">取消</button><button type="submit" class="primary" id="submit-editor"><i data-lucide="check"></i>提交</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
