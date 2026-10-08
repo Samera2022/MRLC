@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,8 +14,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scripts.verify_completion import scan_secrets
+from scripts.verify_cutover import scan_legacy_paths
+
 
 ROOT = Path(__file__).resolve().parents[1]
+PRODUCTION_ROOTS = ("infra", "runtime", "gateway", "adapters", "plugins", "ui", "operations")
+MOCK_PATTERNS = (
+    re.compile(r"\bfrom\s+unittest\.mock\b"),
+    re.compile(r"\b(?:MagicMock|Mock)\s*\("),
+    re.compile(r"\bclass\s+Fake[A-Z]\w*"),
+)
 
 
 def _display_path(path: Path) -> str:
@@ -21,6 +32,73 @@ def _display_path(path: Path) -> str:
         return str(path.resolve().relative_to(ROOT.resolve())) or "."
     except ValueError:
         return str(path)
+
+
+def find_open_project_bank_issues(path: Path) -> list[str]:
+    if not path.is_file():
+        return ["project bank issue registry is missing"]
+    open_issues: list[str] = []
+    for block in path.read_text().split("\n## ")[1:]:
+        lines = block.splitlines()
+        if lines and any(line.strip() == "- 状态：OPEN" for line in lines):
+            open_issues.append(lines[0].strip())
+    return open_issues
+
+
+def scan_critical_mocks(root: Path) -> list[str]:
+    findings: list[str] = []
+    for relative_root in PRODUCTION_ROOTS:
+        scan_root = root / relative_root
+        if not scan_root.exists():
+            continue
+        for path in scan_root.rglob("*"):
+            if not path.is_file() or any(
+                part in {"__pycache__", "node_modules", "target"} for part in path.parts
+            ):
+                continue
+            relative = path.relative_to(root)
+            if "mock" in path.name.lower() or "fake" in path.name.lower():
+                findings.append(f"critical mock path: {relative}")
+                continue
+            if path.suffix not in {".py", ".js", ".mjs", ".ts", ".tsx", ".rs"}:
+                continue
+            content = path.read_text(errors="ignore")
+            if any(pattern.search(content) for pattern in MOCK_PATTERNS):
+                findings.append(f"critical mock implementation: {relative}")
+    return findings
+
+
+def run_static_acceptance_audit(root: Path) -> dict[str, Any]:
+    open_issues = find_open_project_bank_issues(root / "bank/未决.md")
+    legacy_or_stubs = scan_legacy_paths(root)
+    critical_mocks = scan_critical_mocks(root)
+    secrets = scan_secrets(root)
+    return {
+        "status": "PASS"
+        if not any((open_issues, legacy_or_stubs, critical_mocks, secrets))
+        else "FAIL",
+        "open_project_bank_issues": open_issues,
+        "legacy_or_critical_stubs": legacy_or_stubs,
+        "critical_mocks": critical_mocks,
+        "secret_findings": secrets,
+    }
+
+
+def refresh_manifest_hashes(manifest: dict[str, Any]) -> None:
+    requirements = manifest.get("requirements", {})
+    if not isinstance(requirements, dict):
+        return
+    for entry in requirements.values():
+        if not isinstance(entry, dict):
+            continue
+        refs = entry.get("evidence", [])
+        if not isinstance(refs, list):
+            continue
+        entry["sha256"] = {
+            ref: hashlib.sha256((ROOT / ref).read_bytes()).hexdigest()
+            for ref in refs
+            if isinstance(ref, str) and (ROOT / ref).is_file()
+        }
 
 
 def _run(command: list[str], *, environment: dict[str, str] | None = None) -> dict[str, Any]:
@@ -204,11 +282,19 @@ def refresh_final_acceptance(*, ccr_api_key: str | None = None) -> Path:
             "cutover": _run([str(ROOT / "scripts/verify-cutover")]),
         }
 
+    static_audit = run_static_acceptance_audit(ROOT)
     versions = collect_versions()
     dirty_components = [
         name for name, item in versions["components"].items() if item.get("dirty")
     ]
     failures = list(dependency_failures)
+    failures.extend(
+        f"open project bank issue: {item}"
+        for item in static_audit["open_project_bank_issues"]
+    )
+    failures.extend(static_audit["legacy_or_critical_stubs"])
+    failures.extend(static_audit["critical_mocks"])
+    failures.extend(static_audit["secret_findings"])
     failures.extend(name for name, item in services.items() if item.get("status") != "PASS")
     failures.extend(name for name, item in commands.items() if item.get("status") != "PASS")
     failures.extend(f"dirty component: {name}" for name in dirty_components)
@@ -220,11 +306,12 @@ def refresh_final_acceptance(*, ccr_api_key: str | None = None) -> Path:
         "requirements": ["R-034", "R-035", "R-036"],
         "environment": {
             "kind": "real-isolated-acceptance",
-            "critical_mocks": [],
+            "critical_mocks": static_audit["critical_mocks"],
             "temporary_database": True,
             "services": services,
         },
         "commands": commands,
+        "static_audit": static_audit,
         "dependency_evidence": evidence,
         "versions": versions,
         "failures": failures,
@@ -252,6 +339,7 @@ def refresh_final_acceptance(*, ccr_api_key: str | None = None) -> Path:
         manifest["requirements"][requirement]["evidence"] = [
             "completion-evidence/gates/g12-final-acceptance.json"
         ]
+    refresh_manifest_hashes(manifest)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     (ROOT / "completion-evidence/final_acceptance.md").write_text(
         "# MRLC PRD v2.0 Final Acceptance\n\n"

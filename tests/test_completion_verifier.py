@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,7 +16,15 @@ def _write_manifest(root: Path, *, gate_status: str = "PASS") -> None:
         "commit": "abc123",
         "gates": {f"G{i}": "PASS" for i in range(13)},
         "requirements": {
-            f"R-{i:03d}": {"gate": "G0", "evidence": ["completion-evidence/gates/g0.json"]}
+            f"R-{i:03d}": {
+                "gate": "G0",
+                "evidence": ["completion-evidence/gates/g0.json"],
+                "sha256": {
+                    "completion-evidence/gates/g0.json": hashlib.sha256(
+                        evidence.read_bytes()
+                    ).hexdigest()
+                },
+            }
             for i in range(1, 37)
         },
     }
@@ -47,6 +56,18 @@ def test_audit_reports_missing_manifest_as_in_progress(tmp_path: Path) -> None:
 
     assert result.status == "IN_PROGRESS"
     assert "completion-evidence/manifest.json is missing" in result.failures
+
+
+def test_audit_rejects_missing_evidence_hash(tmp_path: Path) -> None:
+    _write_manifest(tmp_path)
+    path = tmp_path / "completion-evidence" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["requirements"]["R-001"].pop("sha256")
+    path.write_text(json.dumps(manifest))
+
+    result = audit_completion(tmp_path)
+
+    assert any("evidence hash is missing" in failure for failure in result.failures)
 
 
 def test_audit_rejects_secret_canary_in_release_scope(tmp_path: Path) -> None:

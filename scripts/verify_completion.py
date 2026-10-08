@@ -71,7 +71,7 @@ def audit_completion(root: Path) -> AuditResult:
         for ref in refs:
             _verify_evidence(root, requirement, ref, entry, failures)
 
-    failures.extend(_scan_secrets(root))
+    failures.extend(scan_secrets(root))
 
     if any("BLOCKED_EXTERNAL" in failure for failure in failures):
         status = "BLOCKED_EXTERNAL"
@@ -82,7 +82,7 @@ def audit_completion(root: Path) -> AuditResult:
     return AuditResult(status, tuple(failures), tuple(passed_gates))
 
 
-def _scan_secrets(root: Path) -> list[str]:
+def scan_secrets(root: Path) -> list[str]:
     failures: list[str] = []
     for relative_root in SCAN_ROOTS:
         scan_root = root / relative_root
@@ -116,7 +116,9 @@ def _verify_evidence(
         return
     digest_map = manifest_entry.get("sha256", {})
     expected = digest_map.get(ref) if isinstance(digest_map, dict) else None
-    if expected is not None:
+    if not isinstance(expected, str) or not expected:
+        failures.append(f"{requirement} evidence hash is missing: {ref}")
+    else:
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != expected:
             failures.append(f"{requirement} evidence hash mismatch: {ref}")

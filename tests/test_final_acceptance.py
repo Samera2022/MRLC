@@ -3,7 +3,11 @@ from __future__ import annotations
 import json
 
 from scripts import final_acceptance
-from scripts.final_acceptance import validate_real_dependency_evidence
+from scripts.final_acceptance import (
+    find_open_project_bank_issues,
+    run_static_acceptance_audit,
+    validate_real_dependency_evidence,
+)
 
 
 def _evidence() -> dict[str, dict[str, object]]:
@@ -51,3 +55,23 @@ def test_final_acceptance_cli_returns_success_only_for_pass(
 
 def test_final_acceptance_uses_running_python_interpreter() -> None:
     assert final_acceptance.sys.executable
+
+
+def test_project_bank_open_issues_block_final_acceptance(tmp_path) -> None:
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    issues = bank / "未决.md"
+    issues.write_text("# Issues\n\n## ISS-1: open\n\n- 状态：OPEN\n")
+
+    assert find_open_project_bank_issues(issues) == ["ISS-1: open"]
+    assert run_static_acceptance_audit(tmp_path)["status"] == "FAIL"
+
+
+def test_static_acceptance_audit_passes_without_open_or_critical_paths(tmp_path) -> None:
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    (bank / "未决.md").write_text(
+        "# Issues\n\n## ISS-1: closed\n\n- 状态：RESOLVED\n"
+    )
+
+    assert run_static_acceptance_audit(tmp_path)["status"] == "PASS"

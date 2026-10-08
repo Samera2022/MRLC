@@ -22,207 +22,305 @@
       "gate": "G1",
       "evidence": [
         "completion-evidence/gates/g1-infra-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g1-infra-regression.json": "f540e2dd359dffc399431082ba36817582e52d67ed127be64290ceece10bb34d"
+      }
     },
     "R-002": {
       "gate": "G1",
       "evidence": [
         "completion-evidence/gates/g1-infra-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g1-infra-regression.json": "f540e2dd359dffc399431082ba36817582e52d67ed127be64290ceece10bb34d"
+      }
     },
     "R-003": {
       "gate": "G2",
       "evidence": [
         "completion-evidence/gates/g2-consistency-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+      }
     },
     "R-004": {
       "gate": "G2",
       "evidence": [
         "completion-evidence/gates/g2-consistency-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+      }
     },
     "R-005": {
       "gate": "G2",
       "evidence": [
         "completion-evidence/gates/g2-consistency-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+      }
     },
     "R-006": {
       "gate": "G2",
       "evidence": [
         "completion-evidence/gates/g2-consistency-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+      }
     },
     "R-007": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-008": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-009": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-010": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-011": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-012": {
       "gate": "G3",
       "evidence": [
         "completion-evidence/gates/g3-provider-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g3-provider-regression.json": "1a81258193b7d44ce5bcc955ad4be5b69cce56399200fde3510c9145dbccf822"
+      }
     },
     "R-013": {
       "gate": "G4",
       "evidence": [
         "completion-evidence/gates/g4-worker-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+      }
     },
     "R-014": {
       "gate": "G4",
       "evidence": [
         "completion-evidence/gates/g4-worker-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+      }
     },
     "R-015": {
       "gate": "G4",
       "evidence": [
         "completion-evidence/gates/g4-worker-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+      }
     },
     "R-016": {
       "gate": "G4",
       "evidence": [
         "completion-evidence/gates/g4-worker-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+      }
     },
     "R-017": {
       "gate": "G5",
       "evidence": [
         "completion-evidence/gates/g5-runtime-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g5-runtime-regression.json": "8c9611daa41c00242d59841430eb32541421321c2ceb96d835f38101a2f390a1"
+      }
     },
     "R-018": {
       "gate": "G5",
       "evidence": [
         "completion-evidence/gates/g5-runtime-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g5-runtime-regression.json": "8c9611daa41c00242d59841430eb32541421321c2ceb96d835f38101a2f390a1"
+      }
     },
     "R-019": {
       "gate": "G5",
       "evidence": [
         "completion-evidence/gates/g5-runtime-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g5-runtime-regression.json": "8c9611daa41c00242d59841430eb32541421321c2ceb96d835f38101a2f390a1"
+      }
     },
     "R-020": {
       "gate": "G5",
       "evidence": [
         "completion-evidence/gates/g5-runtime-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g5-runtime-regression.json": "8c9611daa41c00242d59841430eb32541421321c2ceb96d835f38101a2f390a1"
+      }
     },
     "R-021": {
       "gate": "G6",
       "evidence": [
         "completion-evidence/gates/g6-dev-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g6-dev-regression.json": "0079dc5796936fcaf635ca1cde8d593e4b391a858c9e92f77ca6ed289f83677d"
+      }
     },
     "R-022": {
       "gate": "G7",
       "evidence": [
         "completion-evidence/gates/g7-a2cm-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g7-a2cm-regression.json": "7dc1dae5ac85fa52593c95c8e581354d08019a25c868b51115932e8ef2846b91"
+      }
     },
     "R-023": {
       "gate": "G7",
       "evidence": [
         "completion-evidence/gates/g7-a2cm-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g7-a2cm-regression.json": "7dc1dae5ac85fa52593c95c8e581354d08019a25c868b51115932e8ef2846b91"
+      }
     },
     "R-024": {
       "gate": "G7",
       "evidence": [
         "completion-evidence/gates/g7-a2cm-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g7-a2cm-regression.json": "7dc1dae5ac85fa52593c95c8e581354d08019a25c868b51115932e8ef2846b91"
+      }
     },
     "R-025": {
       "gate": "G7",
       "evidence": [
         "completion-evidence/gates/g7-a2cm-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g7-a2cm-regression.json": "7dc1dae5ac85fa52593c95c8e581354d08019a25c868b51115932e8ef2846b91"
+      }
     },
     "R-026": {
       "gate": "G8",
       "evidence": [
         "completion-evidence/gates/g8-control-plane-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g8-control-plane-regression.json": "c3c548401129a69379b7385b4563bbba98c8ce265caf86f767ae2508fe3684d3"
+      }
     },
     "R-027": {
       "gate": "G8",
       "evidence": [
         "completion-evidence/gates/g8-control-plane-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g8-control-plane-regression.json": "c3c548401129a69379b7385b4563bbba98c8ce265caf86f767ae2508fe3684d3"
+      }
     },
     "R-028": {
       "gate": "G8",
       "evidence": [
         "completion-evidence/gates/g8-control-plane-regression.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/gates/g8-control-plane-regression.json": "c3c548401129a69379b7385b4563bbba98c8ce265caf86f767ae2508fe3684d3"
+      }
     },
     "R-029": {
       "gate": "G9",
       "evidence": [
         "completion-evidence/contracts/g9-cross-repo-contracts.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/contracts/g9-cross-repo-contracts.json": "50440e1da7d52484f815dcd8febc04c524c4395598163794f6a1aa1cb882a2a0"
+      }
     },
     "R-030": {
       "gate": "G10",
       "evidence": [
         "completion-evidence/migration/g10-legacy-removal.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/migration/g10-legacy-removal.json": "41c8af819d0034385ee4aefa427946d208ac02ebca93e0ebdecf2a823ee19114"
+      }
     },
     "R-031": {
       "gate": "G11",
       "evidence": [
         "completion-evidence/recovery/g11-backup-restore-slice.json"
-      ]
+      ],
+      "sha256": {
+        "completion-evidence/recovery/g11-backup-restore-slice.json": "53e5d0118b054e22b54aaad82371ef23ba6869600dc981610e28e944f4b44ce1"
+      }
     },
     "R-032": {
       "gate": "G11",
-      "evidence": []
+      "evidence": [],
+      "sha256": {}
     },
     "R-033": {
       "gate": "G11",
-      "evidence": []
+      "evidence": [],
+      "sha256": {}
     },
     "R-034": {
       "gate": "G12",
-      "evidence": []
+      "evidence": [],
+      "sha256": {}
     },
     "R-035": {
       "gate": "G12",
-      "evidence": []
+      "evidence": [],
+      "sha256": {}
     },
     "R-036": {
       "gate": "G12",
-      "evidence": []
+      "evidence": [],
+      "sha256": {}
     }
   }
 }
