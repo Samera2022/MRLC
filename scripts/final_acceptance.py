@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.verify_completion import scan_secrets
 from scripts.verify_cutover import scan_legacy_paths
+from infra.endpoints import ccr_base_url, strata_url
 
 
 PRODUCTION_ROOTS = ("infra", "runtime", "gateway", "adapters", "plugins", "ui", "operations")
@@ -256,9 +257,9 @@ def refresh_final_acceptance(*, ccr_api_key: str | None = None) -> Path:
         except Exception as error:
             services["infra"] = {"status": "FAIL", "error": str(error)}
         for name, url, auth in (
-            ("ccr", "http://127.0.0.1:3456/health", None),
-            ("ccr_models", "http://127.0.0.1:3456/v1/models", token),
-            ("strata", "http://192.168.50.2:18203/health", None),
+            ("ccr", f"{ccr_base_url()}/health", None),
+            ("ccr_models", f"{ccr_base_url()}/v1/models", token),
+            ("strata", f"{strata_url()}/health", None),
         ):
             try:
                 services[name] = {"status": "PASS", "url": url, "payload": _probe_json(url, token=auth)}

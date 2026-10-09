@@ -13,11 +13,13 @@ from pathlib import Path
 from typing import Any
 
 
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider
+from infra.endpoints import strata_url
 from infra.continuity import ContinuityStore
 from infra.scheduler import Scheduler
 from infra.sessions import SessionRegistry, SessionSpec
@@ -218,7 +220,7 @@ def verify(*, strata_url: str, output: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify MRLC G5 Runtime")
-    parser.add_argument("--strata-url", default=os.environ.get("MRLC_STRATA_URL", "http://192.168.50.2:18203"))
+    parser.add_argument("--strata-url", default=strata_url())
     parser.add_argument("--output", type=Path, default=ROOT / "completion-evidence/gates/g5-runtime-regression.json")
     args = parser.parse_args()
     try:

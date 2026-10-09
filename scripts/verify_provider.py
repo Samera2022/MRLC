@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.model_gateway import ModelGateway, ModelRequest
+from infra.endpoints import strata_url as default_strata_url
 from scripts.writer_audit import audit_writers
 
 
@@ -277,7 +278,7 @@ def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify MRLC G3 Provider Gateway")
-    parser.add_argument("--strata-url", default=os.environ.get("MRLC_STRATA_URL", "http://192.168.50.2:18203"))
+    parser.add_argument("--strata-url", default=default_strata_url())
     parser.add_argument("--ccr-url", default=os.environ.get("MRLC_CCR_BASE_URL", "http://127.0.0.1:3456"))
     parser.add_argument("--ccr-api-key-env", default="CCR_API_KEY")
     parser.add_argument("--output", type=Path, default=ROOT / "completion-evidence/gates/g3-provider-regression.json")

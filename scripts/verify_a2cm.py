@@ -10,18 +10,20 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.a2cm_plugin import A2CMPlugin, DecisionPacket, Observation, RolloverState
 from infra.continuity import ContinuityStore
+from infra.endpoints import strata_url as default_strata_url
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.memory import EvidenceItem, MemoryItem, MemoryStore
 from infra.retrieval.pipeline import RetrievalDocument, RetrievalPipeline
 from infra.scheduler import Scheduler, SessionMeta
 from infra.sessions import SessionRegistry, SessionSpec
 from runtime.rollover import RuntimeRolloverService
-
-
-ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED_SCENARIOS = (
     "history_cross_session_retrieval", "fast_need_judge", "temporal_expiry", "disputed_evidence",
@@ -205,7 +207,7 @@ def build_evidence(
         scenarios = run_a2cm_scenarios(workdir)
         model_trace = _real_model_trace(
             workdir,
-            strata_url or os.environ.get("MRLC_STRATA_URL", "http://192.168.50.2:18203"),
+            strata_url or default_strata_url(),
         ) if user_entrypoint else {"status": "NOT_RUN"}
     live_workers = all(
         (root / relative).is_file()
@@ -239,7 +241,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify MRLC G7 A2CM scenarios")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "completion-evidence/gates/g7-a2cm-regression.json")
     parser.add_argument("--user-entrypoint", action="store_true")
-    parser.add_argument("--strata-url", default=os.environ.get("MRLC_STRATA_URL", "http://192.168.50.2:18203"))
+    parser.add_argument("--strata-url", default=default_strata_url())
     args = parser.parse_args()
     path = build_evidence(args.output.resolve(), user_entrypoint=args.user_entrypoint, strata_url=args.strata_url)
     payload = json.loads(path.read_text())
