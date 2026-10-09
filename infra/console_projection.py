@@ -48,6 +48,71 @@ class ConsoleModel:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self.infra = EventedInfra(database_path)
+        self._initialize_domain_schema()
+
+    def _initialize_domain_schema(self) -> None:
+        # Frontier and Runtime own these tables, but a console read must not depend on
+        # which service happened to start first. Creating the schema here keeps the
+        # projection honest: an empty domain reads as empty, not as unavailable.
+        with self.connect() as connection:
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS runtime_delegations (
+                    relation_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    parent_task_id TEXT NOT NULL,
+                    owner_session_id TEXT NOT NULL,
+                    executor_session_id TEXT NOT NULL,
+                    relation_type TEXT NOT NULL,
+                    return_contract TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    result TEXT
+                );
+                CREATE TABLE IF NOT EXISTS frontier_requests (
+                    request_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    owner_session_id TEXT NOT NULL,
+                    task_owner_session_id TEXT NOT NULL,
+                    child_session_id TEXT,
+                    advice TEXT,
+                    return_contract TEXT,
+                    review_state TEXT NOT NULL,
+                    budget_used INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS artifacts (
+                    artifact_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    media_type TEXT NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    content BLOB NOT NULL,
+                    sensitivity TEXT NOT NULL DEFAULT 'project'
+                );
+                CREATE TABLE IF NOT EXISTS memories (
+                    memory_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    role_scope TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    source_event_refs TEXT NOT NULL,
+                    valid_from TEXT NOT NULL,
+                    valid_to TEXT,
+                    confidence REAL NOT NULL,
+                    status TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS gateway_invocations (
+                    idempotency_key TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    invocation_id TEXT NOT NULL,
+                    fallback_reason TEXT,
+                    status TEXT NOT NULL DEFAULT 'COMPLETED',
+                    provider_request_id TEXT,
+                    usage_input INTEGER NOT NULL DEFAULT 0,
+                    usage_output INTEGER NOT NULL DEFAULT 0
+                );
+            """)
 
     def connect(self):
         connection = sqlite3.connect(self.database_path, timeout=30)
