@@ -1,18 +1,50 @@
 import pytest
 
-from infra.frontier import FrontierMode, FrontierPolicy, FrontierService, FrontierRequest
+from infra.frontier import (
+    FrontierAdvisorUnavailable,
+    FrontierMode,
+    FrontierPolicy,
+    FrontierRequest,
+    FrontierService,
+)
+
+
+def consult_service(**kwargs) -> FrontierService:
+    return FrontierService(
+        FrontierPolicy(allow_delegation=False, budget=10),
+        advisor=lambda request: f"advisor answer for {request.capability}",
+        **kwargs,
+    )
 
 
 def test_consult_preserves_owner_and_returns_advice() -> None:
-    service = FrontierService(FrontierPolicy(allow_delegation=False, budget=10))
-    result = service.execute(
+    result = consult_service().execute(
         FrontierRequest("prj_one", "tsk_parent", "ses_owner", "deep_reasoning", FrontierMode.CONSULT, 2)
     )
 
     assert result.mode is FrontierMode.CONSULT
     assert result.owner_session_id == "ses_owner"
     assert result.child_session_id is None
-    assert result.advice is not None
+    assert result.advice == "advisor answer for deep_reasoning"
+
+
+def test_consult_without_bound_advisor_is_not_fabricated() -> None:
+    service = FrontierService(FrontierPolicy(allow_delegation=False, budget=10))
+
+    with pytest.raises(FrontierAdvisorUnavailable, match="requires a bound advisor"):
+        service.execute(
+            FrontierRequest("prj_one", "tsk_parent", "ses_owner", "deep_reasoning", FrontierMode.CONSULT, 2)
+        )
+
+
+def test_consult_rejects_blank_advisor_output() -> None:
+    service = FrontierService(FrontierPolicy(allow_delegation=False, budget=10),
+                              advisor=lambda request: "   ")
+
+    with pytest.raises(FrontierAdvisorUnavailable, match="returned no advice"):
+        service.execute(
+            FrontierRequest("prj_one", "tsk_parent", "ses_owner", "deep_reasoning", FrontierMode.CONSULT, 2)
+        )
 
 
 def test_delegation_is_rejected_when_global_switch_is_off() -> None:

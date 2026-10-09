@@ -29,7 +29,8 @@ def test_gt01_project_session_and_idempotent_event(tmp_path) -> None:
 
 
 def test_gt04_consult_preserves_owner_without_child() -> None:
-    service = FrontierService(FrontierPolicy(allow_delegation=False, budget=2))
+    service = FrontierService(FrontierPolicy(allow_delegation=False, budget=2),
+                         advisor=lambda request: f"advisor:{request.capability}")
     result = service.execute(
         FrontierRequest("prj-1", "tsk-1", "ses-owner", "research", FrontierMode.CONSULT, 1)
     )

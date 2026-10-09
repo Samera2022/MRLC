@@ -102,7 +102,8 @@ def run_dev_scenarios(root: Path, workdir: Path) -> dict[str, dict[str, object]]
         assert coordination.review(child.child_id, "ses-engineer", "ACCEPT").state == "ACCEPTED"
 
     def consult_integrate() -> None:
-        service = FrontierService(FrontierPolicy(allow_delegation=True, budget=10), database)
+        service = FrontierService(FrontierPolicy(allow_delegation=True, budget=10), database,
+                        advisor=lambda request: f"advisor:{request.capability}")
         result = service.execute(FrontierRequest("prj-g6", "tsk-consult", "ses-engineer", "logging", FrontierMode.CONSULT, 2))
         assert result.advice and result.review_state == "ADVICE_RETURNED"
 

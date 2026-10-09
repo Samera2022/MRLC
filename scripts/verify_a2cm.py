@@ -81,7 +81,8 @@ def run_a2cm_scenarios(workdir: Path) -> dict[str, dict[str, object]]:
         assert promoted.status == "PROMOTED" and promoted.reviewer == "primary" and promoted.evidence_refs
 
     def consult() -> None:
-        service = FrontierService(FrontierPolicy(True, 10), workdir / "frontier.sqlite3")
+        service = FrontierService(FrontierPolicy(True, 10), workdir / "frontier.sqlite3",
+                        advisor=lambda request: f"advisor:{request.capability}")
         result = service.execute(FrontierRequest("prj-g7", "tsk", "ses-primary", "belief", FrontierMode.CONSULT, 2))
         assert result.advice and result.child_session_id is None
 

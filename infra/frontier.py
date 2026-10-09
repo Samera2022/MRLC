@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import StrEnum
 import sqlite3
+from typing import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -10,6 +11,10 @@ from uuid import uuid4
 class FrontierMode(StrEnum):
     CONSULT = "CONSULT"
     DELEGATE = "DELEGATE"
+
+
+class FrontierAdvisorUnavailable(RuntimeError):
+    """Raised when a CONSULT request cannot be answered by a real frontier advisor."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,9 +50,11 @@ class FrontierResult:
 
 
 class FrontierService:
-    def __init__(self, policy: FrontierPolicy, database_path: str | Path | None = None) -> None:
+    def __init__(self, policy: FrontierPolicy, database_path: str | Path | None = None,
+                 advisor: Callable[[FrontierRequest], str] | None = None) -> None:
         self.policy = policy
         self._database_path = str(database_path) if database_path is not None else None
+        self._advisor = advisor
         self._requests: dict[str, FrontierResult] = {}
         if self._database_path is not None:
             self._initialize_persistence()
@@ -55,6 +62,14 @@ class FrontierService:
 
     def execute(self, request: FrontierRequest) -> FrontierResult:
         if request.mode is FrontierMode.CONSULT:
+            # Without a bound advisor there is no real frontier answer. Returning an
+            # unexecuted request is honest; synthesizing placeholder text is not.
+            if self._advisor is None:
+                raise FrontierAdvisorUnavailable(
+                    "frontier CONSULT requires a bound advisor; no advice was generated")
+            advice = self._advisor(request)
+            if not isinstance(advice, str) or not advice.strip():
+                raise FrontierAdvisorUnavailable("frontier advisor returned no advice")
             result = FrontierResult(
                 request_id=f"inv_{uuid4().hex}",
                 project_id=request.project_id,
@@ -62,7 +77,7 @@ class FrontierService:
                 owner_session_id=request.owner_session_id,
                 task_owner_session_id=request.owner_session_id,
                 child_session_id=None,
-                advice=f"Advice for {request.capability}",
+                advice=advice.strip(),
                 return_contract=None,
                 review_state="ADVICE_RETURNED",
                 budget_used=request.budget,

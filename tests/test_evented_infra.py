@@ -190,7 +190,7 @@ def test_runtime_frontier_and_scheduler_publish_state_events(tmp_path) -> None:
     infra.complete_delegation(runtime, relation.relation_id, "artifact,tests", actor_id="ses-child")
     infra.review_delegation(runtime, relation.relation_id, "ses-owner", "ACCEPT", actor_id="ses-owner")
 
-    frontier = FrontierService(FrontierPolicy(True, 2))
+    frontier = FrontierService(FrontierPolicy(True, 2), advisor=lambda request: f"advisor:{request.capability}")
     request = FrontierRequest("prj-1", "tsk-1", "ses-owner", "research", FrontierMode.CONSULT, 1)
     infra.execute_frontier(frontier, request, actor_id="ses-owner")
 
