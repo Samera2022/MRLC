@@ -60,14 +60,17 @@ class FrontierService:
             self._initialize_persistence()
             self._load_requests()
 
-    def execute(self, request: FrontierRequest) -> FrontierResult:
+    def execute(self, request: FrontierRequest, *,
+                connection: sqlite3.Connection | None = None,
+                advisor: Callable[[FrontierRequest], str] | None = None) -> FrontierResult:
         if request.mode is FrontierMode.CONSULT:
             # Without a bound advisor there is no real frontier answer. Returning an
             # unexecuted request is honest; synthesizing placeholder text is not.
-            if self._advisor is None:
+            active_advisor = advisor if advisor is not None else self._advisor
+            if active_advisor is None:
                 raise FrontierAdvisorUnavailable(
                     "frontier CONSULT requires a bound advisor; no advice was generated")
-            advice = self._advisor(request)
+            advice = active_advisor(request)
             if not isinstance(advice, str) or not advice.strip():
                 raise FrontierAdvisorUnavailable("frontier advisor returned no advice")
             result = FrontierResult(
@@ -83,7 +86,7 @@ class FrontierService:
                 budget_used=request.budget,
             )
             self._requests[result.request_id] = result
-            self._persist(result)
+            self._persist(result, connection)
             return result
 
         if not self.policy.allow_delegation:
@@ -105,7 +108,7 @@ class FrontierService:
             budget_used=request.budget,
         )
         self._requests[result.request_id] = result
-        self._persist(result)
+        self._persist(result, connection)
         return result
 
     def review(self, request_id: str, reviewer_session_id: str, decision: str, completed: bool) -> FrontierResult:
@@ -153,25 +156,27 @@ class FrontierService:
                 """
             )
 
-    def _persist(self, result: FrontierResult) -> None:
+    def _persist(self, result: FrontierResult, connection: sqlite3.Connection | None = None) -> None:
         if self._database_path is None:
             return
-        with self._connect() as connection:
-            connection.execute(
-                """
+        statement = """
                 INSERT INTO frontier_requests(
                     request_id, project_id, mode, owner_session_id, task_owner_session_id,
                     child_session_id, advice, return_contract, review_state, budget_used
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(request_id) DO UPDATE SET review_state = excluded.review_state
-                """,
-                (
-                    result.request_id, result.project_id, str(result.mode),
-                    result.owner_session_id, result.task_owner_session_id,
-                    result.child_session_id, result.advice, result.return_contract,
-                    result.review_state, result.budget_used,
-                ),
-            )
+                """
+        values = (
+            result.request_id, result.project_id, str(result.mode),
+            result.owner_session_id, result.task_owner_session_id,
+            result.child_session_id, result.advice, result.return_contract,
+            result.review_state, result.budget_used,
+        )
+        if connection is not None:
+            connection.execute(statement, values)
+            return
+        with self._connect() as own:
+            own.execute(statement, values)
 
     def _load_requests(self) -> None:
         with self._connect() as connection:

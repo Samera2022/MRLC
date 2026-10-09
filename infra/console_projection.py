@@ -211,24 +211,29 @@ class ConsoleModel:
                                     else "[PRIVATE]" for key, value in event["payload"].items()}
         return events
 
+    def _command_capabilities(self, overrides: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
+        base = {
+            "create_backup": {"available": True, "risk": "R3", "scope": "workspace"},
+            "restore_drill": {"available": True, "risk": "R3", "scope": "new-instance-only"},
+            "frontier_consult": {"available": False, "reason": "frontier advisor not bound"},
+            "frontier_delegate": {"available": False, "reason": "delegation switch disabled for this console"},
+            "cancel_child": {"available": False, "reason": "live Worker handle registry not registered"},
+            "start_dev": {"available": False, "reason": "project execution binding not configured"},
+            "start_a2cm": {"available": False, "reason": "domain execution binding not configured"},
+        }
+        return base | (overrides or {})
+
     def snapshot(self, allowed: tuple[str, ...], project_id: str | None = None,
-                 connection=None) -> dict[str, Any]:
+                 connection=None, capabilities: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
         if connection is None:
             with self.connect() as conn:
                 conn.execute("BEGIN")
-                return self.snapshot(allowed, project_id, conn)
+                return self.snapshot(allowed, project_id, conn, capabilities=capabilities)
         projects = [dict(row) for row in connection.execute("SELECT * FROM projects ORDER BY project_id")
                     if "*" in allowed or row["project_id"] in allowed]
         result: dict[str, Any] = {"schema_version": "ui.v1", "project_id": project_id,
                                   "projects": projects,
-                                  "command_capabilities": {
-                                      "create_backup": {"available": True, "risk": "R3", "scope": "workspace"},
-                                      "restore_drill": {"available": True, "risk": "R3", "scope": "new-instance-only"},
-                                      "frontier_invoke": {"available": False, "reason": "managed live execution endpoint not registered"},
-                                      "cancel_child": {"available": False, "reason": "live Worker handle registry not registered"},
-                                      "start_dev": {"available": False, "reason": "project execution binding not configured"},
-                                      "start_a2cm": {"available": False, "reason": "domain execution binding not configured"},
-                                  }}
+                                  "command_capabilities": self._command_capabilities(capabilities)}
         if project_id:
             if not any(p["project_id"] == project_id for p in projects):
                 raise PermissionError("project access denied")
@@ -294,8 +299,13 @@ class ConsoleModel:
             result["cursor"] = sum(connection.execute(
                 "SELECT COALESCE(MAX(sequence),0) FROM events WHERE project_id=?", (p["project_id"],)
             ).fetchone()[0] for p in projects)
-        revision_data = json.dumps(result, sort_keys=True, ensure_ascii=True)
-        result["revision"] = hashlib.sha256(revision_data.encode()).hexdigest()
+        # Capability availability is a server-side binding report, not domain state:
+        # it must not move the CAS revision, or reads taken through different entry
+        # points would conflict with each other.
+        capabilities_report = result.pop("command_capabilities")
+        result["revision"] = hashlib.sha256(
+            json.dumps(result, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+        result["command_capabilities"] = capabilities_report
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return safe_value(result)
 

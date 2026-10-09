@@ -92,20 +92,25 @@ class ModelGateway:
                 if name not in columns:
                     connection.execute(f"ALTER TABLE gateway_invocations ADD COLUMN {name} {definition}")
 
-    def _persist(self, key: str, result: ModelResult) -> None:
+    def _persist(self, key: str, result: ModelResult,
+                 connection: sqlite3.Connection | None = None) -> None:
         if self._database_path is None:
             return
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT OR REPLACE INTO gateway_invocations "
-                "(idempotency_key, project_id, model, mode, invocation_id, fallback_reason, status, "
-                "provider_request_id, usage_input, usage_output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    key, result.project_id, result.model, result.mode, result.invocation_id,
-                    result.fallback_reason, result.status, result.provider_request_id,
-                    result.usage_input, result.usage_output,
-                ),
-            )
+        statement = (
+            "INSERT OR REPLACE INTO gateway_invocations "
+            "(idempotency_key, project_id, model, mode, invocation_id, fallback_reason, status, "
+            "provider_request_id, usage_input, usage_output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        values = (
+            key, result.project_id, result.model, result.mode, result.invocation_id,
+            result.fallback_reason, result.status, result.provider_request_id,
+            result.usage_input, result.usage_output,
+        )
+        if connection is not None:
+            connection.execute(statement, values)
+            return
+        with self._connect() as own:
+            own.execute(statement, values)
 
     def _load(self, key: str) -> ModelResult | None:
         if self._database_path is None:
@@ -123,6 +128,15 @@ class ModelGateway:
             None if row[4] is None else str(row[4]), str(row[5]),
             None if row[6] is None else str(row[6]), int(row[7]), int(row[8]),
         )
+
+    def record(self, result: ModelResult, *, idempotency_key: str | None = None,
+               connection: sqlite3.Connection | None = None) -> ModelResult:
+        """Record a completed gateway call in the usage ledger without re-routing it."""
+        if self._database_path is None:
+            raise RuntimeError("gateway persistence is required to record usage")
+        key = idempotency_key or result.invocation_id
+        self._persist(key, result, connection)
+        return result
 
     def mark_unknown(
         self, idempotency_key: str, *, provider_request_id: str, reason: str,

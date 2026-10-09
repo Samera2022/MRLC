@@ -5,7 +5,8 @@ import sqlite3
 import pytest
 
 from infra.console_projection import ConsoleModel
-from infra.frontier import FrontierPolicy, FrontierService
+from infra.console_commands import Conflict, ConsoleCommands
+from infra.frontier import FrontierMode, FrontierPolicy, FrontierService
 from infra.runtime import DelegationSpec, Profile, RoleDefinition, Runtime
 from infra.scheduler import Scheduler, SessionMeta
 from infra.sessions import SessionSpec
@@ -106,3 +107,117 @@ def test_frontier_rows_are_project_scoped(seeded):
     assert snapshot["capabilities"]["frontier"]["available"] is True
     assert snapshot["frontier"][0]["request_id"] == "req-1"
     assert snapshot["frontier"][0]["budget_used"] == 120
+
+
+def test_capabilities_report_does_not_move_the_revision(tmp_path):
+    model = ConsoleModel(tmp_path / "cas.sqlite3")
+    project = model.infra.create_project("CAS", actor_id="owner").project_id
+    plain = model.snapshot((project,), project)
+    with_report = model.snapshot((project,), project,
+                                 capabilities={"frontier_consult": {"available": True, "risk": "R2"}})
+    assert plain["revision"] == with_report["revision"]
+    assert with_report["command_capabilities"]["frontier_consult"]["available"] is True
+    assert plain["command_capabilities"]["frontier_consult"]["available"] is False
+
+
+def test_frontier_consult_requires_bound_advisor(tmp_path):
+    model = ConsoleModel(tmp_path / "frontier.sqlite3")
+    project = model.infra.create_project("Frontier", actor_id="owner").project_id
+    commands = ConsoleCommands(model)
+    commands.frontier._advisor = None
+    identity = {"actor_id": "owner", "projects": [project], "authority": ["frontier.consult"],
+                "sessions": ["ses-owner"]}
+    revision = model.snapshot((project,), project)["revision"]
+    with pytest.raises(Conflict, match="advisor is not bound"):
+        commands.execute(identity, {"operation_id": "f-1", "kind": "frontier_consult", "project_id": project,
+                                    "expected_revision": revision,
+                                    "parameters": {"capability": "research", "parent_task_id": "tsk-1",
+                                                   "owner_session_id": "ses-owner", "budget": 5}})
+    assert model.snapshot((project,), project)["frontier"] == []
+
+
+def test_frontier_consult_executes_and_persists_advice(tmp_path):
+    model = ConsoleModel(tmp_path / "frontier-ok.sqlite3")
+    project = model.infra.create_project("FrontierOK", actor_id="owner").project_id
+    commands = ConsoleCommands(model)
+    commands.frontier._advisor = lambda request: f"real advice for {request.capability}"
+    identity = {"actor_id": "owner", "projects": [project], "authority": ["frontier.consult"],
+                "sessions": ["ses-owner"]}
+    revision = model.snapshot((project,), project)["revision"]
+    receipt = commands.execute(identity, {"operation_id": "f-2", "kind": "frontier_consult",
+                                         "project_id": project, "expected_revision": revision,
+                                         "parameters": {"capability": "research", "parent_task_id": "tsk-1",
+                                                        "owner_session_id": "ses-owner", "budget": 5}})
+    assert receipt["status"] == "COMMITTED"
+    assert receipt["result"]["advice"] == "real advice for research"
+    assert receipt["result"]["child_session_id"] is None
+    rows = model.snapshot((project,), project)["frontier"]
+    assert [row["review_state"] for row in rows] == ["ADVICE_RETURNED"]
+    assert [row["mode"] for row in rows] == ["CONSULT"]
+
+
+def test_frontier_consult_authority_and_session_binding(tmp_path):
+    model = ConsoleModel(tmp_path / "frontier-auth.sqlite3")
+    project = model.infra.create_project("FrontierAuth", actor_id="owner").project_id
+    commands = ConsoleCommands(model)
+    commands.frontier._advisor = lambda request: "advice"
+    def attempt(authority, sessions, budget=5, operation="f-auth"):
+        revision = model.snapshot((project,), project)["revision"]
+        return commands.execute({"actor_id": "owner", "projects": [project], "authority": authority,
+                                 "sessions": sessions},
+                                {"operation_id": operation, "kind": "frontier_consult", "project_id": project,
+                                 "expected_revision": revision,
+                                 "parameters": {"capability": "research", "parent_task_id": "tsk-1",
+                                                "owner_session_id": "ses-owner", "budget": budget}})
+    with pytest.raises(PermissionError):
+        attempt([], ["ses-owner"])
+    with pytest.raises(PermissionError, match="not bound to the owner session"):
+        attempt(["frontier.consult"], ["ses-stranger"])
+    with pytest.raises(ValueError, match="budget"):
+        attempt(["frontier.consult"], ["ses-owner"], budget=0)
+    with pytest.raises(ValueError, match="budget"):
+        attempt(["frontier.consult"], ["ses-owner"], budget=10_000)
+    assert model.snapshot((project,), project)["frontier"] == []
+
+
+def test_frontier_consult_records_gateway_usage_ledger(tmp_path):
+    model = ConsoleModel(tmp_path / "usage.sqlite3")
+    project = model.infra.create_project("Usage", actor_id="owner").project_id
+    commands = ConsoleCommands(model)
+
+    from gateway.ccr.providers.openai_compatible import ProviderResponse
+    from infra.model_gateway import ModelGateway
+    from runtime.frontier_advisor import FrontierAdvisor
+
+    ledger = ModelGateway({}, database_path=model.database_path)
+
+    class Provider:
+        def invoke(self, request):
+            return ProviderResponse(request.invocation_id, "prov-1", "router-managed",
+                                    "advice", None, "stop", 120, 340, 460)
+
+    advisor = FrontierAdvisor(provider=Provider(), gateway=ledger)
+    commands.frontier._advisor = advisor
+    identity = {"actor_id": "owner", "projects": [project], "authority": ["frontier.consult"],
+                "sessions": ["ses-owner"]}
+    receipt = commands.execute(identity, {
+        "operation_id": "f-usage", "kind": "frontier_consult", "project_id": project,
+        "expected_revision": model.snapshot((project,), project)["revision"],
+        "parameters": {"capability": "research", "parent_task_id": "tsk-1",
+                       "owner_session_id": "ses-owner", "budget": 500}})
+    assert receipt["result"]["advice"] == "advice"
+    rows = model.snapshot((project,), project)["usage"]
+    assert [(row["mode"], row["status"], row["usage_input"], row["usage_output"]) for row in rows] == [
+        ("CONSULT", "COMPLETED", 120, 340)]
+    assert rows[0]["project_id"] == project
+
+
+def test_frontier_consult_without_gateway_ledger_is_refused(tmp_path):
+    from runtime.frontier_advisor import FrontierAdvisor
+    from infra.frontier import FrontierAdvisorUnavailable, FrontierRequest
+
+    advisor = FrontierAdvisor(provider=object(), gateway=None)
+    assert advisor.gateway is None
+    request = FrontierRequest("prj", "tsk", "ses", "research", FrontierMode.CONSULT, 1)
+    with pytest.raises(FrontierAdvisorUnavailable, match="requires the model gateway ledger"):
+        advisor.consult(request)

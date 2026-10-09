@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .events import Event, EventStore
 from .a2cm_plugin import A2CMPlugin, BeliefCandidate, Observation
@@ -303,10 +303,18 @@ class EventedInfra:
         return relation
 
     def execute_frontier(
-        self, frontier: FrontierService, request: FrontierRequest, *, actor_id: str
+        self, frontier: FrontierService, request: FrontierRequest, *, actor_id: str,
+        connection: sqlite3.Connection | None = None,
+        advisor: Callable[[FrontierRequest], str] | None = None,
     ) -> FrontierResult:
         prefix = "FRONTIER_CONSULT" if request.mode.value == "CONSULT" else "FRONTIER_DELEGATE"
-        self.events.append(
+        def emit(event: Event) -> None:
+            if connection is None:
+                self.events.append(event)
+            else:
+                self.events.append_in_connection(connection, event)
+
+        emit(
             self.event(
                 request.project_id,
                 f"{prefix}_REQUESTED",
@@ -317,8 +325,8 @@ class EventedInfra:
                 idempotency_key=f"frontier:{request.parent_task_id}:{request.mode.value}:{request.capability}",
             )
         )
-        result = frontier.execute(request)
-        self.events.append(
+        result = frontier.execute(request, connection=connection, advisor=advisor)
+        emit(
             self.event(
                 result.project_id,
                 f"{prefix}_RETURNED" if request.mode.value == "CONSULT" else "FRONTIER_DELEGATE_STARTED",
