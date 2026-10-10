@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS frontier_delegate_runs (
     child_session_id TEXT NOT NULL, child_task_id TEXT NOT NULL, capability TEXT NOT NULL,
     objective TEXT NOT NULL, acceptance_commands_json TEXT NOT NULL, budget INTEGER NOT NULL,
     permission_mode TEXT NOT NULL, disclosure_json TEXT NOT NULL, state TEXT NOT NULL,
-    branch TEXT, worktree_path TEXT, base_commit TEXT, commit_sha TEXT, merge_sha TEXT,
+    branch TEXT, worktree_path TEXT, base_commit TEXT, commit_sha TEXT, merge_sha TEXT, worker_handle TEXT,
     return_package_json TEXT, error TEXT, created_at REAL NOT NULL,
     started_at REAL, finished_at REAL
 );
@@ -43,16 +43,27 @@ class DelegationStore:
             (time.time(), request_id)).rowcount == 1
 
     @staticmethod
-    def bind_workspace(connection, request_id, branch, worktree_path, base_commit) -> None:
+    def bind_workspace(connection, request_id, branch, worktree_path, base_commit, worker_handle=None) -> None:
         connection.execute(
-            "UPDATE frontier_delegate_runs SET branch=?,worktree_path=?,base_commit=? "
-            "WHERE request_id=? AND state='RUNNING'", (branch, worktree_path, base_commit, request_id))
+            "UPDATE frontier_delegate_runs SET branch=?,worktree_path=?,base_commit=?,worker_handle=? "
+            "WHERE request_id=? AND state='RUNNING'", (branch, worktree_path, base_commit, worker_handle, request_id))
+
+    @staticmethod
+    def mark_cancel_requested(connection, request_id) -> bool:
+        return connection.execute(
+            "UPDATE frontier_delegate_runs SET state='CANCEL_REQUESTED' WHERE request_id=? "
+            "AND state IN ('QUEUED','RUNNING')", (request_id,)).rowcount == 1
+
+    @staticmethod
+    def current(connection, request_id):
+        return connection.execute("SELECT * FROM frontier_delegate_runs WHERE request_id=?",
+                                  (request_id,)).fetchone()
 
     @staticmethod
     def finish(connection, request_id, state, *, return_package=None, commit_sha=None, error=None) -> None:
         updated = connection.execute(
             "UPDATE frontier_delegate_runs SET state=?,return_package_json=?,commit_sha=?,error=?,finished_at=? "
-            "WHERE request_id=? AND state='RUNNING'",
+            "WHERE request_id=? AND state IN ('RUNNING','CANCEL_REQUESTED')",
             (state, None if return_package is None else json.dumps(return_package, sort_keys=True),
              commit_sha, error, time.time(), request_id)).rowcount
         if updated != 1:

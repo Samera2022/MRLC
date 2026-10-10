@@ -42,7 +42,7 @@ class ConsoleCommands:
                    "export_audit": "audit.export", "export_evidence": "evidence.export",
                    "create_backup": "infra.backup", "restore_drill": "infra.restore",
                    "frontier_consult": "frontier.consult", "review_candidate": "belief.review",
-                   "frontier_delegate": "frontier.delegate"}
+                   "frontier_delegate": "frontier.delegate", "cancel_child": "task.cancel"}
     PARAMETERS = {"send_message": {"content", "reply_to"}, "create_project": {"name"}, "create_task": {"title"},
                   "answer_issue": {"issue_id", "rationale"},
                   "create_session": {"application_id", "role_id"},
@@ -55,7 +55,8 @@ class ConsoleCommands:
                   "review_candidate": {"candidate_id", "decision", "rationale", "policy_version",
                                        "primary_session_id", "counterevidence", "uncertainty"},
                   "frontier_delegate": {"capability", "objective", "acceptance_commands", "owner_session_id",
-                                        "budget", "target", "authorization_ref", "confirmation", "rationale"}}
+                                        "budget", "target", "authorization_ref", "confirmation", "rationale"},
+                  "cancel_child": {"request_id", "rationale"}}
 
     def __init__(self, model: ConsoleModel):
         self.model = model
@@ -93,6 +94,9 @@ class ConsoleCommands:
         return {
             "frontier_consult": consult,
             "frontier_delegate": delegate,
+            "cancel_child": {"available": self.delegate is not None, "risk": "R2", "scope": "project"}
+            if self.delegate is not None else {"available": False, "risk": "R2",
+                                                "reason": "frontier delegation executor not running"},
         }
 
     def frontier_advisor(self, connection) -> Callable[[FrontierRequest], str] | None:
@@ -260,6 +264,9 @@ class ConsoleCommands:
             elif kind == "frontier_delegate":
                 value = self._frontier_delegate(conn, identity, command, project_id, params)
                 event_type = "FRONTIER_DELEGATE_QUEUED"
+            elif kind == "cancel_child":
+                value = self._cancel_child(conn, identity, project_id, params)
+                event_type = "FRONTIER_DELEGATE_CANCEL_REQUESTED"
             elif kind == "review_candidate":
                 if not project_id:
                     raise ValueError("project_id required")
@@ -383,6 +390,36 @@ class ConsoleCommands:
                 "return_contract": result.return_contract, "review_state": "CHILD_QUEUED",
                 "permission_mode": permission_mode, "budget": budget, "disclosure": disclosure,
                 "state": "QUEUED"}
+
+    def _cancel_child(self, conn, identity, project_id, params):
+        if not project_id:
+            raise ValueError("project_id required")
+        self._text(params, "rationale")
+        run = DelegationStore.current(conn, self._text(params, "request_id"))
+        if run is None or run["project_id"] != project_id:
+            raise KeyError("unknown delegate run in this project")
+        if run["owner_session_id"] not in identity.get("sessions", []):
+            raise PermissionError("identity is not bound to the delegation owner")
+        if run["state"] == "QUEUED":
+            # No worker exists yet: cancellation is immediate and certain.
+            conn.execute("UPDATE frontier_delegate_runs SET state='RUNNING' WHERE request_id=?", (run["request_id"],))
+            DelegationStore.finish(conn, run["request_id"], "CANCELLED", error="owner cancelled before start")
+            DelegationStore.set_request_state(conn, run["request_id"], "CANCELLED")
+            Runtime.finish_in_connection(conn, run["relation_id"], "FAILED",
+                                         json.dumps({"error": "owner cancelled before start"}))
+            self.model.infra.tasks.transition_in_connection(conn, run["child_task_id"], "RUNNABLE", "FAILED")
+            return {"request_id": run["request_id"], "state": "CANCELLED"}
+        if run["state"] != "RUNNING" or not DelegationStore.mark_cancel_requested(conn, run["request_id"]):
+            raise Conflict("child is not running; nothing to cancel")
+        signalled = None
+        if run["worker_handle"] and self.delegate is not None:
+            try:
+                signalled = self.delegate.adapter.cancel(run["worker_handle"], reason="owner cancelled child",
+                                                         fencing_token=1).status
+            except Exception:
+                signalled = "UNKNOWN"
+        # The executor confirms the terminal state; an HTTP success only means "requested".
+        return {"request_id": run["request_id"], "state": "CANCEL_REQUESTED", "worker_signal": signalled}
 
     def _review_frontier_run(self, run, decision_state):
         if run["state"] != "WAIT_OWNER_REVIEW":

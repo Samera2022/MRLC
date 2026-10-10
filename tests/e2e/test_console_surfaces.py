@@ -265,7 +265,7 @@ def test_real_pty_frontier_delegate_and_parent_review(tmp_path, monkeypatch):
         transcript += read_pty(master, .7)
         os.write(master, b"\n")
         transcript += read_pty(master, .6)
-        for _ in range(9):
+        for _ in range(10):
             os.write(master, b"\x1b[Z")
             transcript += read_pty(master, .15)
         os.write(master, b"d")
@@ -295,6 +295,76 @@ def test_real_pty_frontier_delegate_and_parent_review(tmp_path, monkeypatch):
         assert final["delegate_runs"][0]["merge_sha"]
         assert (server.commands.delegate.repository(project) / "hello.py").exists()
         assert b"pty-delegate-key" not in transcript
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+        os.close(master)
+        os.close(slave)
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_real_pty_cancel_running_child(tmp_path, monkeypatch):
+    from adapters.codex.adapter import CodexAdapter
+    from infra.sessions import Session
+    from infra.tasks import Task
+
+    monkeypatch.setenv("MRLC_FRONTIER_ALLOW_DELEGATION", "true")
+    monkeypatch.setenv("MRLC_DELEGATE_PERMISSION", "danger-full-access")
+    slow = tmp_path / "slow-codex"
+    slow.write_text("#!/usr/bin/env python3\nimport json, time\n"
+                    "print(json.dumps({'type': 'thread.started', 'thread_id': 'slow'}), flush=True)\ntime.sleep(60)\n")
+    slow.chmod(0o755)
+    database = tmp_path / "cancel.sqlite3"
+    server = create_server("127.0.0.1", 0, database, {
+        "pty-cancel-key": {"actor_id": "pty-owner", "projects": ["*"],
+                           "authority": ["frontier.delegate", "task.cancel"], "sessions": ["ses-owner"]}})
+    server.commands.delegate.adapter = CodexAdapter(slow)
+    project = server.model.infra.create_project("Cancel", actor_id="pty-owner").project_id
+    with server.model.connect() as conn:
+        server.model.infra.sessions.create_in_connection(conn, Session("ses-owner", project, "dev", "dev.engineer"))
+        server.model.infra.tasks.create_in_connection(conn, Task("tsk-parent", project, "Parent", "CREATED"))
+    revision = server.model.snapshot((project,), project)["revision"]
+    identity = server.identities["pty-cancel-key"]
+    grant = server.commands.operations.challenge(identity, {"project_id": project, "kind": "frontier_delegate",
+                                                            "target": "tsk-parent", "expected_revision": revision})
+    server.commands.execute(identity, {"operation_id": "seed", "kind": "frontier_delegate", "project_id": project,
+        "expected_revision": revision, "parameters": {"capability": "impl", "objective": "slow work",
+            "acceptance_commands": ["true"], "owner_session_id": "ses-owner", "budget": 10, "target": "tsk-parent",
+            "authorization_ref": grant["authorization_ref"], "confirmation": "tsk-parent", "rationale": "seed"}})
+
+    def runs():
+        return server.model.snapshot((project,), project)["delegate_runs"]
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not runs()[0]["worker_handle"]:
+        time.sleep(.2)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
+    process = subprocess.Popen(["python3", "-m", "ui.console.tui", "--url", f"http://127.0.0.1:{server.server_port}"],
+        cwd=ROOT, stdin=slave, stdout=slave, stderr=slave,
+        env={**os.environ, "TERM": "xterm-256color", "NO_COLOR": "1", "MRLC_UI_TOKEN": "pty-cancel-key"})
+    transcript = b""
+    try:
+        transcript += read_pty(master, .7)
+        os.write(master, b"\n")
+        transcript += read_pty(master, .6)
+        for _ in range(9):
+            os.write(master, b"\x1b[Z")
+            transcript += read_pty(master, .15)
+        for text in (b"c", b"stop it\n"):
+            os.write(master, text)
+            transcript += read_pty(master, .5)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and runs()[0]["state"] != "CANCELLED":
+            transcript += read_pty(master, .3)
+        os.write(master, b"q")
+        transcript += read_pty(master, .3)
+        assert process.wait(timeout=5) == 0
+        assert runs()[0]["state"] == "CANCELLED", runs()[0]["state"]
     finally:
         if process.poll() is None:
             process.terminate()

@@ -16,7 +16,7 @@ from .client import APIError, ConsoleClient
 
 SECTIONS = [("projects", "Projects"), ("tasks", "Tasks"), ("sessions", "Sessions"),
             ("scheduler", "Queue"), ("issues", "Decisions"), ("delegations", "Reviews"),
-            ("frontier", "Frontier"), ("candidates", "A2CM"), ("artifacts", "Artifacts"),
+            ("frontier", "Frontier"), ("delegate_runs", "Children"), ("candidates", "A2CM"), ("artifacts", "Artifacts"),
             ("memory", "Memory"), ("usage", "Budget"), ("audit", "Audit"), ("events", "Trace"),
             ("operations", "Operations"), ("admin", "Admin"),
             ("messages", "Chat"), ("resources", "Strata"), ("members", "Roles")]
@@ -168,7 +168,7 @@ class TerminalConsole:
                 self.put(screen, y, x, line)
         if self.help:
             for y, line in enumerate(["Tab / Shift-Tab: views | Up/Down: select", "Enter: details | Esc: return | /: filter",
-                "n: create project/task | a: answer selected issue", "f: CONSULT | d: DELEGATE R3 (Frontier view)",
+                "n: create project/task | a: answer selected issue", "f: CONSULT | d: DELEGATE R3 (Frontier) | c: cancel (Children)",
                 "a: Primary review of selected candidate (A2CM view)",
                 "r: sync | q: exit client only | Ctrl+C: exit", "Worker completion is not Parent acceptance"], 7):
                 self.put(screen, y, 2, line, curses.A_REVERSE)
@@ -396,6 +396,16 @@ class TerminalConsole:
                     ("budget", "Budget (tokens)", "number")],
                     {"parent_task_id": task, "owner_session_id": self.me.get("sessions", [""])[0],
                      "budget": 200})
+            if key == "c" and section == "delegate_runs" and self.rows():
+                row = self.rows()[self.selected]
+                if row.get("state") not in {"QUEUED", "RUNNING"}:
+                    self.message = "Child is not queued or running"
+                    continue
+                if row["owner_session_id"] not in self.me.get("sessions", []):
+                    self.message = "Identity is not bound to this Owner session"
+                    continue
+                self.start_fields("cancel_child", [("rationale", "Cancel reason", "text")],
+                                  {"request_id": row["request_id"]})
             if key == "d" and section == "frontier" and self.project:
                 reported = (self.snapshot.get("command_capabilities") or {}).get("frontier_delegate", {})
                 parent = next((task for task in self.snapshot.get("tasks") or []
@@ -423,7 +433,8 @@ class TerminalConsole:
                      "review_delegation": "delegation.review", "export_audit": "audit.export",
                      "export_evidence": "evidence.export", "create_backup": "infra.backup",
                      "restore_drill": "infra.restore", "frontier_consult": "frontier.consult",
-                     "review_candidate": "belief.review", "frontier_delegate": "frontier.delegate"}[kind]
+                     "review_candidate": "belief.review", "frontier_delegate": "frontier.delegate",
+                     "cancel_child": "task.cancel"}[kind]
         if authority not in self.me["authority"]:
             self.message = "Missing authority: " + authority
             return

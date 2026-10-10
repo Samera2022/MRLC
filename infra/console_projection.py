@@ -229,7 +229,7 @@ class ConsoleModel:
             "restore_drill": {"available": True, "risk": "R3", "scope": "new-instance-only"},
             "frontier_consult": {"available": False, "reason": "frontier advisor not bound"},
             "frontier_delegate": {"available": False, "reason": "delegation switch disabled for this console"},
-            "cancel_child": {"available": False, "reason": "live Worker handle registry not registered"},
+            "cancel_child": {"available": False, "reason": "frontier delegation executor not running"},
             "start_dev": {"available": False, "reason": "project execution binding not configured"},
             "start_a2cm": {"available": False, "reason": "domain execution binding not configured"},
             "review_candidate": {"available": True, "risk": "R2", "scope": "project",

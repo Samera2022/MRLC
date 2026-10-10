@@ -9,6 +9,7 @@ from pathlib import Path
 from adapters.codex.adapter import CodexAdapter
 from adapters.contract import TaskPackage, WorkerSessionSpec
 from adapters.git import worktree as gitwt
+from adapters.worker_state import WorkerRunStore
 from infra.delegation_store import DelegationStore
 from infra.model_gateway import ModelGateway, ModelResult
 from infra.runtime import Runtime
@@ -32,9 +33,12 @@ class FrontierDelegateRunner:
     def __init__(self, model, adapter=None, *, verify_timeout=120):
         self.model = model
         self.root = (Path(model.database_path).parent / "projects").resolve()
+        store = WorkerRunStore(Path(model.database_path).parent / "worker-runs.sqlite3")
         self.adapter = adapter or CodexAdapter(
             os.environ.get("MRLC_DELEGATE_CODEX_BIN", "codex"),
+            state_store=store,
             timeout_seconds=int(os.environ.get("MRLC_DELEGATE_TIMEOUT_SECONDS", "900")))
+        self.store = store
         self.model_binding = os.environ.get("MRLC_FRONTIER_MODEL_BINDING", "router-managed")
         self.gateway = ModelGateway({}, database_path=model.database_path)
         self.verify_timeout = verify_timeout
@@ -67,7 +71,7 @@ class FrontierDelegateRunner:
         # A restart mid-run must not re-launch the worker: its effects are unknown.
         with self.model.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            for run in list(conn.execute("SELECT * FROM frontier_delegate_runs WHERE state='RUNNING'")):
+            for run in list(conn.execute("SELECT * FROM frontier_delegate_runs WHERE state IN ('RUNNING','CANCEL_REQUESTED')")):
                 self._fail(conn, run, "UNKNOWN",
                            "executor restarted mid-run; worktree preserved for inspection, not retried")
 
@@ -90,6 +94,8 @@ class FrontierDelegateRunner:
                                        (run["request_id"],)).fetchone()
                 if current["state"] == "RUNNING":
                     self._fail(conn, current, "FAILED", "child execution failed: " + str(error)[:500])
+                elif current["state"] == "CANCEL_REQUESTED":
+                    self._fail(conn, current, "CANCELLED", "owner cancelled child")
         return True
 
     def _execute(self, run):
@@ -100,7 +106,6 @@ class FrontierDelegateRunner:
         gitwt.add_worktree(repository, worktree, branch, base)
         with self.model.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            DelegationStore.bind_workspace(conn, run["request_id"], branch, str(worktree), base)
             self._event(conn, run, "FRONTIER_DELEGATE_WORKSPACE_READY",
                         {"branch": branch, "base_commit": base})
         commands = tuple(json.loads(run["acceptance_commands_json"]))
@@ -110,7 +115,29 @@ class FrontierDelegateRunner:
             model_binding=self.model_binding, context_ref=run["request_id"],
             permissions=(run["permission_mode"],), lease_token=1, event_cursor=0,
             output_contract_ref=RETURN_CONTRACT_REF, worktree_ref=branch)
-        result = self.adapter.run(spec, TaskPackage(run["objective"], commands))
+        if getattr(self.adapter, "_state_store", None) is None:
+            # Managed execution needs a durable handle so the Owner can cancel the process.
+            self.adapter._state_store = self.store
+        handle = self.adapter.start(spec, TaskPackage(run["objective"], commands))
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = DelegationStore.current(conn, run["request_id"])
+            if current["state"] == "CANCEL_REQUESTED":
+                self._apply_cancel(conn, current, handle)
+                return
+            DelegationStore.bind_workspace(conn, run["request_id"], branch, str(worktree), base, handle)
+            self._event(conn, run, "FRONTIER_DELEGATE_WORKER_STARTED", {"handle": handle})
+        try:
+            result = self.adapter.wait(handle, timeout=getattr(self.adapter, "_timeout", 900))
+        except TimeoutError:
+            self.adapter.cancel(handle, reason="delegate wait timeout", fencing_token=1)
+            raise
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = DelegationStore.current(conn, run["request_id"])
+            if current["state"] == "CANCEL_REQUESTED" or result.return_package.status == "CANCELLED":
+                self._apply_cancel(conn, current, handle)
+                return
         package = result.return_package
         usage = self._usage(package.log_ref)
         # The Parent must not trust the child's self-report: re-run acceptance in the worktree.
@@ -136,6 +163,10 @@ class FrontierDelegateRunner:
                 None if ready else reason, "COMPLETED" if usage["observed"] else "UNKNOWN", None,
                 usage["input"], usage["output"]), idempotency_key="delegate:" + run["request_id"],
                 connection=conn)
+            # Usage is recorded first: the calls were made even if the owner cancelled meanwhile.
+            if DelegationStore.current(conn, run["request_id"])["state"] == "CANCEL_REQUESTED":
+                self._apply_cancel(conn, run, run.get("worker_handle") or "")
+                return
             if not ready:
                 self._fail(conn, run, "FAILED", reason, returned)
                 return
@@ -153,6 +184,21 @@ class FrontierDelegateRunner:
                 # Codex CLI cannot cap tokens up front; the overrun is surfaced for Parent Review.
                 self._event(conn, run, "FRONTIER_DELEGATE_BUDGET_EXCEEDED",
                             {"budget": run["budget"], "usage_total": usage["total"]})
+
+    def _apply_cancel(self, conn, run, handle):
+        try:
+            self.adapter.cancel(handle, reason="owner cancelled child", fencing_token=1)
+            outcome = "CANCELLED"
+        except Exception:
+            outcome = "UNKNOWN"
+        DelegationStore.finish(conn, run["request_id"], outcome, error="owner cancelled child")
+        DelegationStore.set_request_state(conn, run["request_id"], outcome)
+        Runtime.finish_in_connection(conn, run["relation_id"], "FAILED",
+                                     json.dumps({"error": "owner cancelled child", "cancel": outcome}, sort_keys=True))
+        task = conn.execute("SELECT state FROM tasks WHERE task_id=?", (run["child_task_id"],)).fetchone()
+        if task is not None and task[0] == "RUNNING":
+            self.model.infra.tasks.transition_in_connection(conn, run["child_task_id"], "RUNNING", "FAILED")
+        self._event(conn, run, "FRONTIER_DELEGATE_" + outcome, {"handle": handle})
 
     def _fail(self, conn, run, state, reason, returned=None):
         DelegationStore.finish(conn, run["request_id"], state, return_package=returned, error=reason)

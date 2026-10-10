@@ -45,6 +45,7 @@
 - `feat/epic-0-infra-foundation` 是当前用户批准的功能分支；本阶段 Strata/CCR 适配变更尚未提交。
 
 - 2026-10-10 Frontier DELEGATE：Web/TUI 经 R3 授权（绑定 actor/项目/父任务/revision，复述目标）创建 Child Session、Child Task、DelegationRelation 与 Return Contract；后台执行器在 `frontier/<request_id>` 独立 Worktree/Branch 中运行 Codex Worker，Parent 侧独立复跑验收命令后才进入 `WAIT_OWNER_REVIEW`，只有 Owner Review `ACCEPT` 才以 merge commit 并入项目 `main`，`REWORK` 不改动主线；重启中断记为 `UNKNOWN` 且不重跑。真实 Codex→CCR 验收见 `completion-evidence/e2e/frontier/frontier-delegate-live-20261010.json`（DEC-0155–0157）。未验证：systemd 部署态开启委派、执行前 token 预算硬限制、DSH Child。
+- 2026-10-10 Child 取消：`cancel_child` 对运行中 Child 返回 `CANCEL_REQUESTED` 并终止进程组，执行器确认 `CANCELLED`/`UNKNOWN` 后才显示终态（DEC-0158）。
 - 2026-10-10 A2CM 候选 Primary 审查：Web/TUI 支持 PROMOTE/REJECT/DEFER，记录 Policy 版本、反证、不确定性（DEC-0154）。
 - 2026-10-10 用量账本：群聊与 Frontier CONSULT 的每次网关调用都写入 `gateway_invocations`（成功为真实 token，失败/中断为 `UNKNOWN`），控制台“预算与用量”视图有统一数据源（ISS-0148 RESOLVED，DEC-0150）。
 

@@ -17,7 +17,7 @@ const state = { me: null, snapshot: null, project: "", section: "projects", filt
   resources: null, reference: null, cursor: 0, debug: false, selected: null };
 const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
   ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决",
-  CHILD_QUEUED: "Child 排队", CHILD_RUNNING: "Child 执行中", CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
+  CHILD_QUEUED: "Child 排队", CANCEL_REQUESTED: "已请求取消", CANCELLED: "已取消", CHILD_RUNNING: "Child 执行中", CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
 const schemas = {
   projects: [["name", "项目"], ["project_id", "项目 ID"]],
   tasks: [["title", "任务"], ["task_state", "Task State"], ["block_reason", "阻塞原因"], ["task_id", "Task ID"]],
@@ -47,6 +47,7 @@ const editors = {
   review_candidate: {title:"A2CM Promotion Review · Primary", label:"审查理由", main:"rationale",
                      fields:[["decision","审查结论","select",["DEFER","REJECT","PROMOTE"]],["policy_version","Policy 版本","text"],
                              ["counterevidence","反证（每行一条，可留空）","lines"],["uncertainty","不确定性（每行一条，可留空）","lines"]]},
+  cancel_child: {title:"取消 Child 执行", label:"取消原因", main:"rationale", fields:[]},
   export_audit: {title:"导出审计", label:"导出原因", main:"rationale", fields:[]},
   export_evidence: {title:"导出证据", label:"导出原因", main:"rationale", fields:[]},
   create_backup: {title:"备份 Infra · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述目标：infra","text"]]},
@@ -317,6 +318,14 @@ function detail(row, section, trigger) {
     if (button.disabled) button.title = !primary ? "需要绑定本项目 A2CM Primary 会话" : "需要权限：belief.review";
     button.onclick = () => edit("review_candidate", row); $("detail").append(button);
   }
+  if (section === "delegate_runs" && ["QUEUED", "RUNNING"].includes(row.state)) {
+    const button = el("button", "取消 Child"); button.append(icon("circle-stop"));
+    const capability = state.snapshot.command_capabilities?.cancel_child || {};
+    button.disabled = !state.online || !state.me.authority.includes("task.cancel")
+      || !state.me.sessions.includes(row.owner_session_id) || capability.available === false;
+    if (button.disabled) button.title = capability.available === false ? capability.reason : "需要绑定 Owner 会话的 task.cancel 权限";
+    button.onclick = () => edit("cancel_child", row); $("detail").append(button);
+  }
   if (section === "operations" && row.kind === "create_backup" && row.state === "SUCCEEDED") {
     const button = el("button", "恢复演练"); button.append(icon("archive-restore"));
     button.disabled = !state.online || !state.me.authority.includes("infra.restore");
@@ -578,6 +587,7 @@ async function submitEditor(event) {
   if (editor.kind === "answer_issue") parameters.issue_id = editor.row.issue_id;
   if (editor.kind === "change_priority") parameters.session_id = editor.row.session_id;
   if (editor.kind === "review_delegation") parameters.relation_id = editor.row.relation_id;
+  if (editor.kind === "cancel_child") parameters.request_id = editor.row.request_id;
   if (editor.kind === "send_message") parameters.reply_to = state.reference;
   if (editor.grant) {
     if (parameters.confirmation !== editor.grant.confirmation) {

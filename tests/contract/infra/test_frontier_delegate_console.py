@@ -169,3 +169,53 @@ def test_delegate_requires_r3_grant_authority_and_owner_binding(console, monkeyp
         delegate(model, project, disabled, identity, operation="d-3")
     audit = [row for row in model.snapshot((project,), project)["audit"] if row["action"] == "frontier_delegate"]
     assert audit and all(row["result"] == "DENIED" for row in audit)
+
+
+SLOW_WORKER = """#!/usr/bin/env python3
+import json, sys, time
+print(json.dumps({"type": "thread.started", "thread_id": "native-slow"}), flush=True)
+time.sleep(30)
+"""
+
+
+def cancel(model, project, commands, identity, request_id, operation="c-1"):
+    revision = model.snapshot((project,), project)["revision"]
+    return commands.execute({**identity, "authority": identity["authority"] + ["task.cancel"]}, {
+        "operation_id": operation, "kind": "cancel_child", "project_id": project, "expected_revision": revision,
+        "parameters": {"request_id": request_id, "rationale": "no longer needed"}})
+
+
+def test_cancel_queued_child_is_immediate(console):
+    model, project, commands, identity, tmp_path = console
+    result = delegate(model, project, commands, identity)["result"]
+    receipt = cancel(model, project, commands, identity, result["request_id"])
+    assert receipt["result"]["state"] == "CANCELLED"
+    snapshot = model.snapshot((project,), project)
+    assert snapshot["delegate_runs"][0]["state"] == "CANCELLED"
+    assert snapshot["delegations"][0]["state"] == "FAILED"
+    assert FrontierDelegateRunner(model, worker(tmp_path)).process_one() is False
+
+
+def test_cancel_running_child_signals_worker_and_executor_confirms(console):
+    import threading
+    import time
+    model, project, commands, identity, tmp_path = console
+    result = delegate(model, project, commands, identity)["result"]
+    runner = FrontierDelegateRunner(model, worker(tmp_path, SLOW_WORKER))
+    commands.delegate = runner
+    thread = threading.Thread(target=runner.process_one)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not model.snapshot((project,), project)["delegate_runs"][0]["worker_handle"]:
+        time.sleep(.1)
+    time.sleep(.5)
+    receipt = cancel(model, project, commands, identity, result["request_id"])
+    assert receipt["result"]["state"] == "CANCEL_REQUESTED"
+    thread.join(timeout=15)
+    assert not thread.is_alive()
+    snapshot = model.snapshot((project,), project)
+    assert snapshot["delegate_runs"][0]["state"] == "CANCELLED"
+    assert snapshot["frontier"][0]["review_state"] == "CANCELLED"
+    assert not (runner.repository(project) / "hello.py").exists()
+    with pytest.raises(Conflict):
+        cancel(model, project, commands, identity, result["request_id"], operation="c-2")
