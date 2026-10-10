@@ -194,7 +194,7 @@ def test_real_pty_primary_review_promotes_candidate(tmp_path):
         transcript += read_pty(master, .7)
         os.write(master, b"\n")
         transcript += read_pty(master, .6)
-        for _ in range(8):
+        for _ in range(9):
             os.write(master, b"\x1b[Z")
             transcript += read_pty(master, .15)
         transcript += read_pty(master, .4)
@@ -265,7 +265,7 @@ def test_real_pty_frontier_delegate_and_parent_review(tmp_path, monkeypatch):
         transcript += read_pty(master, .7)
         os.write(master, b"\n")
         transcript += read_pty(master, .6)
-        for _ in range(10):
+        for _ in range(11):
             os.write(master, b"\x1b[Z")
             transcript += read_pty(master, .15)
         os.write(master, b"d")
@@ -352,7 +352,7 @@ def test_real_pty_cancel_running_child(tmp_path, monkeypatch):
         transcript += read_pty(master, .7)
         os.write(master, b"\n")
         transcript += read_pty(master, .6)
-        for _ in range(9):
+        for _ in range(10):
             os.write(master, b"\x1b[Z")
             transcript += read_pty(master, .15)
         for text in (b"c", b"stop it\n"):

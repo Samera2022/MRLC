@@ -17,7 +17,7 @@ from .client import APIError, ConsoleClient
 SECTIONS = [("projects", "Projects"), ("tasks", "Tasks"), ("sessions", "Sessions"),
             ("scheduler", "Queue"), ("issues", "Decisions"), ("delegations", "Reviews"),
             ("frontier", "Frontier"), ("delegate_runs", "Children"), ("candidates", "A2CM"), ("artifacts", "Artifacts"),
-            ("memory", "Memory"), ("usage", "Budget"), ("audit", "Audit"), ("events", "Trace"),
+            ("memory", "Memory"), ("usage", "Budget"), ("evidence", "Evidence"), ("audit", "Audit"), ("events", "Trace"),
             ("operations", "Operations"), ("admin", "Admin"),
             ("messages", "Chat"), ("resources", "Strata"), ("members", "Roles")]
 CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[^\x1b]?|[\x00-\x1f\x7f-\x9f]")
@@ -63,6 +63,7 @@ class TerminalConsole:
         self.edit = None
         self.last_refresh = 0
         self.resources = {}
+        self.evidence = {"chains": []}
 
     def refresh(self):
         try:
@@ -72,6 +73,8 @@ class TerminalConsole:
             self.online = True
             if self.project and SECTIONS[self.section][0] == "resources":
                 self.resources = self.client.request("/api/resources?project_id=" + quote(self.project))
+            if self.project and SECTIONS[self.section][0] == "evidence":
+                self.evidence = self.client.request("/api/evidence?project_id=" + quote(self.project))
             self.message = "Synced " + self.snapshot["server_time"]
             if self.pending:
                 try:
@@ -96,6 +99,11 @@ class TerminalConsole:
             return [{"name": name, **value} for name, value in getattr(self, "resources", {}).items()]
         if key == "scheduler":
             rows = list(self.snapshot.get("scheduler", {}).get("sessions", {}).values())
+        elif key == "evidence":
+            # One row per stage so a missing link is visible without opening details.
+            rows = [{"title": chain["request_id"][-12:] + " " + node["stage"], "status": node["status"],
+                     "chain_state": chain["chain_state"], **{k: node[k] for k in ("ref", "summary", "source")}}
+                    for chain in self.evidence.get("chains", []) for node in chain["nodes"]]
         elif key == "admin":
             rows = [{"field": k, "value": v} for k, v in (self.me or {}).items() if k != "csrf"]
         else:

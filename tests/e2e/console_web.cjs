@@ -77,6 +77,18 @@ const path = require('node:path');
   await page.locator('#editor-input').fill('diff 与独立验收已核对');
   await page.locator('#submit-editor').click();
   await page.locator('.table-wrap').getByText('已接受 · ACCEPTED').waitFor();
+  await page.locator('#navigation').getByRole('button', {name:'证据链',exact:true}).click();
+  await page.locator('.evidence-chain').getByText('链路完整 · COMPLETE').waitFor({timeout: 10000});
+  assert.equal(await page.locator('.evidence-steps li').count(), 8);
+  assert.equal(await page.locator('.evidence-steps').getByText('已记录 · PRESENT').count(), 8);
+  assert.match(await page.locator('.evidence-chain').textContent(), /Parent re-ran .* → PASS/);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({width, height: width < 768 ? 844 : 1000});
+    await page.screenshot({path: path.join(evidence, `evidence-${width}.png`), fullPage: true});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+      `evidence overflow at ${width}`);
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await page.locator('#navigation').getByRole('button', {name:'A2CM',exact:true}).click();
   await page.locator('.table-wrap').getByRole('button', {name:'cand_obs-browser'}).click();
   await page.locator('#inspector').waitFor({state:'visible'});

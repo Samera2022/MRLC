@@ -11,6 +11,7 @@ from typing import Any
 from infra.audit.redaction import redact_value
 from infra.delegation_store import DelegationStore
 from infra.evented_infra import EventedInfra
+from infra.evidence_graph import evidence_chains
 
 TASK_STATE_LABELS = {"CREATED": "待规划", "RUNNABLE": "就绪", "RUNNING": "执行中",
                      "BLOCKED": "阻塞", "COMPLETED": "执行完成", "FAILED": "失败"}
@@ -175,6 +176,16 @@ class ConsoleModel:
             if key == "tasks":
                 self._task_dependencies(conn, project_id, rows)
             return {"rows": self._sanitize_rows(key, rows), "cursor": cursor, "has_more": has_more}
+
+    def evidence_graph(self, allowed, project_id):
+        if not project_id:
+            raise ValueError("project_id required")
+        with self.connect() as conn:
+            conn.execute("BEGIN")
+            if ("*" not in allowed and project_id not in allowed) or not conn.execute(
+                    "SELECT 1 FROM projects WHERE project_id=?", (project_id,)).fetchone():
+                raise PermissionError("project access denied")
+            return safe_value(evidence_chains(conn, project_id))
 
     @staticmethod
     def _task_dependencies(connection, project_id, rows):

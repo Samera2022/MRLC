@@ -152,6 +152,9 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                         raise Conflict(str(error)) from error
                     raise
                 self._json(page)
+            elif not write and path == "/api/evidence":
+                self._json(self.server.model.evidence_graph(tuple(identity["projects"]),
+                                                            query.get("project_id", [None])[0]))
             elif not write and path == "/api/rows":
                 self._json(self.server.model.rows_page(tuple(identity["projects"]),
                     query.get("project_id", [None])[0], query.get("kind", [None])[0],

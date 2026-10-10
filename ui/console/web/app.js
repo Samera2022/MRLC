@@ -9,6 +9,7 @@ const sections = [
   ["frontier", "Frontier", "orbit"], ["candidates", "A2CM", "brain"],
   ["artifacts", "交付物", "package"], ["memory", "Memory", "database"],
   ["usage", "预算与用量", "chart-no-axes-combined"],
+  ["evidence", "证据链", "git-commit-horizontal"],
   ["audit", "审计", "shield-check"], ["events", "Debug Trace", "activity"],
   ["operations", "运维", "wrench"], ["admin", "管理", "settings"],
 ];
@@ -201,6 +202,7 @@ function render() {
   else if (state.section === "overview") renderOverview(snapshot);
   else if (state.section === "admin") renderAdmin();
   else if (state.section === "operations") renderOperations();
+  else if (state.section === "evidence") renderEvidence();
   else {
     const capability = snapshot.capabilities?.[state.section];
     if (capability && !capability.available) empty("能力不可用", capability.reason, "unplug");
@@ -512,6 +514,41 @@ function renderFrontierActions(snapshot) {
     $("content").append(el("h2", "委派执行（Child / Worktree）", "section-heading"));
     renderRecords(snapshot.delegate_runs, "delegate_runs");
   }
+}
+const evidenceStages = {requirement:"需求", task:"任务", delegation:"委派", invocation:"模型调用", artifact:"产物 / Patch",
+  tests:"Parent 验收", review:"Owner Review", commit:"合入提交"};
+const evidenceStatus = {PRESENT:"已记录", PENDING:"尚未到达", MISSING:"记录缺失", FAILED:"验收失败", NOT_REACHED:"未到达（运行已结束）",
+  NOT_APPLICABLE:"不适用", COMPLETE:"链路完整", IN_PROGRESS:"进行中", BROKEN:"链路断裂"};
+async function renderEvidence() {
+  const project = state.project, epoch = state.epoch;
+  $("content").append(el("p", "每个节点都来自已有 Infra 记录；缺少记录时显示“记录缺失”，不会根据后续阶段推断。", "muted"));
+  let graph;
+  try { graph = await api("/api/evidence?project_id=" + encodeURIComponent(project)); }
+  catch (error) { if (epoch === state.epoch && project === state.project) empty("证据链不可用", error.message, "unplug"); icons(); return; }
+  if (epoch !== state.epoch || project !== state.project || state.section !== "evidence") return;
+  if (!graph.chains.length) { empty("暂无证据链", "Frontier DELEGATE 结果会在这里按阶段展示。", "git-commit-horizontal"); icons(); return; }
+  $("result-count").textContent = graph.chains.length + " 条";
+  for (const chain of graph.chains) {
+    const section = el("section", undefined, "resource-panel evidence-chain");
+    const heading = el("h2", "委派 " + chain.request_id + " "); heading.append(evidenceBadge(chain.chain_state));
+    section.append(heading, el("p", "执行状态：" + (labels[chain.run_state] || chain.run_state) + " · " + chain.run_state, "muted"));
+    const list = el("ol", undefined, "evidence-steps");
+    for (const node of chain.nodes) {
+      const item = el("li");
+      const title = el("h3", evidenceStages[node.stage] || node.stage); title.append(" ", evidenceBadge(node.status));
+      item.append(title);
+      if (node.summary) item.append(el("p", node.summary));
+      if (node.ref || node.source) item.append(el("p", [node.ref, node.source && "来源 " + node.source].filter(Boolean).join(" · "), "muted mono"));
+      list.append(item);
+    }
+    section.append(list); $("content").append(section);
+  }
+  icons();
+}
+function evidenceBadge(code) {
+  const tone = ["PRESENT", "COMPLETE"].includes(code) ? "good" : ["MISSING", "FAILED", "BROKEN"].includes(code) ? "bad"
+    : ["PENDING", "IN_PROGRESS"].includes(code) ? "wait" : "";
+  return el("span", (evidenceStatus[code] || code) + " · " + code, "status " + tone);
 }
 function renderOperations() {
   if (!state.project) { empty("选择一个项目", "", "folder-open"); return; }
