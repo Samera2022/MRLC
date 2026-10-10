@@ -2,7 +2,7 @@
 
 ## 1. 统一控制面
 
-用户只需一个 TUI/Web UI 或统一 CLI/API。必须显示：
+用户面对一个统一控制面，必须同时提供电脑 Web、手机 Web 和交互式 TUI 三种呈现方式，共享 Infra 真源与 Runtime/Policy API。CLI 保留用于自动化，不能代替交互式 TUI。三端核心功能语义、权限和审计一致，布局可按设备适配；设计基线见 `docs/design/mrlc-unified-ui.md`。必须显示：
 
 - Project/Milestone；
 - PM、Engineer、A2CM 等 Logical Session；
@@ -104,6 +104,7 @@
 
 ## 8. G8 验收
 
+- 电脑 Web、手机 Web、交互式 TUI 分别通过核心业务、断线恢复、权限及状态一致性验收；三端新增要求不能由既有 CLI 验收证据自动覆盖。
 - 用户能从统一控制面启动并观察 Dev/A2CM E2E；
 - UI 状态与权威状态一致，断线重连不丢进度；
 - Debug View 可追踪一次完整请求；

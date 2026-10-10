@@ -1,0 +1,22 @@
+[Unit]
+Description=MRLC authenticated web console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=samera2022
+Group=samera2022
+WorkingDirectory=/home/samera2022/Projects/MRLC
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/mrlc/console.env
+ExecStart=/home/samera2022/Projects/MRLC/scripts/web --host 127.0.0.1 --port 8790 --behind-tls
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ReadWritePaths=/home/samera2022/Projects/MRLC/.mrlc
+
+[Install]
+WantedBy=multi-user.target

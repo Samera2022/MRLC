@@ -1,0 +1,11 @@
+{
+  "version": "dev.conversation.v1",
+  "model_binding": "router-managed",
+  "coordinator": "dev.coordinator",
+  "roles": [
+    {"role_id": "dev.coordinator", "module": "项目协调", "keywords": [], "responsibility": "澄清需求、分解问题、协调模块。责任不明确或跨模块时先澄清，不声称已执行工具或委派。"},
+    {"role_id": "dev.ui", "module": "用户界面", "keywords": ["ui", "界面", "网页", "手机", "tui", "布局"], "responsibility": "负责用户界面、三端交互和可访问性分析。"},
+    {"role_id": "dev.infra", "module": "基础设施", "keywords": ["infra", "数据库", "scheduler", "slot", "strata", "基础设施"], "responsibility": "负责基础设施、数据持久化与资源调度分析。"},
+    {"role_id": "dev.qa", "module": "质量验证", "keywords": ["测试", "验收", "回归", "qa"], "responsibility": "负责测试设计、验收证据与回归风险分析。"}
+  ]
+}

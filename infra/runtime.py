@@ -109,6 +109,30 @@ class Runtime:
         self._persist(updated)
         return updated
 
+    @staticmethod
+    def review_in_connection(connection, project_id, relation_id, reviewer_session_id, decision):
+        row = connection.execute(
+            "SELECT relation_id,project_id,parent_task_id,owner_session_id,executor_session_id,"
+            "relation_type,return_contract,state,result FROM runtime_delegations WHERE relation_id=?",
+            (relation_id,)).fetchone()
+        if row is None:
+            raise KeyError("unknown delegation")
+        relation = Delegation(*tuple(row))
+        if relation.project_id != project_id:
+            raise PermissionError("delegation crosses project boundary")
+        if reviewer_session_id != relation.owner_session_id:
+            raise PermissionError("only owner can review delegation")
+        if relation.state != "WAIT_OWNER_REVIEW":
+            raise ValueError("delegation is not ready for review")
+        if decision not in {"ACCEPT", "REWORK"}:
+            raise ValueError("unsupported review decision")
+        if not relation.result or relation.return_contract not in relation.result:
+            raise ValueError("return contract is not satisfied")
+        updated = replace(relation, state="ACCEPTED" if decision == "ACCEPT" else "REWORK")
+        connection.execute("UPDATE runtime_delegations SET state=? WHERE relation_id=? AND state=?",
+                           (updated.state, relation_id, relation.state))
+        return updated
+
     def invoke_agent_tool(self, request: AgentToolRequest) -> AgentToolResult:
         backend = str(request.input.get("backend", "local_176b"))
         resource_domain = str(request.input.get("resource_domain", backend))

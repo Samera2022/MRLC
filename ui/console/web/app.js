@@ -46,6 +46,10 @@ const editors = {
   export_evidence: {title:"导出证据", label:"导出原因", main:"rationale", fields:[]},
   create_backup: {title:"备份 Infra · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述目标：infra","text"]]},
   restore_drill: {title:"恢复到新实例 · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述备份作业 ID","text"]]},
+  frontier_consult: {title:"Frontier CONSULT · 只读咨询", label:"咨询能力", main:"capability",
+                     fields:[["parent_task_id","关联任务 ID","text"],["owner_session_id","Owner Session ID","text"],
+                             ["budget","预算上限","number"]],
+                      bounds:{min:1, max:1000, initial:200}},
 };
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -194,6 +198,7 @@ function render() {
       rows = rows.filter(r => JSON.stringify(r).toLocaleLowerCase().includes(state.filter.toLocaleLowerCase()));
       $("result-count").textContent = rows.length + " 条";
       renderRecords(rows, state.section);
+      if (state.section === "frontier") renderFrontierActions(snapshot);
       if (capability?.truncated) {
         const more = el("button", "加载更多"); more.append(icon("chevron-down"));
         more.onclick = async () => {
@@ -257,11 +262,11 @@ function detail(row, section, trigger) {
   if (identity) $("detail").append(el("p", row[identity], "muted"));
   const dl = el("dl");
   const fields = state.debug ? Object.entries(row) : Object.entries(row).filter(([key]) =>
-    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at)$/.test(key));
+    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|advice|mode|review_state|budget_used|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at)$/.test(key));
   const names = {task_state:"Task State · 任务状态", lifecycle:"Session Lifecycle · 生命周期", slot_state:"Slot State · 资源状态",
     role_id:"负责角色", owner_session_id:"Owner", executor_session_id:"Executor", block_reason:"阻塞原因", dependencies:"依赖",
     blocking:"影响范围", auto_decidable:"可自动裁决", reversible:"可逆性", decision_owner:"决策负责人",
-    return_contract:"验收合同", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用"};
+    return_contract:"验收合同", advice:"咨询建议", mode:"模式", review_state:"Review", budget_used:"预算用量", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用"};
   for (const [key, item] of fields) {
     const part = el("div", undefined, "detail-row");
     const description = el("dd");
@@ -366,10 +371,19 @@ function resourcePanel(snapshot) {
   const strata = state.resources?.strata;
   panel.append(el("h3", "Strata 后端"), status(strata?.status || "UNKNOWN"));
   panel.append(el("p", "实际发现模型：" + (strata?.models?.join("、") || "尚未取得")));
-  panel.append(el("p", "原生槽位：" + (strata?.native_slots?.status || "UNKNOWN") +
-    " · 占用：" + (strata?.native_slots?.occupied ?? "未知"), "muted"));
-  panel.append(el("p", strata?.reason || strata?.native_slots?.reason || "正在采集", "muted"));
-  if (strata?.collected_at) panel.append(el("p", "采集于 " + new Date(strata.collected_at).toLocaleTimeString(), "muted"));
+  const native = strata?.native_slots || {};
+  panel.append(el("p", "Strata 原生槽位：" + (native.status || "UNKNOWN") +
+    " · 占用：" + (native.occupied ?? "未知") + " / " + (native.capacity ?? "未知") +
+    " · 排队：" + (native.queued ?? "未知"), "muted"));
+  if (native.metrics_state || native.running_requests != null || native.outside_slots != null) {
+    panel.append(el("p", "后端请求：" + (native.metrics_state || "未知") +
+      " · 运行中：" + (native.running_requests ?? "未知") +
+      " · Slot 外：" + (native.outside_slots ?? "未知"), "muted"));
+  }
+  panel.append(el("p", native.reason || strata?.reason || "正在采集", "muted"));
+  if (strata?.status === "STALE" || native.status === "STALE") panel.append(el("p", "数据陈旧 · 上次观测 " +
+    (native.stale_age_seconds ?? strata?.stale_age_seconds ?? "未知") + " 秒前", "muted"));
+  else if (strata?.collected_at) panel.append(el("p", "采集于 " + new Date(strata.collected_at).toLocaleTimeString(), "muted"));
   panel.append(el("p", "逻辑空闲不代表 Strata 全局空闲；外部请求可能占用后端。", "muted"));
   return panel;
 }
@@ -439,6 +453,22 @@ function renderAdmin() {
     const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
   } $("content").append(dl);
 }
+function renderFrontierActions(snapshot) {
+  const capability = snapshot.command_capabilities?.frontier_consult || {};
+  const actions = el("div", undefined, "operation-actions");
+  const button = el("button", "发起 CONSULT 咨询"); button.append(icon("orbit"));
+  const allowed = state.me.authority.includes("frontier.consult");
+  button.disabled = !state.online || !allowed || capability.available === false;
+  button.title = !allowed ? "需要权限：frontier.consult"
+    : capability.available === false ? (capability.reason || "Frontier advisor 未绑定")
+    : "经 CCR 网关向 Frontier 请求只读建议；不创建 Child，不合并主线。";
+  button.onclick = () => edit("frontier_consult", {
+    parent_task_id: snapshot.tasks?.[0]?.task_id || "tsk_console",
+    owner_session_id: state.me.sessions?.[0] || ""});
+  actions.append(button);
+  if (capability.available === false) actions.append(el("p", capability.reason, "muted"));
+  $("content").append(actions);
+}
 function renderOperations() {
   if (!state.project) { empty("选择一个项目", "", "folder-open"); return; }
   const actions = el("div", undefined, "operation-actions");
@@ -475,7 +505,14 @@ async function edit(kind, row) {
     const caption = el("label", label); caption.htmlFor = field.id;
     field.required = true;
     if (type === "select") for (const option of options) field.add(new Option(option, option));
-    else { field.type = type; if (type === "number") { field.min = -100; field.max = 100; field.step = 1; field.value = row?.priority ?? 0; } }
+    else {
+      field.type = type;
+      if (type === "number") {
+        const bounds = config.bounds || {min: -100, max: 100};
+        field.min = bounds.min; field.max = bounds.max; field.step = 1;
+        field.value = row?.[name] ?? bounds.initial ?? 0;
+      } else if (kind === "frontier_consult" && row?.[name]) field.value = row[name];
+    }
     $("editor-fields").append(caption, field);
   }
   $("editor-context").textContent = row?.title || (state.snapshot.project?.name ?? "工作空间");

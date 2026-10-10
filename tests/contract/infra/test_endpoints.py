@@ -23,9 +23,9 @@ def test_defaults_are_loopback():
 
 
 def test_environment_overrides_win(monkeypatch):
-    monkeypatch.setenv(endpoints.STRATA_URL_ENV, "http://192.168.50.2:18203/")
+    monkeypatch.setenv(endpoints.STRATA_URL_ENV, "http://198.51.100.7:18203/")
     monkeypatch.setenv(endpoints.CCR_BASE_URL_ENV, "http://127.0.0.1:3999")
-    assert endpoints.strata_url() == "http://192.168.50.2:18203"
+    assert endpoints.strata_url() == "http://198.51.100.7:18203"
     assert endpoints.ccr_base_url() == "http://127.0.0.1:3999"
 
 
@@ -48,3 +48,14 @@ def test_no_hardcoded_site_local_address_in_source(relative):
         if LAN_ADDRESS.search(path.read_text(encoding="utf-8", errors="ignore")):
             offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []
+
+
+def test_safe_value_redacts_whole_tokens_only():
+    from infra.console_projection import safe_value
+
+    assert safe_value({"note": "use k now"}, ("k",)) == {"note": "use [REDACTED] now"}
+    assert safe_value({"x": "ABCD"}, ("ABC",)) == {"x": "ABCD"}
+    # A CSRF token that merely contains a short identity key must survive intact,
+    # otherwise every authenticated write would fail its own comparison.
+    assert safe_value({"csrf": "prefix-k-suffix"}, ("k",)) == {"csrf": "prefix-k-suffix"}
+    assert safe_value({"token": "anything"}, ()) == {"token": "[REDACTED]"}

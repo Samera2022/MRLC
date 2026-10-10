@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "sizes": [
+    "80x24",
+    "120x32"
+  ],
+  "no_color": true,
+  "checks": [
+    "create-project",
+    "create-task",
+    "Chinese",
+    "resize",
+    "terminal-restore",
+    "exit-keeps-data"
+  ]
+}

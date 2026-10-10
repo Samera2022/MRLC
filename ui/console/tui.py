@@ -44,6 +44,8 @@ def fit(text, width):
 
 
 class TerminalConsole:
+    FIELD_BOUNDS = {"frontier_consult": (1, 1000)}
+
     def __init__(self, client):
         self.client = client
         self.project = None
@@ -166,7 +168,8 @@ class TerminalConsole:
                 self.put(screen, y, x, line)
         if self.help:
             for y, line in enumerate(["Tab / Shift-Tab: views | Up/Down: select", "Enter: details | Esc: return | /: filter",
-                "n: create project/task | a: answer selected issue", "r: sync | q: exit client only | Ctrl+C: exit", "Worker completion is not Parent acceptance"], 7):
+                "n: create project/task | a: answer selected issue", "f: Frontier CONSULT (Frontier view)",
+                "r: sync | q: exit client only | Ctrl+C: exit", "Worker completion is not Parent acceptance"], 7):
                 self.put(screen, y, 2, line, curses.A_REVERSE)
         if self.edit:
             for y in range(6, h - 3):
@@ -198,13 +201,14 @@ class TerminalConsole:
         if fields:
             name, label, field_type = fields[self.edit["index"]]
             if field_type == "number":
+                bounds = self.edit.get("bounds", (-100, 100))
                 try:
                     number = int(text)
-                    if not -100 <= number <= 100:
+                    if not bounds[0] <= number <= bounds[1]:
                         raise ValueError()
                     text = number
                 except ValueError:
-                    self.edit["error"] = "Integer between -100 and 100 required"
+                    self.edit["error"] = f"Integer between {bounds[0]} and {bounds[1]} required"
                     return
             if field_type == "review" and text not in {"ACCEPT", "REWORK"}:
                 self.edit["error"] = "Enter REWORK or ACCEPT"
@@ -356,6 +360,18 @@ class TerminalConsole:
                     continue
                 self.start_fields("review_delegation", [("decision", "Review (REWORK or ACCEPT)", "review"),
                     ("rationale", "Review rationale", "text")], {"relation_id": row["relation_id"]})
+            if key == "f" and section == "frontier" and self.project:
+                reported = (self.snapshot.get("command_capabilities") or {}).get("frontier_consult", {})
+                if reported.get("available") is False:
+                    self.message = safe_text(reported.get("reason") or "Frontier advisor is not bound")
+                    continue
+                task = (self.snapshot.get("tasks") or [{}])[0].get("task_id", "tsk_console")
+                self.start_fields("frontier_consult", [("capability", "Capability", "text"),
+                    ("parent_task_id", "Parent task ID", "text"),
+                    ("owner_session_id", "Owner session ID", "text"),
+                    ("budget", "Budget (tokens)", "number")],
+                    {"parent_task_id": task, "owner_session_id": self.me.get("sessions", [""])[0],
+                     "budget": 200})
             if key == "m" and self.project and SECTIONS[self.section][0] in self.snapshot.get("capabilities", {}):
                 capability = self.snapshot["capabilities"][section]
                 if capability.get("truncated"):
@@ -371,13 +387,13 @@ class TerminalConsole:
         authority = {"create_session": "session.create", "change_priority": "task.prioritize",
                      "review_delegation": "delegation.review", "export_audit": "audit.export",
                      "export_evidence": "evidence.export", "create_backup": "infra.backup",
-                     "restore_drill": "infra.restore"}[kind]
+                     "restore_drill": "infra.restore", "frontier_consult": "frontier.consult"}[kind]
         if authority not in self.me["authority"]:
             self.message = "Missing authority: " + authority
             return
         self.edit = {"kind": kind, "fields": fields, "index": 0, "parameters": parameters,
                      "text": "", "label": fields[0][1], "revision": self.snapshot["revision"],
-                     "project_id": self.project}
+                     "project_id": self.project, "bounds": self.FIELD_BOUNDS.get(kind, (-100, 100))}
 
     def start_operation(self, kind, target):
         try:

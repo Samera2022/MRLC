@@ -1,0 +1,128 @@
+const { chromium } = require(process.env.MRLC_PLAYWRIGHT || '../../Router/claude-code-router/node_modules/@playwright/test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+(async () => {
+  const browser = await chromium.launch({headless: true});
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const base = process.env.MRLC_UI_TEST_URL;
+  const evidence = process.env.MRLC_UI_EVIDENCE || '/tmp/mrlc-ui-evidence';
+  fs.mkdirSync(evidence, {recursive: true});
+  await page.goto(base);
+  await page.locator('#token').fill(process.env.MRLC_UI_TEST_TOKEN);
+  await page.getByRole('button', {name: '登录', exact: false}).click();
+  await page.locator('#workspace').waitFor({state:'visible'});
+  await page.getByRole('button', {name: '新建项目', exact: true}).click();
+  await page.locator('#editor-input').fill('浏览器验收 / Atlas');
+  await page.locator('#submit-editor').click();
+  await page.waitForFunction(() => document.querySelector('#breadcrumb').textContent === '浏览器验收 / Atlas');
+  await page.locator('.conversation-layout').waitFor();
+  const resources = page.locator('.conversation-resources details');
+  await resources.locator('summary').waitFor();
+  assert.match(await resources.textContent(), /Strata 后端/);
+  await page.keyboard.press('Control+k');
+  await page.locator('#palette').waitFor({state:'visible'});
+  await page.locator('#palette-results').getByRole('button', {name:'总览',exact:true}).click();
+  await page.waitForFunction(() => document.querySelector('#page-title').textContent === '总览');
+  assert.equal(await page.locator('#page-title').textContent(), '总览');
+  assert.match(await page.locator('#content').textContent(), /需要你处理/);
+  assert.match(await page.locator('#content').textContent(), /Strata 后端/);
+  await page.locator('#navigation').getByRole('button', {name: '任务', exact: true}).click();
+  await page.getByRole('button', {name: '新建任务', exact: true}).click();
+  await page.locator('#editor-input').fill('验证三端状态与真实持久化');
+  await page.locator('#submit-editor').click();
+  await page.locator('.table-wrap').getByRole('button', {name: '验证三端状态与真实持久化'}).waitFor();
+  await page.locator('#debug-toggle').click();
+  assert.equal(await page.locator('#debug-toggle').getAttribute('aria-pressed'), 'true');
+  await page.locator('.table-wrap').getByRole('button', {name: '验证三端状态与真实持久化'}).click();
+  await page.locator('#inspector').waitFor({state:'visible'});
+  assert.match(await page.locator('#detail').textContent(), /CREATED/);
+  assert.match(await page.locator('#detail').textContent(), /task_id/);
+  await page.locator('#close-detail').click();
+  await page.locator('#debug-toggle').click();
+  await page.locator('#navigation').getByRole('button', {name:'Frontier',exact:true}).click();
+  await page.getByRole('button', {name:'发起 CONSULT 咨询',exact:true}).click();
+  await page.locator('#editor-input').fill('证据充分性判断');
+  await page.locator('#field-parent_task_id').waitFor();
+  await page.locator('#field-owner_session_id').fill('ses-console');
+  await page.locator('#field-budget').fill('300');
+  await page.locator('#submit-editor').click();
+  await page.locator('.table-wrap').getByRole('button', {name:/^inv_/}).waitFor();
+  await page.locator('.table-wrap').getByRole('button', {name:/^inv_/}).click();
+  await page.locator('#inspector').waitFor({state:'visible'});
+  assert.match(await page.locator('#detail').textContent(), /console advisor advice for 证据充分性判断/);
+  await page.locator('#close-detail').click();
+  await page.locator('#debug-toggle').click();
+  const screenshots = [];
+  for (const width of [360, 375, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({width, height: width < 768 ? 844 : 1000});
+    await page.screenshot({path: path.join(evidence, `tasks-${width}.png`), fullPage: true});
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow, false, `overflow at ${width}`);
+    const textOverflow = await page.evaluate(() => [...document.querySelectorAll('button,h1,dd')].filter(e => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height && e.scrollWidth > e.clientWidth + 2;
+    }).map(e => e.textContent));
+    assert.deepEqual(textOverflow, [], `text overflow at ${width}`);
+    screenshots.push(`tasks-${width}.png`);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('.mobile-list').getByRole('button', {name:'验证三端状态与真实持久化'}).click();
+  await page.locator('#close-detail').click();
+  await context.setOffline(true);
+  await page.waitForFunction(() => document.querySelector('#connection').textContent.includes('离线'));
+  assert.equal(await page.locator('#create').isDisabled(), true);
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === '已同步');
+  await page.locator('#menu').click();
+  await page.locator('#navigation').getByRole('button', {name:'项目',exact:true}).click();
+  await page.getByRole('button', {name:'新建项目',exact:true}).click();
+  await page.locator('#editor-input').fill('手机端新建');
+  await page.locator('#submit-editor').click();
+  await page.waitForFunction(() => document.querySelector('#breadcrumb').textContent === '手机端新建');
+  const mobileResources = page.locator('.conversation-resources details');
+  assert.equal(await mobileResources.evaluate(node => node.open), false);
+  await mobileResources.locator('summary').click();
+  await mobileResources.getByText(/Strata 原生槽位/).waitFor({state:'visible'});
+  await page.locator('#menu').click();
+  await page.locator('#navigation').getByRole('button', {name:'运维',exact:true}).click();
+  await page.getByRole('button', {name:'备份 Infra',exact:true}).click();
+  await page.locator('#editor-input').fill('手机端本地恢复验收');
+  await page.locator('#field-confirmation').fill('wrong target');
+  await page.locator('#submit-editor').click();
+  assert.match(await page.locator('#editor-error').textContent(), /不一致/);
+  await page.locator('#field-confirmation').fill('infra');
+  await page.locator('#submit-editor').click();
+  await page.waitForFunction(() => document.querySelector('#content').textContent.includes('SUCCEEDED'));
+  const backup = await page.locator('.mobile-list .record-title').first().textContent();
+  await page.locator('.mobile-list .record-title').first().click();
+  await page.getByRole('button', {name:'恢复演练',exact:true}).click();
+  await page.locator('#editor-input').fill('只恢复到新实例');
+  await page.locator('#field-confirmation').fill(backup);
+  await page.locator('#submit-editor').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.mobile-list .status')].filter(e => e.textContent === 'SUCCEEDED').length === 2);
+  await page.locator('#close-detail').click();
+  await page.getByRole('button', {name:'导出审计',exact:true}).click();
+  await page.locator('#editor-input').fill('下载本项目审计');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#submit-editor').click();
+  const download = await downloadPromise;
+  const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+  assert.ok(exported.records.some(e => e.action === 'create_backup' && e.risk === 3));
+  assert.equal(await page.locator('#token').inputValue(), '');
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  assert.deepEqual(errors, []);
+  fs.writeFileSync(path.join(evidence, 'browser-report.json'), JSON.stringify({
+    status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
+    checks:['login','create-project','create-task','structured-details','debug-mode','command-palette','overview-actions',
+      'desktop-resources','mobile-resource-disclosure','responsive-overflow','offline-resync',
+      'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','no-page-errors'],
+    not_verified:['physical mobile device','screen reader'],
+  }, null, 2) + '\n');
+  console.log('Browser acceptance passed');
+  await browser.close();
+})().catch(error => {console.error(error); process.exit(1);});

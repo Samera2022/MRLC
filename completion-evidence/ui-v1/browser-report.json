@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "environments": [
+    "desktop Chromium",
+    "mobile emulation"
+  ],
+  "screenshots": [
+    "tasks-360.png",
+    "tasks-375.png",
+    "tasks-390.png",
+    "tasks-768.png",
+    "tasks-1024.png",
+    "tasks-1440.png",
+    "tasks-1920.png"
+  ],
+  "checks": [
+    "login",
+    "create-project",
+    "create-task",
+    "details",
+    "mobile-create",
+    "responsive-overflow",
+    "offline-resync",
+    "no-local-storage-credentials",
+    "no-page-errors"
+  ],
+  "not_verified": [
+    "physical mobile device",
+    "screen reader"
+  ]
+}

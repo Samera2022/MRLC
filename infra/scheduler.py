@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 import json
 import sqlite3
@@ -31,6 +31,25 @@ class SessionMeta:
 
 
 class Scheduler:
+    @classmethod
+    def from_connection(cls, connection):
+        connection.execute("CREATE TABLE IF NOT EXISTS scheduler_state "
+                           "(id INTEGER PRIMARY KEY CHECK (id=1), state_json TEXT NOT NULL)")
+        row = connection.execute("SELECT state_json FROM scheduler_state WHERE id=1").fetchone()
+        state = json.loads(row[0]) if row else {}
+        scheduler = cls(capacity=state.get("capacity", 2))
+        scheduler._sessions = {key: SessionMeta(**value) for key, value in state.get("sessions", {}).items()}
+        scheduler._queue = list(state.get("queue", []))
+        scheduler.priority_adjustments = list(state.get("priority_adjustments", []))
+        return scheduler
+
+    def save_in_connection(self, connection):
+        state = {"capacity": self.capacity, "sessions": {
+            key: asdict(value) for key, value in self._sessions.items()},
+            "queue": self._queue, "priority_adjustments": self.priority_adjustments}
+        connection.execute("INSERT INTO scheduler_state VALUES(1,?) ON CONFLICT(id) "
+                           "DO UPDATE SET state_json=excluded.state_json", (json.dumps(state),))
+
     def __init__(
         self,
         capacity: int = 2,
@@ -176,6 +195,26 @@ class Scheduler:
         })
         self._persist()
 
+    @staticmethod
+    def adjust_priority_in_connection(connection, project_id, session_id, priority, *, actor, reason):
+        if type(priority) is not int or not -100 <= priority <= 100 or not actor or not reason:
+            raise ValueError("priority must be an integer between -100 and 100 with actor and reason")
+        row = connection.execute("SELECT state_json FROM scheduler_state WHERE id=1").fetchone()
+        state = json.loads(row[0]) if row else {"sessions": {}}
+        session = state["sessions"].get(session_id)
+        if session is None:
+            raise KeyError("session is not scheduled")
+        if session["project_id"] != project_id:
+            raise PermissionError("session crosses project boundary")
+        old_priority = session["priority"]
+        session["priority"] = priority
+        state.setdefault("priority_adjustments", []).append({
+            "session_id": session_id, "old_priority": old_priority,
+            "new_priority": priority, "actor": actor, "reason": reason})
+        connection.execute("UPDATE scheduler_state SET state_json=? WHERE id=1",
+                           (json.dumps(state, sort_keys=True),))
+        return SessionMeta(**session)
+
     def complete_child(self, child_session_id: str, parent_session_id: str) -> None:
         parent = self._get(parent_session_id)
         self._sessions[parent_session_id] = replace(parent, slot_state="RESERVED_FAMILY", family_parent=parent_session_id)
@@ -233,6 +272,7 @@ class Scheduler:
         if self._database_path is None:
             return
         state = {
+            "capacity": self.capacity,
             "sessions": {
                 session_id: {
                     "session_id": session.session_id,

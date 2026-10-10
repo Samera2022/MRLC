@@ -1,0 +1,6 @@
+# MRLC authenticated console. Include this site block in /etc/caddy/Caddyfile.
+# Caddy terminates TLS; the console remains loopback-only on the host.
+mrlc.home.samera2022.com {
+	bind 127.0.0.1
+	reverse_proxy 127.0.0.1:8790
+}

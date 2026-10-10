@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,17 @@ TABLES = {
 }
 
 
+def _redact_whole_token(value: str, secrets: tuple[str, ...]) -> str:
+    # Only redact a secret when it appears as a whole token. A short credential
+    # must not corrupt unrelated values that merely contain it as a substring
+    # (for example a CSRF token that happens to embed the identity key).
+    for secret in secrets:
+        if not secret:
+            continue
+        value = re.sub(r"(?<![\w.-])" + re.escape(secret) + r"(?![\w.-])", "[REDACTED]", value)
+    return value
+
+
 def safe_value(value: Any, secrets: tuple[str, ...] = ()) -> Any:
     value = redact_value(value)
     if isinstance(value, dict):
@@ -38,9 +50,7 @@ def safe_value(value: Any, secrets: tuple[str, ...] = ()) -> Any:
     if isinstance(value, list):
         return [safe_value(v, secrets) for v in value]
     if isinstance(value, str):
-        for secret in secrets:
-            if secret:
-                value = value.replace(secret, "[REDACTED]")
+        value = _redact_whole_token(value, secrets)
     return value
 
 

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SOURCE="$ROOT/operations/deployment/mrlc-console.caddy"
+TARGET=/etc/caddy/Caddyfile
+UNIT_SOURCE="$ROOT/operations/deployment/mrlc-console.service"
+UNIT_TARGET=/etc/systemd/system/mrlc-console.service
+BEGIN='# BEGIN MRLC console'
+END='# END MRLC console'
+
+[[ $(id -u) -eq 0 ]] || {
+  printf 'deploy-web: run with sudo: sudo %s\n' "$0" >&2
+  exit 2
+}
+[[ -f "$SOURCE" && -f "$UNIT_SOURCE" && -f "$TARGET" ]] || {
+  printf 'deploy-web: deployment source or Caddyfile is missing\n' >&2
+  exit 1
+}
+
+temporary_caddy="$(mktemp)"
+trap 'rm -f "$temporary_caddy"' EXIT
+awk -v begin="$BEGIN" -v end="$END" '
+  $0 == begin { skipping=1; next }
+  $0 == end { skipping=0; next }
+  !skipping { print }
+' "$TARGET" >"$temporary_caddy"
+{
+  printf '\n%s\n' "$BEGIN"
+  cat "$SOURCE"
+  printf '%s\n' "$END"
+} >>"$temporary_caddy"
+
+caddy validate --config "$temporary_caddy" --adapter caddyfile
+
+install -m 0644 "$temporary_caddy" "$TARGET"
+install -m 0644 "$UNIT_SOURCE" "$UNIT_TARGET"
+systemctl daemon-reload
+systemctl enable --now mrlc-console.service
+systemctl reload caddy.service
+printf 'MRLC console deployed at https://mrlc.home.samera2022.com/\n'
