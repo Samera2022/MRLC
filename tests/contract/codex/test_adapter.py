@@ -105,3 +105,11 @@ print(json.dumps({'type':'turn.started'}))
     assert result.handle == "thread-existing"
     assert result.events[0].sequence == 4
     assert result.return_package.status == "READY_FOR_REVIEW"
+
+
+def test_return_package_embedded_in_fenced_block_is_accepted(tmp_path: Path) -> None:
+    final = tmp_path / "final.txt"
+    final.write_text('Done.\n```json\n{"summary": "ok", "tests": [{"command": "check", "passed": true, "output": ""}]}\n```')
+    assert CodexAdapter._read_final(final, "")["tests"][0]["command"] == "check"
+    final.write_text('```json\n{"status": "completed"}\n```')
+    assert CodexAdapter._read_final(final, "")["tests"] == []

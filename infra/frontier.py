@@ -33,6 +33,7 @@ class FrontierRequest:
     mode: FrontierMode
     budget: int
     depth: int = 0
+    child_session_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +102,7 @@ class FrontierService:
             mode=request.mode,
             owner_session_id=request.owner_session_id,
             task_owner_session_id=request.owner_session_id,
-            child_session_id=f"ses_{uuid4().hex}",
+            child_session_id=request.child_session_id or f"ses_{uuid4().hex}",
             advice=None,
             return_contract="artifact,tests,risks",
             review_state="WAIT_OWNER_REVIEW",

@@ -44,7 +44,7 @@ def fit(text, width):
 
 
 class TerminalConsole:
-    FIELD_BOUNDS = {"frontier_consult": (1, 1000)}
+    FIELD_BOUNDS = {"frontier_consult": (1, 1000), "frontier_delegate": (1, 1000)}
 
     def __init__(self, client):
         self.client = client
@@ -168,7 +168,7 @@ class TerminalConsole:
                 self.put(screen, y, x, line)
         if self.help:
             for y, line in enumerate(["Tab / Shift-Tab: views | Up/Down: select", "Enter: details | Esc: return | /: filter",
-                "n: create project/task | a: answer selected issue", "f: Frontier CONSULT (Frontier view)",
+                "n: create project/task | a: answer selected issue", "f: CONSULT | d: DELEGATE R3 (Frontier view)",
                 "a: Primary review of selected candidate (A2CM view)",
                 "r: sync | q: exit client only | Ctrl+C: exit", "Worker completion is not Parent acceptance"], 7):
                 self.put(screen, y, 2, line, curses.A_REVERSE)
@@ -217,6 +217,9 @@ class TerminalConsole:
             if field_type == "promotion" and text not in {"PROMOTE", "REJECT", "DEFER"}:
                 self.edit["error"] = "Enter PROMOTE, REJECT or DEFER"
                 return
+            if field_type == "commands":
+                # Shell commands may contain ';', so commands are separated by ' ;; '.
+                text = [item.strip() for item in text.split(" ;; ") if item.strip()]
             if field_type == "lines":
                 text = [] if text == "-" else [item.strip() for item in text.split(";") if item.strip()]
             if field_type == "confirmation" and text != self.edit["grant"]["confirmation"]:
@@ -393,6 +396,17 @@ class TerminalConsole:
                     ("budget", "Budget (tokens)", "number")],
                     {"parent_task_id": task, "owner_session_id": self.me.get("sessions", [""])[0],
                      "budget": 200})
+            if key == "d" and section == "frontier" and self.project:
+                reported = (self.snapshot.get("command_capabilities") or {}).get("frontier_delegate", {})
+                parent = next((task for task in self.snapshot.get("tasks") or []
+                               if not str(task.get("title", "")).startswith("[DELEGATE]")), None)
+                if reported.get("available") is False:
+                    self.message = safe_text(reported.get("reason") or "Frontier delegation is disabled")
+                    continue
+                if parent is None:
+                    self.message = "Create a parent task first"
+                    continue
+                self.start_delegate(parent["task_id"])
             if key == "m" and self.project and SECTIONS[self.section][0] in self.snapshot.get("capabilities", {}):
                 capability = self.snapshot["capabilities"][section]
                 if capability.get("truncated"):
@@ -409,7 +423,7 @@ class TerminalConsole:
                      "review_delegation": "delegation.review", "export_audit": "audit.export",
                      "export_evidence": "evidence.export", "create_backup": "infra.backup",
                      "restore_drill": "infra.restore", "frontier_consult": "frontier.consult",
-                     "review_candidate": "belief.review"}[kind]
+                     "review_candidate": "belief.review", "frontier_delegate": "frontier.delegate"}[kind]
         if authority not in self.me["authority"]:
             self.message = "Missing authority: " + authority
             return
@@ -422,6 +436,24 @@ class TerminalConsole:
         return next((row["session_id"] for row in self.snapshot.get("sessions", [])
                      if row.get("application_id") == "a2cm" and row.get("role_id") == "a2cm.primary"
                      and row.get("lifecycle") == "ACTIVE" and row["session_id"] in bound), None)
+
+    def start_delegate(self, target):
+        try:
+            grant = self.client.request("/api/authorizations", {"project_id": self.project,
+                "kind": "frontier_delegate", "target": target, "expected_revision": self.snapshot["revision"]})
+            self.start_fields("frontier_delegate", [("capability", "Capability", "text"),
+                ("objective", "Objective", "text"),
+                ("acceptance_commands", "Acceptance commands (' ;; ' separated)", "commands"),
+                ("owner_session_id", "Owner session ID", "text"),
+                ("budget", "Budget (tokens)", "number"),
+                ("rationale", "R3 delegation reason", "text"),
+                ("confirmation", "Repeat parent task ID (Esc cancels)", "confirmation")],
+                {"target": target, "authorization_ref": grant["authorization_ref"]})
+            if self.edit:
+                self.edit["grant"] = grant
+                self.message = safe_text("R3: " + grant["scope"] + "; " + grant["effect"])
+        except Exception as error:
+            self.message = safe_text(error)
 
     def start_operation(self, kind, target):
         try:

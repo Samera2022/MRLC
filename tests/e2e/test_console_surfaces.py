@@ -19,16 +19,21 @@ from ui.console.tui import cell_width, fit, safe_text
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_web_browser_workflows(tmp_path):
+def test_web_browser_workflows(tmp_path, monkeypatch):
     import pytest
     if os.environ.get("MRLC_UI_BROWSER_TESTS") != "1":
         pytest.skip("set MRLC_UI_BROWSER_TESTS=1 to exercise real Chromium")
+    from adapters.codex.adapter import CodexAdapter
+    monkeypatch.setenv("MRLC_FRONTIER_ALLOW_DELEGATION", "true")
+    monkeypatch.setenv("MRLC_DELEGATE_PERMISSION", "danger-full-access")
     server = create_server("127.0.0.1", 0, tmp_path / "browser.sqlite3", {
         "browser-test-key": {"actor_id": "browser-owner", "projects": ["*"],
                              "authority": ["project.create", "task.create", "session.create",
                                            "infra.backup", "infra.restore", "audit.export", "evidence.export",
-                                           "frontier.consult", "belief.review"],
+                                           "frontier.consult", "belief.review", "frontier.delegate",
+                                           "delegation.review"],
                              "sessions": ["ses-console", "ses-browser-primary"]}})
+    server.commands.delegate.adapter = CodexAdapter(_fake_codex(tmp_path / "codex"))
     # Deterministic advisor: the browser scenario verifies the console contract,
     # not live model output. Real CCR CONSULT is covered by the contract suite.
     server.commands.frontier._advisor = lambda request: (
@@ -36,6 +41,7 @@ def test_web_browser_workflows(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     stop = threading.Event()
+    seeded = {}
 
     def seed_a2cm_review():
         # The browser creates its own project; seed the Primary session and a candidate into it.
@@ -45,9 +51,12 @@ def test_web_browser_workflows(tmp_path):
             projects = server.model.snapshot(("*",))["projects"]
             if projects:
                 project = projects[0]["project_id"]
+                seeded["project"] = project
                 with server.model.connect() as conn:
                     server.model.infra.sessions.create_in_connection(
                         conn, Session("ses-browser-primary", project, "a2cm", "a2cm.primary"))
+                    server.model.infra.sessions.create_in_connection(
+                        conn, Session("ses-console", project, "dev", "dev.engineer"))
                 server.model.infra.observe_a2cm(
                     A2CMPlugin(tmp_path / "browser.sqlite3"),
                     Observation("obs-browser", "actor", "private browser statement", "mem-1", .7),
@@ -65,6 +74,11 @@ def test_web_browser_workflows(tmp_path):
         from infra.a2cm_plugin import A2CMPlugin
         stored = A2CMPlugin(tmp_path / "browser.sqlite3")._candidates["cand_obs-browser"]
         assert (stored.status, stored.uncertainty) == ("PROMOTED", ("single source",))
+        # The browser later creates a second (mobile) project; assert on the seeded one.
+        project = seeded["project"]
+        final = server.model.snapshot((project,), project)
+        assert [row["state"] for row in final["delegate_runs"]] == ["ACCEPTED"]
+        assert (server.commands.delegate.repository(project) / "hello.py").exists()
     finally:
         stop.set()
         server.shutdown()
@@ -195,6 +209,92 @@ def test_real_pty_primary_review_promotes_candidate(tmp_path):
         assert (stored.status, stored.counterevidence, stored.uncertainty) == (
             "PROMOTED", ("one contrary episode", "another"), ())
         assert b"private statement" not in transcript and b"pty-review-key" not in transcript
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+        os.close(master)
+        os.close(slave)
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _fake_codex(path):
+    path.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        "args = sys.argv\n"
+        "pathlib.Path('hello.py').write_text(\"def greet(name):\\n    return 'Hello, ' + name\\n\")\n"
+        "claimed = [line[2:] for line in args[-1].splitlines() if line.startswith('- ')]\n"
+        "pathlib.Path(args[args.index('-o') + 1]).write_text(json.dumps({'summary': 'greet added', "
+        "'tests': [{'command': c, 'passed': True, 'output': ''} for c in claimed]}))\n"
+        "print(json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 9, 'output_tokens': 3}}))\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_real_pty_frontier_delegate_and_parent_review(tmp_path, monkeypatch):
+    from adapters.codex.adapter import CodexAdapter
+    from infra.sessions import Session
+    from infra.tasks import Task
+
+    monkeypatch.setenv("MRLC_FRONTIER_ALLOW_DELEGATION", "true")
+    monkeypatch.setenv("MRLC_DELEGATE_PERMISSION", "danger-full-access")
+    database = tmp_path / "delegate.sqlite3"
+    server = create_server("127.0.0.1", 0, database, {
+        "pty-delegate-key": {"actor_id": "pty-owner", "projects": ["*"],
+                             "authority": ["frontier.delegate", "delegation.review"], "sessions": ["ses-owner"]}})
+    server.commands.delegate.adapter = CodexAdapter(_fake_codex(tmp_path / "codex"))
+    project = server.model.infra.create_project("Delegate", actor_id="pty-owner").project_id
+    with server.model.connect() as conn:
+        server.model.infra.sessions.create_in_connection(conn, Session("ses-owner", project, "dev", "dev.engineer"))
+        server.model.infra.tasks.create_in_connection(conn, Task("tsk-parent", project, "Parent", "CREATED"))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
+    process = subprocess.Popen(["python3", "-m", "ui.console.tui", "--url", f"http://127.0.0.1:{server.server_port}"],
+        cwd=ROOT, stdin=slave, stdout=slave, stderr=slave,
+        env={**os.environ, "TERM": "xterm-256color", "NO_COLOR": "1", "MRLC_UI_TOKEN": "pty-delegate-key"})
+    transcript = b""
+
+    def snapshot():
+        return server.model.snapshot((project,), project)
+    try:
+        transcript += read_pty(master, .7)
+        os.write(master, b"\n")
+        transcript += read_pty(master, .6)
+        for _ in range(9):
+            os.write(master, b"\x1b[Z")
+            transcript += read_pty(master, .15)
+        os.write(master, b"d")
+        transcript += read_pty(master, .5)
+        for text in (b"implementation\n", b"Create hello.py\n",
+                     b"python3 -c 'import hello; assert hello.greet(\"A\") == \"Hello, A\"'\n",
+                     b"ses-owner\n", b"300\n", b"delegate it\n", b"tsk-parent\n"):
+            os.write(master, text)
+            transcript += read_pty(master, .4)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and not any(
+                row["state"] == "WAIT_OWNER_REVIEW" for row in snapshot()["delegate_runs"]):
+            transcript += read_pty(master, .3)
+        assert [row["state"] for row in snapshot()["delegate_runs"]] == ["WAIT_OWNER_REVIEW"], [(r["error"], r["acceptance_commands_json"]) for r in snapshot()["delegate_runs"]]
+        os.write(master, b"r")
+        transcript += read_pty(master, .5)
+        os.write(master, b"\x1b[Z")
+        transcript += read_pty(master, .4)
+        for text in (b"a", b"ACCEPT\n", b"diff and tests verified\n"):
+            os.write(master, text)
+            transcript += read_pty(master, .5)
+        os.write(master, b"q")
+        transcript += read_pty(master, .3)
+        assert process.wait(timeout=5) == 0
+        final = snapshot()
+        assert final["delegations"][0]["state"] == "ACCEPTED"
+        assert final["delegate_runs"][0]["merge_sha"]
+        assert (server.commands.delegate.repository(project) / "hello.py").exists()
+        assert b"pty-delegate-key" not in transcript
     finally:
         if process.poll() is None:
             process.terminate()

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from infra.audit.redaction import redact_value
+from infra.delegation_store import DelegationStore
 from infra.evented_infra import EventedInfra
 
 TASK_STATE_LABELS = {"CREATED": "待规划", "RUNNABLE": "就绪", "RUNNING": "执行中",
@@ -25,7 +26,7 @@ TABLES = {
     "candidates": "a2cm_candidates", "artifacts": "artifacts",
     "memory": "memories", "audit": "permission_audit",
     "usage": "gateway_invocations",
-    "operations": "console_jobs",
+    "operations": "console_jobs", "delegate_runs": "frontier_delegate_runs",
     "messages": "conversation_messages", "members": "conversation_members",
 }
 
@@ -123,6 +124,7 @@ class ConsoleModel:
                     usage_output INTEGER NOT NULL DEFAULT 0
                 );
             """)
+            DelegationStore.initialize(connection)
 
     def connect(self):
         connection = sqlite3.connect(self.database_path, timeout=30)

@@ -1,0 +1,53 @@
+{
+  "gate": "UI-G4-FRONTIER-DELEGATE-LIVE",
+  "recorded_at": "2026-10-10",
+  "entry": "ConsoleCommands frontier_delegate (same command path as Web/TUI) + FrontierDelegateRunner",
+  "worker": "Codex CLI exec via CCR (model_binding=router-managed)",
+  "permission_mode": "danger-full-access (workspace-write unavailable on this host: bwrap uid map/loopback denied, ISS-0036)",
+  "isolation": "per-request git worktree and branch frontier/<request_id> under .mrlc/projects/<project>/",
+  "scenario": {
+    "objective": "Create hello.py defining greet(name) that returns f'Hello, {name}!'",
+    "acceptance_command": "python3 -c 'import hello; assert hello.greet(\"MRLC\") == \"Hello, MRLC!\"'"
+  },
+  "result": {
+    "authorization": "R3 grant bound to actor/project/parent task/revision, target repeated",
+    "child_state": "WAIT_OWNER_REVIEW",
+    "elapsed_seconds": 38.7,
+    "independent_verification_passed": [
+      true
+    ],
+    "changed_files": [
+      "hello.py"
+    ],
+    "child_commit": "0fa16ec8e8d3d57d3c639e3f078156d0a13914ab",
+    "parent_review": "ACCEPTED",
+    "merge_sha": "fc8664a9d1fb4d6cf07b0e3fc403e8c58060c7f0",
+    "behavior_output": "Hello, MRLC!",
+    "gateway_ledger": {
+      "mode": "DELEGATE",
+      "status": "COMPLETED",
+      "usage_input": 44677,
+      "usage_output": 226
+    },
+    "events": [
+      "FRONTIER_DELEGATE_REQUESTED",
+      "FRONTIER_DELEGATE_STARTED",
+      "FRONTIER_DELEGATE_QUEUED",
+      "FRONTIER_DELEGATE_RUNNING",
+      "FRONTIER_DELEGATE_WORKSPACE_READY",
+      "FRONTIER_DELEGATE_READY_FOR_REVIEW",
+      "DELEGATION_REVIEWED"
+    ]
+  },
+  "first_attempt": {
+    "child_state": "FAILED",
+    "reason": "Codex ignored --output-schema via CCR and exceeded the fixed 180s adapter timeout; fixed by explicit prompt contract, fenced-package parsing and configurable timeout"
+  },
+  "not_verified": [
+    "systemd deployed console with delegation enabled",
+    "token budget enforced before execution (only measured after)",
+    "Frontier model distinct from router default",
+    "DSH as child worker"
+  ],
+  "script": "pros_scripts/frontier_delegate_live.py (temporary Infra instance)"
+}

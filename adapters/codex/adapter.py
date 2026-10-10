@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import threading
@@ -30,8 +31,10 @@ from infra.audit.redaction import redact_value
 
 
 class CodexAdapter:
-    def __init__(self, binary: str | Path, *, state_store: WorkerRunStore | None = None) -> None:
+    def __init__(self, binary: str | Path, *, state_store: WorkerRunStore | None = None,
+                 timeout_seconds: float = 180) -> None:
         self._binary = str(binary)
+        self._timeout = timeout_seconds
         self._state_store = state_store
         self._threads: dict[str, threading.Thread] = {}
         self._results: dict[str, AdapterResult] = {}
@@ -170,7 +173,7 @@ class CodexAdapter:
             process = subprocess.Popen(
                 command, cwd=spec.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
             )
-            captured = capture_process(process, timeout=180)
+            captured = capture_process(process, timeout=self._timeout)
         else:
             stdout_writer = log_path.open("w")
             stderr_writer = diagnostics_path.open("w")
@@ -190,7 +193,7 @@ class CodexAdapter:
                 },
             )
             captured = capture_file_process(
-                process, timeout=180, stdout_path=log_path, stderr_path=diagnostics_path,
+                process, timeout=self._timeout, stdout_path=log_path, stderr_path=diagnostics_path,
                 on_stdout_line=lambda index, line: self._observe_line(
                     _managed_handle, spec.lease_token, spec.event_cursor, index, line
                 ),
@@ -403,7 +406,9 @@ class CodexAdapter:
         return (
             f"Task {spec.task_id}: {task.objective}\n"
             f"Run and report these acceptance commands:\n{commands}\n"
-            "Complete the work in the current directory. End with JSON matching the supplied schema. "
+            "Complete the work in the current directory. Your final message must be only this JSON object, "
+            'no prose or code fences: {"summary": "<what changed>", "tests": [{"command": "<exact command>", '
+            '"passed": true|false, "output": "<short output>"}]} with one tests entry per acceptance command. '
             "Do not commit. The result is for parent review."
         )
 
@@ -460,11 +465,24 @@ class CodexAdapter:
     @staticmethod
     def _read_final(path: Path, output: str) -> dict[str, Any]:
         if path.is_file():
+            text = path.read_text()
             try:
-                return json.loads(path.read_text())
+                return json.loads(text)
             except json.JSONDecodeError:
-                return {"summary": path.read_text(), "tests": []}
+                return CodexAdapter._embedded_package(text) or {"summary": text, "tests": []}
         return {"summary": output, "tests": []}
+
+    @staticmethod
+    def _embedded_package(text: str) -> dict[str, Any] | None:
+        """Accept a Return Package the model wrapped in a fenced block when the gateway ignores the schema."""
+        for block in reversed(re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)):
+            try:
+                value = json.loads(block)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict) and isinstance(value.get("summary"), str) and isinstance(value.get("tests"), list):
+                return value
+        return None
 
     @staticmethod
     def _event(spec: WorkerSessionSpec, sequence: int, event_type: str, payload: dict[str, Any]) -> StandardWorkerEvent:

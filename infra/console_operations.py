@@ -37,6 +37,8 @@ class ConsoleOperations:
         if set(body) != {"project_id", "kind", "target", "expected_revision"}:
             raise ValueError("invalid authorization request")
         kind = body["kind"]
+        if kind == "frontier_delegate":
+            return self._delegate_challenge(identity, body)
         if kind not in {"create_backup", "restore_drill"}:
             raise ValueError("unsupported authorization action")
         required = {"create_backup": "infra.backup", "restore_drill": "infra.restore"}[kind]
@@ -66,8 +68,35 @@ class ConsoleOperations:
                 "effect": "new local backup" if kind == "create_backup" else "restore to NEW instance; active database unchanged",
                 "confirmation": target}
 
+    def _delegate_challenge(self, identity, body):
+        project = body["project_id"]
+        target = body["target"]
+        if "frontier.delegate" not in identity["authority"]:
+            raise PermissionError("missing authority: frontier.delegate")
+        if not isinstance(project, str) or ("*" not in identity["projects"] and project not in identity["projects"]):
+            raise PermissionError("project access denied")
+        with self.model.connect() as conn:
+            task = conn.execute("SELECT project_id FROM tasks WHERE task_id=?", (target,)).fetchone()
+        if task is None or task[0] != project:
+            raise ValueError("target must be a parent task in this project")
+        snapshot = self.model.snapshot(tuple(identity["projects"]), project)
+        if body["expected_revision"] != snapshot["revision"]:
+            from infra.console_commands import Conflict
+            raise Conflict("state changed before authorization")
+        grant = secrets.token_urlsafe(32)
+        expiry = time.time() + 300
+        with self.model.connect() as conn:
+            conn.execute("INSERT INTO console_grants VALUES(?,?,?,?,?,?,?,0)", (
+                grant, identity["actor_id"], project, "frontier_delegate", target, snapshot["revision"], expiry))
+        return {"authorization_ref": grant, "risk": "R3", "expires_at": expiry,
+                "action": "frontier_delegate", "target": target, "project_id": project,
+                "scope": "one managed Child in an isolated worktree/branch of this project's repository",
+                "effect": "runs a Frontier worker and the stated acceptance commands on this host; "
+                          "nothing merges without Parent Review",
+                "confirmation": target}
+
     @staticmethod
-    def enqueue(conn, identity, command):
+    def consume_grant(conn, identity, command):
         params = command["parameters"]
         row = conn.execute("SELECT * FROM console_grants WHERE grant_id=?", (params["authorization_ref"],)).fetchone()
         if row is None or row["used"] or row["expires_at"] <= time.time() or any((
@@ -76,8 +105,14 @@ class ConsoleOperations:
             row["revision"] != command["expected_revision"], params["confirmation"] != row["target"],
         )):
             raise PermissionError("expired, mismatched or unconfirmed authorization")
-        job_id = new_id("event")
         conn.execute("UPDATE console_grants SET used=1 WHERE grant_id=?", (row["grant_id"],))
+        return row
+
+    @staticmethod
+    def enqueue(conn, identity, command):
+        params = command["parameters"]
+        row = ConsoleOperations.consume_grant(conn, identity, command)
+        job_id = new_id("event")
         conn.execute("INSERT INTO console_jobs VALUES(?,?,?,?,?,?,'QUEUED',NULL,?)", (
             job_id, command["project_id"], identity["actor_id"], command["operation_id"],
             command["kind"], params["target"], row["grant_id"]))

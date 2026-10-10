@@ -110,6 +110,31 @@ class Runtime:
         return updated
 
     @staticmethod
+    def delegate_in_connection(connection, spec: DelegationSpec, relation_id: str) -> Delegation:
+        """Create a relation inside the caller's transaction (the console holds BEGIN IMMEDIATE)."""
+        if not spec.return_contract.strip():
+            raise ValueError("delegation requires a return contract")
+        relation = Delegation(relation_id, spec.project_id, spec.parent_task_id, spec.owner_session_id,
+                              spec.executor_session_id, spec.relation_type, spec.return_contract, "OPEN")
+        connection.execute(
+            "INSERT INTO runtime_delegations(relation_id,project_id,parent_task_id,owner_session_id,"
+            "executor_session_id,relation_type,return_contract,state,result) VALUES(?,?,?,?,?,?,?,?,NULL)",
+            (relation.relation_id, relation.project_id, relation.parent_task_id, relation.owner_session_id,
+             relation.executor_session_id, relation.relation_type, relation.return_contract, relation.state))
+        return relation
+
+    @staticmethod
+    def finish_in_connection(connection, relation_id: str, state: str, result: str) -> None:
+        """Child return: OPEN -> WAIT_OWNER_REVIEW (or FAILED); never ACCEPTED without Parent Review."""
+        if state not in {"WAIT_OWNER_REVIEW", "FAILED"}:
+            raise ValueError("child return can only await review or fail")
+        updated = connection.execute(
+            "UPDATE runtime_delegations SET state=?,result=? WHERE relation_id=? AND state='OPEN'",
+            (state, result, relation_id)).rowcount
+        if updated != 1:
+            raise ValueError("delegation is not open")
+
+    @staticmethod
     def review_in_connection(connection, project_id, relation_id, reviewer_session_id, decision):
         row = connection.execute(
             "SELECT relation_id,project_id,parent_task_id,owner_session_id,executor_session_id,"

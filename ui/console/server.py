@@ -31,6 +31,8 @@ class ConsoleServer(ThreadingHTTPServer):
         self.commands = ConsoleCommands(self.model)
         self.commands.operations.start()
         self.commands.conversation.start()
+        if self.commands.delegate is not None:
+            self.commands.delegate.start()
         self.resources = ConsoleResources()
         self.identities = identities
         self.sessions = {}
@@ -50,6 +52,8 @@ class ConsoleServer(ThreadingHTTPServer):
 
     def server_close(self):
         self.commands.conversation.close()
+        if self.commands.delegate is not None:
+            self.commands.delegate.close()
         self.commands.operations.close()
         super().server_close()
 

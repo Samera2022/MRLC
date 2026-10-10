@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+from adapters.codex.adapter import CodexAdapter
+from adapters.contract import TaskPackage, WorkerSessionSpec
+from adapters.git import worktree as gitwt
+from infra.delegation_store import DelegationStore
+from infra.model_gateway import ModelGateway, ModelResult
+from infra.runtime import Runtime
+
+RETURN_CONTRACT_REF = "return-package-v1"
+
+
+def delegate_permission_mode() -> str:
+    mode = os.environ.get("MRLC_DELEGATE_PERMISSION", "workspace-write")
+    if mode not in {"workspace-write", "danger-full-access"}:
+        raise ValueError("MRLC_DELEGATE_PERMISSION must be workspace-write or danger-full-access")
+    return mode
+
+
+class FrontierDelegateRunner:
+    """Executes queued Frontier DELEGATE children in isolated worktrees; never merges.
+
+    Integration into the project branch only happens through Parent Review (ConsoleCommands).
+    """
+
+    def __init__(self, model, adapter=None, *, verify_timeout=120):
+        self.model = model
+        self.root = (Path(model.database_path).parent / "projects").resolve()
+        self.adapter = adapter or CodexAdapter(
+            os.environ.get("MRLC_DELEGATE_CODEX_BIN", "codex"),
+            timeout_seconds=int(os.environ.get("MRLC_DELEGATE_TIMEOUT_SECONDS", "900")))
+        self.model_binding = os.environ.get("MRLC_FRONTIER_MODEL_BINDING", "router-managed")
+        self.gateway = ModelGateway({}, database_path=model.database_path)
+        self.verify_timeout = verify_timeout
+        self.stop = threading.Event()
+        self.thread = None
+        with model.connect() as conn:
+            DelegationStore.initialize(conn)
+
+    def repository(self, project_id: str) -> Path:
+        return self.root / project_id / "repo"
+
+    def start(self):
+        self.thread = threading.Thread(target=self._loop, name="frontier-delegate", daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join(timeout=5)
+
+    def _loop(self):
+        self.recover()
+        while not self.stop.wait(.5):
+            try:
+                self.process_one()
+            except Exception:
+                self.stop.wait(1)
+
+    def recover(self):
+        # A restart mid-run must not re-launch the worker: its effects are unknown.
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for run in list(conn.execute("SELECT * FROM frontier_delegate_runs WHERE state='RUNNING'")):
+                self._fail(conn, run, "UNKNOWN",
+                           "executor restarted mid-run; worktree preserved for inspection, not retried")
+
+    def process_one(self) -> bool:
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            run = conn.execute("SELECT * FROM frontier_delegate_runs WHERE state='QUEUED' "
+                               "ORDER BY created_at LIMIT 1").fetchone()
+            if run is None or not DelegationStore.claim(conn, run["request_id"]):
+                return False
+            self.model.infra.tasks.transition_in_connection(conn, run["child_task_id"], "RUNNABLE", "RUNNING")
+            DelegationStore.set_request_state(conn, run["request_id"], "CHILD_RUNNING")
+            self._event(conn, run, "FRONTIER_DELEGATE_RUNNING", {})
+        try:
+            self._execute(dict(run))
+        except Exception as error:
+            with self.model.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                current = conn.execute("SELECT * FROM frontier_delegate_runs WHERE request_id=?",
+                                       (run["request_id"],)).fetchone()
+                if current["state"] == "RUNNING":
+                    self._fail(conn, current, "FAILED", "child execution failed: " + str(error)[:500])
+        return True
+
+    def _execute(self, run):
+        repository = self.repository(run["project_id"])
+        base = gitwt.ensure_repository(repository)
+        branch = "frontier/" + run["request_id"]
+        worktree = self.root / run["project_id"] / "worktrees" / run["request_id"]
+        gitwt.add_worktree(repository, worktree, branch, base)
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            DelegationStore.bind_workspace(conn, run["request_id"], branch, str(worktree), base)
+            self._event(conn, run, "FRONTIER_DELEGATE_WORKSPACE_READY",
+                        {"branch": branch, "base_commit": base})
+        commands = tuple(json.loads(run["acceptance_commands_json"]))
+        spec = WorkerSessionSpec(
+            project_id=run["project_id"], session_id=run["child_session_id"], task_id=run["child_task_id"],
+            role_id="frontier.child", profile_id="frontier.delegate", cwd=worktree,
+            model_binding=self.model_binding, context_ref=run["request_id"],
+            permissions=(run["permission_mode"],), lease_token=1, event_cursor=0,
+            output_contract_ref=RETURN_CONTRACT_REF, worktree_ref=branch)
+        result = self.adapter.run(spec, TaskPackage(run["objective"], commands))
+        package = result.return_package
+        usage = self._usage(package.log_ref)
+        # The Parent must not trust the child's self-report: re-run acceptance in the worktree.
+        verification = [self._verify(worktree, command) for command in commands]
+        commit = gitwt.commit_all(worktree, "feat: frontier delegate " + run["request_id"][-12:])
+        files = gitwt.changed_files(worktree, base) if commit else []
+        verified = all(item["passed"] for item in verification)
+        ready = package.status == "READY_FOR_REVIEW" and verified and commit is not None
+        reason = None if ready else ("child did not reach READY_FOR_REVIEW" if package.status != "READY_FOR_REVIEW"
+                                     else "independent acceptance verification failed" if not verified
+                                     else "child produced no committed change")
+        returned = {"return_contract": "artifact,tests,risks", "contract_ref": RETURN_CONTRACT_REF,
+                    "status": package.status, "summary": package.summary[:4000],
+                    "worker_tests": [{"command": t.command, "passed": t.passed} for t in package.tests],
+                    "verification": verification, "branch": branch, "base_commit": base,
+                    "commit": commit, "changed_files": files, "usage": usage,
+                    "budget": run["budget"], "budget_exceeded": usage["total"] > run["budget"],
+                    "log_ref": package.log_ref}
+        with self.model.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self.gateway.record(ModelResult(
+                run["project_id"], usage["model"], "DELEGATE", run["request_id"],
+                None if ready else reason, "COMPLETED" if usage["observed"] else "UNKNOWN", None,
+                usage["input"], usage["output"]), idempotency_key="delegate:" + run["request_id"],
+                connection=conn)
+            if not ready:
+                self._fail(conn, run, "FAILED", reason, returned)
+                return
+            DelegationStore.finish(conn, run["request_id"], "WAIT_OWNER_REVIEW", return_package=returned,
+                                   commit_sha=commit)
+            DelegationStore.set_request_state(conn, run["request_id"], "WAIT_OWNER_REVIEW")
+            Runtime.finish_in_connection(conn, run["relation_id"], "WAIT_OWNER_REVIEW",
+                                         json.dumps(returned, sort_keys=True))
+            self.model.infra.tasks.transition_in_connection(conn, run["child_task_id"], "RUNNING", "COMPLETED")
+            self._event(conn, run, "FRONTIER_DELEGATE_READY_FOR_REVIEW",
+                        {"branch": branch, "commit": commit, "changed_files": files,
+                         "verification_passed": True, "relation_id": run["relation_id"],
+                         "budget_exceeded": returned["budget_exceeded"]})
+            if returned["budget_exceeded"]:
+                # Codex CLI cannot cap tokens up front; the overrun is surfaced for Parent Review.
+                self._event(conn, run, "FRONTIER_DELEGATE_BUDGET_EXCEEDED",
+                            {"budget": run["budget"], "usage_total": usage["total"]})
+
+    def _fail(self, conn, run, state, reason, returned=None):
+        DelegationStore.finish(conn, run["request_id"], state, return_package=returned, error=reason)
+        DelegationStore.set_request_state(conn, run["request_id"], state)
+        Runtime.finish_in_connection(conn, run["relation_id"], "FAILED",
+                                     json.dumps({"error": reason, **(returned or {})}, sort_keys=True))
+        task = conn.execute("SELECT state FROM tasks WHERE task_id=?", (run["child_task_id"],)).fetchone()
+        if task is not None and task[0] == "RUNNING":
+            self.model.infra.tasks.transition_in_connection(conn, run["child_task_id"], "RUNNING", "FAILED")
+        self._event(conn, run, "FRONTIER_DELEGATE_" + state, {"reason": reason})
+
+    def _verify(self, worktree: Path, command: str) -> dict:
+        try:
+            completed = subprocess.run(command, shell=True, cwd=worktree, capture_output=True, text=True,
+                                       timeout=self.verify_timeout)
+            return {"command": command, "passed": completed.returncode == 0,
+                    "output": (completed.stdout + completed.stderr)[-2000:]}
+        except subprocess.TimeoutExpired:
+            return {"command": command, "passed": False, "output": "verification timed out"}
+
+    @staticmethod
+    def _usage(log_ref: str) -> dict:
+        usage = {"input": 0, "output": 0, "total": 0, "model": "router-managed", "observed": False}
+        try:
+            lines = Path(log_ref).read_text().splitlines()
+        except OSError:
+            return usage
+        for line in lines:
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if item.get("type") == "turn.completed" and isinstance(item.get("usage"), dict):
+                usage["input"] += int(item["usage"].get("input_tokens") or 0)
+                usage["output"] += int(item["usage"].get("output_tokens") or 0)
+                usage["observed"] = True
+        usage["total"] = usage["input"] + usage["output"]
+        return usage
+
+    def _event(self, conn, run, kind, payload):
+        self.model.infra.events.append_in_connection(conn, self.model.infra.event(
+            run["project_id"], kind, {"request_id": run["request_id"], **payload},
+            actor_id="frontier.child", actor_type="system", session_id=run["child_session_id"],
+            task_id=run["child_task_id"], idempotency_key=f"delegate:{run['request_id']}:{kind}"))

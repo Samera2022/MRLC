@@ -17,7 +17,7 @@ const state = { me: null, snapshot: null, project: "", section: "projects", filt
   resources: null, reference: null, cursor: 0, debug: false, selected: null };
 const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
   ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决",
-  CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
+  CHILD_QUEUED: "Child 排队", CHILD_RUNNING: "Child 执行中", CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
 const schemas = {
   projects: [["name", "项目"], ["project_id", "项目 ID"]],
   tasks: [["title", "任务"], ["task_state", "Task State"], ["block_reason", "阻塞原因"], ["task_id", "Task ID"]],
@@ -27,6 +27,7 @@ const schemas = {
   decisions: [["title", "决策"], ["authority", "决策者"], ["risk", "风险"], ["rationale", "原因"]],
   delegations: [["relation_id", "委派"], ["state", "Review 状态"], ["owner_session_id", "Owner"], ["return_contract", "返回合同"]],
   frontier: [["request_id", "调用"], ["mode", "模式"], ["review_state", "Review"], ["budget_used", "预算用量"]],
+  delegate_runs: [["request_id", "委派执行"], ["state", "执行状态"], ["branch", "分支"], ["commit_sha", "提交"]],
   candidates: [["candidate_id", "候选"], ["status", "状态"], ["confidence", "置信度"]],
   artifacts: [["artifact_id", "交付物"], ["media_type", "类型"], ["content_hash", "校验"]],
   memory: [["memory_id", "记忆"], ["kind", "类型"], ["content", "内容"]],
@@ -54,6 +55,12 @@ const editors = {
                      fields:[["parent_task_id","关联任务 ID","text"],["owner_session_id","Owner Session ID","text"],
                              ["budget","预算上限","number"]],
                       bounds:{min:1, max:1000, initial:200}},
+  frontier_delegate: {title:"Frontier DELEGATE · R3 委派执行", label:"委派原因", main:"rationale",
+                      fields:[["capability","能力","text"],["objective","任务目标","text"],
+                              ["acceptance_commands","验收命令（每行一条）","lines"],
+                              ["owner_session_id","Owner Session ID","text"],["budget","预算上限（tokens）","number"],
+                              ["confirmation","复述父任务 ID","text"]],
+                      bounds:{min:1, max:1000, initial:500}},
 };
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -225,7 +232,7 @@ function empty(title, text, symbol = "inbox") {
 function status(text) {
   const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED", "PROMOTED"].includes(text);
   const bad = ["FAILED", "DENIED", "REJECTED"].includes(text);
-  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK|CANDIDATE|DEFERRED/.test(text);
+  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK|CANDIDATE|DEFERRED|CHILD_/.test(text);
   const badge = el("span", labels[text] ? labels[text] + " · " + text : text, "status " + (good ? "good" : bad ? "bad" : wait ? "wait" : ""));
   return badge;
 }
@@ -266,11 +273,11 @@ function detail(row, section, trigger) {
   if (identity) $("detail").append(el("p", row[identity], "muted"));
   const dl = el("dl");
   const fields = state.debug ? Object.entries(row) : Object.entries(row).filter(([key]) =>
-    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|advice|mode|review_state|budget_used|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at)$/.test(key));
+    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|advice|mode|review_state|budget_used|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at|branch|commit_sha|merge_sha|error|permission_mode|disclosure_json|return_package_json)$/.test(key));
   const names = {task_state:"Task State · 任务状态", lifecycle:"Session Lifecycle · 生命周期", slot_state:"Slot State · 资源状态",
     role_id:"负责角色", owner_session_id:"Owner", executor_session_id:"Executor", block_reason:"阻塞原因", dependencies:"依赖",
     blocking:"影响范围", auto_decidable:"可自动裁决", reversible:"可逆性", decision_owner:"决策负责人",
-    return_contract:"验收合同", advice:"咨询建议", mode:"模式", review_state:"Review", budget_used:"预算用量", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用"};
+    return_contract:"验收合同", advice:"咨询建议", mode:"模式", review_state:"Review", budget_used:"预算用量", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用", branch:"隔离分支", commit_sha:"Child 提交", merge_sha:"合并提交", error:"失败原因", permission_mode:"Child 权限模式", disclosure_json:"披露清单", return_package_json:"Return Package"};
   for (const [key, item] of fields) {
     const part = el("div", undefined, "detail-row");
     const description = el("dd");
@@ -467,6 +474,17 @@ function renderAdmin() {
 function renderFrontierActions(snapshot) {
   const capability = snapshot.command_capabilities?.frontier_consult || {};
   const actions = el("div", undefined, "operation-actions");
+  const delegateCapability = snapshot.command_capabilities?.frontier_delegate || {};
+  const delegateAllowed = state.me.authority.includes("frontier.delegate");
+  const parent = snapshot.tasks?.find(task => !task.title.startsWith("[DELEGATE]"));
+  const delegate = el("button", "发起 DELEGATE 委派"); delegate.append(icon("git-branch"));
+  delegate.disabled = !state.online || !delegateAllowed || delegateCapability.available === false || !parent;
+  delegate.title = !delegateAllowed ? "需要权限：frontier.delegate"
+    : delegateCapability.available === false ? (delegateCapability.reason || "Frontier 委派未开启")
+    : !parent ? "需要先创建父任务"
+    : "R3：创建 Child Session、隔离 Worktree/Branch 与 Return Contract；仅在 Parent Review 接受后合并。";
+  delegate.onclick = () => edit("frontier_delegate", {title: parent.title, target: parent.task_id,
+    owner_session_id: state.me.sessions?.[0] || ""});
   const button = el("button", "发起 CONSULT 咨询"); button.append(icon("orbit"));
   const allowed = state.me.authority.includes("frontier.consult");
   button.disabled = !state.online || !allowed || capability.available === false;
@@ -476,9 +494,15 @@ function renderFrontierActions(snapshot) {
   button.onclick = () => edit("frontier_consult", {
     parent_task_id: snapshot.tasks?.[0]?.task_id || "tsk_console",
     owner_session_id: state.me.sessions?.[0] || ""});
-  actions.append(button);
-  if (capability.available === false) actions.append(el("p", capability.reason, "muted"));
+  actions.append(button, delegate);
+  if (capability.available === false) actions.append(el("p", "CONSULT：" + capability.reason, "muted"));
+  if (delegateCapability.available === false) actions.append(el("p", "DELEGATE：" + delegateCapability.reason, "muted"));
+  else if (delegateCapability.permission_mode) actions.append(el("p", "DELEGATE Child 权限模式：" + delegateCapability.permission_mode, "muted"));
   $("content").append(actions);
+  if (snapshot.delegate_runs?.length) {
+    $("content").append(el("h2", "委派执行（Child / Worktree）", "section-heading"));
+    renderRecords(snapshot.delegate_runs, "delegate_runs");
+  }
 }
 function renderOperations() {
   if (!state.project) { empty("选择一个项目", "", "folder-open"); return; }
@@ -506,10 +530,11 @@ async function edit(kind, row) {
     catch (error) { notice(error.message); return; }
   }
   state.editor = { kind, row, revision: snapshot.revision, project: kind === "create_project" ? null : state.project || null };
-  if (["create_backup", "restore_drill"].includes(kind)) {
+  if (["create_backup", "restore_drill", "frontier_delegate"].includes(kind)) {
     try {
       state.editor.grant = await api("/api/authorizations", {kind, project_id:state.project,
-        target:kind === "restore_drill" ? row.job_id : "infra", expected_revision:snapshot.revision});
+        target:kind === "restore_drill" ? row.job_id : kind === "frontier_delegate" ? row.target : "infra",
+        expected_revision:snapshot.revision});
     } catch (error) { notice(error.message); return; }
   }
   const config = editors[kind];
@@ -528,12 +553,13 @@ async function edit(kind, row) {
         const bounds = config.bounds || {min: -100, max: 100};
         field.min = bounds.min; field.max = bounds.max; field.step = 1;
         field.value = row?.[name] ?? bounds.initial ?? 0;
-      } else if (kind === "frontier_consult" && row?.[name]) field.value = row[name];
+      } else if (["frontier_consult", "frontier_delegate"].includes(kind) && row?.[name]) field.value = row[name];
     }
     $("editor-fields").append(caption, field);
   }
   $("editor-context").textContent = row?.title || (state.snapshot.project?.name ?? "工作空间");
-  if (state.editor.grant) $("editor-context").textContent = "R3 · 整个 Infra 数据库，包含全部项目及私有领域数据。仅创建本地备份/新实例，不覆盖运行中的数据库。目标：" + state.editor.grant.target;
+  if (state.editor.grant && kind === "frontier_delegate") $("editor-context").textContent = "R3 · " + state.editor.grant.scope + "。" + state.editor.grant.effect + "。父任务：" + state.editor.grant.target;
+  else if (state.editor.grant) $("editor-context").textContent = "R3 · 整个 Infra 数据库，包含全部项目及私有领域数据。仅创建本地备份/新实例，不覆盖运行中的数据库。目标：" + state.editor.grant.target;
   $("editor-input").value = ""; $("editor-error").textContent = "";
   $("editor").showModal(); $("editor-input").focus();
 }

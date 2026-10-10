@@ -21,8 +21,12 @@ from infra.sessions import Session
 from infra.console_projection import ConsoleModel
 from infra.console_projection import safe_value
 from infra.console_operations import ConsoleOperations
+from infra.delegation_store import DelegationStore
+from infra.runtime import DelegationSpec
+from adapters.git import worktree as gitwt
 from runtime.conversation import ConversationService
 from runtime.frontier_advisor import FrontierAdvisor
+from runtime.frontier_delegate import FrontierDelegateRunner, delegate_permission_mode
 
 
 class Conflict(ValueError):
@@ -37,7 +41,8 @@ class ConsoleCommands:
                    "change_priority": "task.prioritize", "review_delegation": "delegation.review",
                    "export_audit": "audit.export", "export_evidence": "evidence.export",
                    "create_backup": "infra.backup", "restore_drill": "infra.restore",
-                   "frontier_consult": "frontier.consult", "review_candidate": "belief.review"}
+                   "frontier_consult": "frontier.consult", "review_candidate": "belief.review",
+                   "frontier_delegate": "frontier.delegate"}
     PARAMETERS = {"send_message": {"content", "reply_to"}, "create_project": {"name"}, "create_task": {"title"},
                   "answer_issue": {"issue_id", "rationale"},
                   "create_session": {"application_id", "role_id"},
@@ -48,7 +53,9 @@ class ConsoleCommands:
                   "restore_drill": {"target", "authorization_ref", "confirmation", "rationale"},
                   "frontier_consult": {"capability", "parent_task_id", "owner_session_id", "budget"},
                   "review_candidate": {"candidate_id", "decision", "rationale", "policy_version",
-                                       "primary_session_id", "counterevidence", "uncertainty"}}
+                                       "primary_session_id", "counterevidence", "uncertainty"},
+                  "frontier_delegate": {"capability", "objective", "acceptance_commands", "owner_session_id",
+                                        "budget", "target", "authorization_ref", "confirmation", "rationale"}}
 
     def __init__(self, model: ConsoleModel):
         self.model = model
@@ -61,6 +68,7 @@ class ConsoleCommands:
             database_path=model.database_path,
             advisor=FrontierAdvisor(gateway=ModelGateway({}, database_path=model.database_path))
             if os.environ.get("CCR_API_KEY") else None)
+        self.delegate = FrontierDelegateRunner(model) if self.frontier.policy.allow_delegation else None
         with model.connect() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS console_operations ("
                          "actor_id TEXT NOT NULL, operation_id TEXT NOT NULL, project_id TEXT, "
@@ -73,8 +81,15 @@ class ConsoleCommands:
         consult = {"available": True, "risk": "R2", "scope": "project"} if advisor_bound else {
             "available": False, "risk": "R2",
             "reason": "frontier advisor not bound; set CCR_API_KEY to enable CONSULT"}
-        delegate = {"available": True, "risk": "R3", "scope": "project"} if self.frontier.policy.allow_delegation else {
-            "available": False, "risk": "R3", "reason": "MRLC_FRONTIER_ALLOW_DELEGATION is not enabled"}
+        if self.delegate is None:
+            delegate = {"available": False, "risk": "R3", "reason": "MRLC_FRONTIER_ALLOW_DELEGATION is not enabled"}
+        else:
+            try:
+                mode = delegate_permission_mode()
+                delegate = {"available": True, "risk": "R3", "scope": "project", "permission_mode": mode,
+                            "budget_limit": self.frontier.policy.budget}
+            except ValueError as error:
+                delegate = {"available": False, "risk": "R3", "reason": str(error)}
         return {
             "frontier_consult": consult,
             "frontier_delegate": delegate,
@@ -113,7 +128,7 @@ class ConsoleCommands:
             request = ActionRequest(identity["actor_id"], "ui.v1", project or "workspace",
                                     str(command.get("kind", "unknown")), project or "workspace",
                                     "local", tuple(identity["authority"]), 0)
-            risk = RiskLevel.R3 if command.get("kind") in {"create_backup", "restore_drill"} else RiskLevel.R1
+            risk = RiskLevel.R3 if command.get("kind") in {"create_backup", "restore_drill", "frontier_delegate"} else RiskLevel.R1
             self.audit.append(request, PermissionDecision(new_id("event"), risk, False,
                                                          "console permission denied", None))
             raise
@@ -216,6 +231,14 @@ class ConsoleCommands:
                 self._text(params, "rationale")
                 value = Runtime.review_in_connection(conn, project_id, params["relation_id"],
                                                      owner[0], self._text(params, "decision"))
+                value = asdict(value)
+                run = conn.execute("SELECT * FROM frontier_delegate_runs WHERE relation_id=?",
+                                   (params["relation_id"],)).fetchone() if conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='frontier_delegate_runs'").fetchone() else None
+                if run is not None:
+                    value["frontier"] = self._review_frontier_run(run, value["state"])
+                    DelegationStore.review(conn, run["request_id"], value["frontier"]["state"],
+                                           value["frontier"].get("merge_sha"))
                 event_type = "DELEGATION_REVIEWED"
             elif kind == "frontier_consult":
                 if not project_id:
@@ -234,6 +257,9 @@ class ConsoleCommands:
                     actor_id=identity["actor_id"], connection=conn,
                     advisor=self.frontier_advisor(conn))
                 event_type = "FRONTIER_CONSULT_RETURNED"
+            elif kind == "frontier_delegate":
+                value = self._frontier_delegate(conn, identity, command, project_id, params)
+                event_type = "FRONTIER_DELEGATE_QUEUED"
             elif kind == "review_candidate":
                 if not project_id:
                     raise ValueError("project_id required")
@@ -291,7 +317,7 @@ class ConsoleCommands:
             conn.execute("INSERT INTO permission_audit(decision_id,project_id,actor_id,action,target,risk,result,"
                          "reason,authorization_ref,request_json,recorded_at) VALUES(?,?,?,?,?,?,'ALLOWED',?,?,?,?)",
                          (decision_id, project_id, identity["actor_id"], kind, params.get("target", project_id),
-                          3 if kind in {"create_backup", "restore_drill"} else 2 if kind == "change_priority" else 1,
+                          3 if kind in {"create_backup", "restore_drill", "frontier_delegate"} else 2 if kind == "change_priority" else 1,
                           "console authority verified", params.get("authorization_ref"), json.dumps({"profile_id": "ui.v1"}),
                           datetime.now(timezone.utc).isoformat()))
             receipt = {"operation_id": operation_id, "project_id": project_id, "result": payload,
@@ -300,6 +326,77 @@ class ConsoleCommands:
             conn.execute("INSERT INTO console_operations VALUES(?,?,?,?,?)",
                          (identity["actor_id"], operation_id, project_id, request_hash, json.dumps(receipt)))
             return receipt
+
+    def _frontier_delegate(self, conn, identity, command, project_id, params):
+        if not project_id:
+            raise ValueError("project_id required")
+        if self.delegate is None:
+            raise Conflict("frontier delegation is disabled; nothing was created")
+        permission_mode = delegate_permission_mode()
+        budget = params["budget"]
+        if type(budget) is not int or budget < 1 or budget > self.frontier.policy.budget:
+            raise ValueError(f"budget must be an integer between 1 and {self.frontier.policy.budget}")
+        commands = params["acceptance_commands"]
+        if not isinstance(commands, list) or not 1 <= len(commands) <= 5 or not all(
+                isinstance(item, str) and 0 < len(item.strip()) <= 500 for item in commands):
+            raise ValueError("acceptance_commands must list 1-5 commands of up to 500 characters")
+        owner = self._text(params, "owner_session_id")
+        if owner not in identity.get("sessions", []):
+            raise PermissionError("identity is not bound to the owner session")
+        session = conn.execute("SELECT project_id,lifecycle FROM sessions WHERE session_id=?", (owner,)).fetchone()
+        if session is None or session["project_id"] != project_id:
+            raise PermissionError("owner session must belong to this project")
+        if session["lifecycle"] != "ACTIVE":
+            raise Conflict("owner session is not active")
+        parent = conn.execute("SELECT project_id FROM tasks WHERE task_id=?", (params["target"],)).fetchone()
+        if parent is None or parent[0] != project_id:
+            raise ValueError("parent task must belong to this project")
+        objective = self._text(params, "objective")
+        capability = self._text(params, "capability")
+        self._text(params, "rationale")
+        ConsoleOperations.consume_grant(conn, identity, command)
+        child = Session(new_id("session"), project_id, "frontier", "frontier.child")
+        self.model.infra.sessions.create_in_connection(conn, child)
+        child_task = Task(new_id("task"), project_id, ("[DELEGATE] " + objective)[:120], "CREATED")
+        self.model.infra.tasks.create_in_connection(conn, child_task)
+        self.model.infra.tasks.transition_in_connection(conn, child_task.task_id, "CREATED", "RUNNABLE")
+        result = self.model.infra.execute_frontier(self.frontier, FrontierRequest(
+            project_id, params["target"], owner, capability, FrontierMode.DELEGATE, budget,
+            child_session_id=child.session_id), actor_id=identity["actor_id"], connection=conn)
+        relation = Runtime.delegate_in_connection(conn, DelegationSpec(
+            project_id, params["target"], owner, child.session_id, "FRONTIER_DELEGATE",
+            result.return_contract), new_id("event"))
+        disclosure = {"sent_to_frontier": ["objective", "acceptance_commands", "isolated project worktree"],
+                      "withheld": ["Infra database", "gateway credentials", "other projects",
+                                   "A2CM memory and beliefs", "conversation history"]}
+        DelegationStore.add(conn, request_id=result.request_id, project_id=project_id,
+                            actor_id=identity["actor_id"], relation_id=relation.relation_id,
+                            parent_task_id=params["target"], owner_session_id=owner,
+                            child_session_id=child.session_id, child_task_id=child_task.task_id,
+                            capability=capability, objective=objective,
+                            acceptance_commands=[item.strip() for item in commands], budget=budget,
+                            permission_mode=permission_mode, disclosure=disclosure)
+        # Nothing is reviewable until the child returns; do not advertise WAIT_OWNER_REVIEW yet.
+        DelegationStore.set_request_state(conn, result.request_id, "CHILD_QUEUED")
+        return {"request_id": result.request_id, "relation_id": relation.relation_id,
+                "child_session_id": child.session_id, "child_task_id": child_task.task_id,
+                "return_contract": result.return_contract, "review_state": "CHILD_QUEUED",
+                "permission_mode": permission_mode, "budget": budget, "disclosure": disclosure,
+                "state": "QUEUED"}
+
+    def _review_frontier_run(self, run, decision_state):
+        if run["state"] != "WAIT_OWNER_REVIEW":
+            raise Conflict("frontier child has not returned for review")
+        if decision_state != "ACCEPTED":
+            return {"request_id": run["request_id"], "state": "REWORK", "branch": run["branch"]}
+        repository = self.delegate.repository(run["project_id"]) if self.delegate else None
+        if repository is None or not run["branch"]:
+            raise Conflict("frontier delegation binding unavailable; review was not applied")
+        # Last effect inside the transaction: a failed merge aborts the whole review.
+        merge = gitwt.merge_reviewed(repository, run["branch"], "main",
+                                     "merge: reviewed frontier " + run["request_id"][-12:])
+        return {"request_id": run["request_id"], "state": "ACCEPTED", "branch": run["branch"],
+                "merge_sha": merge, "commit": run["commit_sha"]}
 
     @staticmethod
     def _text(params, key):
