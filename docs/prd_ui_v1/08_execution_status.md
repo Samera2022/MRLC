@@ -44,6 +44,8 @@
 - Frontier CONSULT/DELEGATE、A2CM 候选提升、Evidence Graph、完整 Debug Trace、Command Palette 的业务动作、以及完整 Operations Runbook 仍未全部实现。
 - `feat/epic-0-infra-foundation` 是当前用户批准的功能分支；本阶段 Strata/CCR 适配变更尚未提交。
 
+- 2026-10-10 用量账本：群聊与 Frontier CONSULT 的每次网关调用都写入 `gateway_invocations`（成功为真实 token，失败/中断为 `UNKNOWN`），控制台“预算与用量”视图有统一数据源（ISS-0148 RESOLVED，DEC-0150）。
+
 ## 历史与外部条件
 
 - 当前根工作区无 `dev` 分支，沿用既有用户批准的功能分支，不创建或切换新分支。

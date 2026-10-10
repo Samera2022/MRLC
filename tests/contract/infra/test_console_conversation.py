@@ -92,6 +92,10 @@ def test_distinct_role_context_real_adapter_boundary_and_release(workspace):
     assert snapshot["scheduler"]["project_active"] == 0
     assert all(task["task_state"] == "COMPLETED" for task in snapshot["tasks"])
     assert [event["event_type"] for event in snapshot["events"]].count("PROJECT_ROLE_REPLIED") == 2
+    usage = snapshot["usage"]
+    assert sorted(row["invocation_id"] for row in usage) == sorted(row["invocation_id"] for row in snapshot["messages"])
+    assert {(row["mode"], row["status"], row["usage_input"], row["usage_output"]) for row in usage} == {
+        ("CONVERSATION", "COMPLETED", 10, 10)}
 
 
 def test_mention_ambiguity_and_tool_authority(workspace):
@@ -137,6 +141,8 @@ def test_failure_is_not_role_reply_and_no_automatic_retry(workspace):
     assert "secret provider error" not in json.dumps(snapshot)
     assert snapshot["scheduler"]["project_active"] == 0
     assert snapshot["events"][-1]["event_type"] == "PROJECT_REPLY_FAILED"
+    assert [(row["mode"], row["status"], row["model"]) for row in snapshot["usage"]] == [
+        ("CONVERSATION", "UNKNOWN", "unknown")]
 
 
 def test_interruption_becomes_unknown_without_reissuing_call(workspace):
@@ -163,6 +169,7 @@ def test_interruption_becomes_unknown_without_reissuing_call(workspace):
     assert snapshot["messages"][0]["reply"] is None
     assert provider.calls == []
     assert snapshot["scheduler"]["project_active"] == 0
+    assert [(row["invocation_id"], row["status"]) for row in snapshot["usage"]] == [("orphan", "UNKNOWN")]
 
 
 def test_slot_occupancy_during_invocation_and_same_role_history(workspace):

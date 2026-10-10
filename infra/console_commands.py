@@ -9,7 +9,7 @@ from typing import Callable
 
 from infra.audit.policy import ActionRequest, AuditStore, PermissionDecision, RiskLevel
 from infra.identity import new_id
-from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
+from infra.frontier import FrontierAdvisorUnavailable, FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.model_gateway import ModelGateway
 from infra.project_bank import Decision
 from infra.projects import Project
@@ -97,6 +97,11 @@ class ConsoleCommands:
     def execute(self, identity, command):
         try:
             return self._execute(identity, command)
+        except FrontierAdvisorUnavailable as error:
+            entry = getattr(error, "ledger_entry", None)
+            if entry is not None:
+                error.ledger.record(entry)
+            raise
         except PermissionError:
             project = command.get("project_id")
             # Never record inaccessible project IDs as authorized audit scope.

@@ -47,11 +47,19 @@ class FrontierAdvisor:
             response = self.provider.invoke(payload)
         except Exception as error:
             # Never present a gateway failure as returned advice.
-            self.gateway.mark_unknown(payload.invocation_id, provider_request_id="unknown",
-                                      reason=type(error).__name__, project_id=request.project_id,
-                                      mode="CONSULT")
-            raise FrontierAdvisorUnavailable(
-                f"frontier advisor call failed: {type(error).__name__}") from error
+            # The call may still have been billed, so it is UNKNOWN rather than absent.
+            entry = ModelResult(
+                project_id=request.project_id, model="unknown", mode="CONSULT",
+                invocation_id=payload.invocation_id, fallback_reason=type(error).__name__,
+                status="UNKNOWN", provider_request_id=None)
+            failure = FrontierAdvisorUnavailable(f"frontier advisor call failed: {type(error).__name__}")
+            if connection is None:
+                self.gateway.record(entry)
+            else:
+                # The caller's transaction rolls back on this error; it must record the entry afterwards.
+                failure.ledger_entry = entry
+                failure.ledger = self.gateway
+            raise failure from error
         content = (response.content or "").strip()
         if not content:
             raise FrontierAdvisorUnavailable("frontier advisor returned empty advice")

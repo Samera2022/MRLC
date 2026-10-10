@@ -221,3 +221,31 @@ def test_frontier_consult_without_gateway_ledger_is_refused(tmp_path):
     request = FrontierRequest("prj", "tsk", "ses", "research", FrontierMode.CONSULT, 1)
     with pytest.raises(FrontierAdvisorUnavailable, match="requires the model gateway ledger"):
         advisor.consult(request)
+
+
+def test_failed_frontier_consult_leaves_unknown_ledger_entry(tmp_path):
+    model = ConsoleModel(tmp_path / "unknown.sqlite3")
+    project = model.infra.create_project("Unknown", actor_id="owner").project_id
+    commands = ConsoleCommands(model)
+
+    from infra.frontier import FrontierAdvisorUnavailable
+    from infra.model_gateway import ModelGateway
+    from runtime.frontier_advisor import FrontierAdvisor
+
+    class Provider:
+        def invoke(self, request):
+            raise TimeoutError("gateway timed out")
+
+    commands.frontier._advisor = FrontierAdvisor(
+        provider=Provider(), gateway=ModelGateway({}, database_path=model.database_path))
+    identity = {"actor_id": "owner", "projects": [project], "authority": ["frontier.consult"],
+                "sessions": ["ses-owner"]}
+    with pytest.raises(FrontierAdvisorUnavailable):
+        commands.execute(identity, {
+            "operation_id": "f-fail", "kind": "frontier_consult", "project_id": project,
+            "expected_revision": model.snapshot((project,), project)["revision"],
+            "parameters": {"capability": "research", "parent_task_id": "tsk-1",
+                           "owner_session_id": "ses-owner", "budget": 500}})
+    snapshot = model.snapshot((project,), project)
+    assert [(row["mode"], row["status"]) for row in snapshot["usage"]] == [("CONSULT", "UNKNOWN")]
+    assert snapshot["frontier"] == []

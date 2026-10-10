@@ -10,6 +10,7 @@ from pathlib import Path
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.identity import new_id
 from infra.endpoints import ccr_base_url
+from infra.model_gateway import ModelGateway, ModelResult
 from infra.scheduler import Scheduler, SessionMeta
 from infra.sessions import Session
 from infra.tasks import Task
@@ -30,6 +31,7 @@ class ConversationService:
         if len({role["role_id"] for role in roles}) != len(roles) or sum(
                 role["role_id"] == self.profile["coordinator"] for role in roles) != 1:
             raise ValueError("conversation profile requires unique roles and one coordinator")
+        self.gateway = ModelGateway({}, database_path=model.database_path)
         self.stop = threading.Event()
         self.thread = None
         with model.connect() as conn:
@@ -131,6 +133,7 @@ class ConversationService:
                     scheduler.save_in_connection(conn)
                 conn.execute("UPDATE conversation_messages SET state='UNKNOWN',error=? WHERE message_id=?",
                              ("执行中断，调用结果未知；没有自动重发，请先检查调用记录。", message["message_id"]))
+                self._record_usage(conn, message, message["invocation_id"], None)
                 self.model.infra.tasks.transition_in_connection(conn, message["task_id"], "RUNNING", "BLOCKED")
                 self._event(conn, message, "PROJECT_REPLY_UNKNOWN", {"invocation_id": message["invocation_id"]})
             row = conn.execute("SELECT * FROM conversation_messages WHERE state='QUEUED' "
@@ -188,6 +191,8 @@ class ConversationService:
             conn.execute("BEGIN IMMEDIATE")
             current = conn.execute("SELECT state,invocation_id FROM conversation_messages WHERE message_id=?",
                                    (row["message_id"],)).fetchone()
+            # Record the call even if the lease was lost: it reached the gateway and may be billed.
+            self._record_usage(conn, row, invocation, response, failed=bool(error))
             scheduler = Scheduler.from_connection(conn)
             lease = scheduler.get(row["session_id"])
             if tuple(current) != ("RUNNING", invocation) or lease.fencing_token != selected.fencing_token or lease.slot_state != "ACTIVE":
@@ -206,6 +211,23 @@ class ConversationService:
             self._event(conn, row, "PROJECT_REPLY_FAILED" if error else "PROJECT_ROLE_REPLIED",
                         {"invocation_id": invocation, "content": None if error else response.content, "error": error})
         return True
+
+    def _record_usage(self, conn, row, invocation, response, failed=False):
+        """Write the call outcome to the gateway ledger inside the caller's transaction.
+
+        A failed or interrupted call may still have been billed, so it is UNKNOWN, never zero-cost success.
+        """
+        if not invocation:
+            return
+        if response is None:
+            result = ModelResult(row["project_id"], "unknown", "CONVERSATION", invocation,
+                                 "outcome unknown; not retried", "UNKNOWN", None, 0, 0)
+        else:
+            result = ModelResult(row["project_id"], response.model, "CONVERSATION", invocation,
+                                 response.finish_reason, "FAILED" if failed else "COMPLETED",
+                                 response.provider_request_id,
+                                 response.usage_input, response.usage_output)
+        self.gateway.record(result, idempotency_key=invocation, connection=conn)
 
     def _event(self, conn, row, kind, payload):
         self.model.infra.events.append_in_connection(conn, self.model.infra.event(
