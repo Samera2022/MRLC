@@ -417,7 +417,7 @@ class EventedInfra:
         project_id: str,
         actor_id: str,
     ) -> BeliefCandidate:
-        candidate = plugin.observe(observation, source)
+        candidate = plugin.observe(observation, source, project_id=project_id)
         self.events.append(
             self.event(
                 project_id,
@@ -432,7 +432,7 @@ class EventedInfra:
     def promote_belief(
         self, plugin: A2CMPlugin, candidate_id: str, *, project_id: str, actor_id: str
     ) -> BeliefCandidate:
-        promoted = plugin.promote(candidate_id, actor_id)
+        promoted = plugin.promote(candidate_id, actor_id, project_id=project_id)
         self.events.append(
             self.event(
                 project_id,

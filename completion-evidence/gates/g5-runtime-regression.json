@@ -8,12 +8,12 @@
       "content": "FAST_SLOT_OK",
       "fencing_token": 1,
       "model": "strata/qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-1b16314147304567adf56474",
+      "provider_request_id": "chatcmpl-e47743c12f774cc08299c2b4",
       "resource_domain": "local_176b",
       "session_id": "fast:ses-owner:inv-fast-slot",
       "slot_state": "NONE",
       "task_state": "COMPLETED",
-      "usage_total": 90
+      "usage_total": 89
     },
     "frontier": {
       "consult": true,
@@ -31,15 +31,15 @@
     },
     "rollover": {
       "archived": true,
-      "checkpoint_id": "chk_a3ea9ef6492d46589245b6168ba42b4e",
+      "checkpoint_id": "chk_92d179a595e04593990e5acc1e5b5ecf",
       "context_preserved": true,
-      "new_session_id": "ses_7753a566b1e141d3887eff190441fa82",
-      "old_session_id": "ses_637a9479c5154a70ac2494696ec7fe0a",
+      "new_session_id": "ses_6fa394bf9c0e4c8e940ff8964d6a3132",
+      "old_session_id": "ses_280416566ee2496681565141c5cbb7b2",
       "replacement_active": true
     },
     "runtime_tests": {
       "command": "/usr/bin/python3 -m pytest -q tests/test_runtime_delegation.py tests/test_scheduler.py tests/test_frontier.py tests/test_worker_integration.py tests/test_project_bank.py tests/test_runtime_rollover.py tests/test_fast_cognition_runtime.py tests/chaos/test_scheduler_crash_matrix.py",
-      "result": "35 passed in 0.49s",
+      "result": "37 passed in 0.54s",
       "status": "PASS"
     },
     "scheduler": {
@@ -70,16 +70,16 @@
   "environment": {
     "platform": "Linux x86_64",
     "python": "3.12.3",
-    "strata_url": "http://192.168.50.2:18203"
+    "strata_url": "http://127.0.0.1:18203"
   },
   "gate": "PASS",
   "gate_id": "G5",
-  "generated_at": "2026-10-07T14:42:30.733136+00:00",
+  "generated_at": "2026-10-10T08:29:00.291218+00:00",
   "requirements": [
     "R-017",
     "R-018",
     "R-019",
     "R-020"
   ],
-  "source_commit": "99b545706d4e52f8af3eca7d0826dae071afd7ea"
+  "source_commit": "c0c1331136d2b777ee641c7fcf6838fc6e0b0c04"
 }

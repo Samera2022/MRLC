@@ -10,15 +10,15 @@
       "content": "FAST_PROFILE_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-fast",
-      "model": "gpt-5.6-sol",
-      "provider_request_id": "resp_01d2dcc9fb5bd95d016ac6f445d8b081999c6da26009da5bfb",
-      "usage_input": 4468,
-      "usage_output": 7,
-      "usage_total": 4475
+      "model": "claude-opus-5-5",
+      "provider_request_id": "msg_5b2654e14e644bc2805f66acbc45a454",
+      "usage_input": 12,
+      "usage_output": 5,
+      "usage_total": 17
     },
     "faults": {
       "client_disconnect_cancelled": true,
-      "contract_result": "5 passed in 2.81s",
+      "contract_result": "5 passed in 2.82s",
       "disconnect_result": "1 test passed",
       "rate_limited": true,
       "timeout_classified": true
@@ -27,46 +27,46 @@
       "content": "CONSULT_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-consult",
-      "model": "gpt-5.6-sol",
-      "provider_request_id": "resp_02bbcda7e79e837a016ac6f448a97081938bc3e921d26cc781",
-      "usage_input": 4467,
-      "usage_output": 7,
-      "usage_total": 4474
+      "model": "claude-opus-5-5",
+      "provider_request_id": "msg_510cda434b3642008ec3d344b6c952da",
+      "usage_input": 12,
+      "usage_output": 5,
+      "usage_total": 17
     },
     "frontier_delegate": {
-      "child_session_id": "ses_7e2dc7d0b5dc48de98db21cb83265046",
-      "model": "gpt-5.6-sol",
+      "child_session_id": "ses_cb15f7751f424484bec8abbc8e5c5aff",
+      "model": "claude-opus-5-5",
       "provider_content": "DELEGATE_RESULT_OK",
-      "provider_request_id": "resp_0be5e19310cceabc016ac6f44d5824819a8f96750bc7188cea",
+      "provider_request_id": "msg_023388806ab54f56b6d61db1adbfc1f8",
       "return_contract": "artifact,tests,risks",
       "review_state": "ACCEPTED",
       "task_owner_session_id": "ses-owner",
-      "usage_total": 4479
+      "usage_total": 23
     },
     "local_high_quality": {
       "content": "STRATA_176B_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-local-176b",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-51d606d3899341d79ed9d6f0",
+      "provider_request_id": "chatcmpl-6742110cc04d4cbbb88e19c2",
       "usage_input": 62,
-      "usage_output": 40,
-      "usage_total": 102
+      "usage_output": 48,
+      "usage_total": 110
     },
     "local_stream": {
       "content": "STRATA_STREAM_OK",
       "finish_reason": "stop",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-e7bc1730c8cb46318d24551c",
+      "provider_request_id": "chatcmpl-0b6d6df391f54d528e666ec4",
       "usage_input": 58,
       "usage_output": 35,
       "usage_total": 93
     },
     "strata_health": {
-      "api_key": false,
+      "api_key": true,
       "images": false,
       "loaded": true,
-      "max_context": 262144,
+      "max_context": 1000000,
       "model": "qwen3.8-flash-next-iq3_s",
       "service": "strata",
       "status": "ok"
@@ -96,11 +96,11 @@
     "ccr_url": "http://127.0.0.1:3456",
     "platform": "Linux x86_64",
     "python": "3.12.3",
-    "strata_url": "http://192.168.50.2:18203"
+    "strata_url": "http://127.0.0.1:18203"
   },
   "gate": "PASS",
   "gate_id": "G3",
-  "generated_at": "2026-10-08T01:39:32.038100+00:00",
+  "generated_at": "2026-10-10T08:31:57.621463+00:00",
   "requirements": [
     "R-007",
     "R-008",
@@ -116,7 +116,7 @@
         "strata/qwen3.8-flash-next-iq3_s"
       ],
       "reason": "CCR-owned fast profile route",
-      "selected": "gpt-5.6-sol"
+      "selected": "claude-opus-5-5"
     },
     "high_quality_profile": {
       "candidates": [
@@ -126,5 +126,5 @@
       "selected": "qwen3.8-flash-next-iq3_s"
     }
   },
-  "source_commit": "345135caa7b2a53c3e2c8e2f393dcc4ca4000ec4"
+  "source_commit": "c0c1331136d2b777ee641c7fcf6838fc6e0b0c04"
 }

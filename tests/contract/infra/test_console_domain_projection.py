@@ -75,14 +75,41 @@ def test_project_scoped_domains_read_empty_not_unavailable(tmp_path):
         assert snapshot["capabilities"][key]["total"] == 0, key
 
 
-def test_a2cm_candidates_stay_unavailable_until_project_scoped(tmp_path):
-    # ISS-0146: a2cm_candidates has no project_id column, so the console must not
-    # present another project's cognitive candidates as this project's data.
+def test_a2cm_candidates_stay_unavailable_until_plugin_initialized(tmp_path):
     model = ConsoleModel(tmp_path / "a2cm.sqlite3")
     project = model.infra.create_project("A2CM", actor_id="owner").project_id
     snapshot = model.snapshot((project,), project)
     assert snapshot["capabilities"]["candidates"]["available"] is False
-    assert "项目隔离" in snapshot["capabilities"]["candidates"]["reason"]
+
+
+def test_a2cm_candidates_are_project_scoped_and_private(tmp_path):
+    from infra.a2cm_plugin import A2CMPlugin, Observation
+
+    database = tmp_path / "a2cm.sqlite3"
+    model = ConsoleModel(database)
+    project = model.infra.create_project("A2CM", actor_id="owner").project_id
+    other = model.infra.create_project("Other", actor_id="owner").project_id
+    A2CMPlugin(database)
+    with sqlite3.connect(database) as conn:
+        conn.execute("INSERT INTO a2cm_candidates(candidate_id,actor_id,statement,evidence_refs_json,"
+                     "confidence,status) VALUES('cand_legacy','actor','legacy','[\"e\"]',0.5,'CANDIDATE')")
+    plugin = A2CMPlugin(database)
+    mine = model.infra.observe_a2cm(plugin, Observation("obs-mine", "actor", "likes tea", "mem-1", 0.8),
+                                    "fast_tool", project_id=project, actor_id="system")
+    theirs = model.infra.observe_a2cm(plugin, Observation("obs-theirs", "actor", "secret", "mem-2", 0.7),
+                                      "fast_tool", project_id=other, actor_id="system")
+    snapshot = model.snapshot((project,), project)
+    assert snapshot["capabilities"]["candidates"]["available"] is True
+    assert [row["candidate_id"] for row in snapshot["candidates"]] == [mine.candidate_id]
+    assert snapshot["candidates"][0]["statement"] == "[PRIVATE]"
+    assert snapshot["candidates"][0]["evidence_refs_json"] == "[PRIVATE]"
+    with pytest.raises(PermissionError):
+        model.infra.promote_belief(plugin, theirs.candidate_id, project_id=project, actor_id="primary")
+    with pytest.raises(PermissionError):
+        model.infra.promote_belief(plugin, "cand_legacy", project_id=project, actor_id="primary")
+    promoted = model.infra.promote_belief(plugin, mine.candidate_id, project_id=project, actor_id="primary")
+    assert promoted.project_id == project
+    assert A2CMPlugin(database)._candidates[mine.candidate_id].status == "PROMOTED"
 
 
 def test_delegations_do_not_leak_across_projects(seeded):

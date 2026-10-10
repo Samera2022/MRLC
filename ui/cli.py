@@ -89,6 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "acceptance":
+        from infra.credentials import load_credentials
+
+        load_credentials()
     database = Path(args.db).expanduser()
     database.parent.mkdir(parents=True, exist_ok=True)
     control = ControlPlane(database)

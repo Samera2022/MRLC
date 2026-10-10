@@ -19,7 +19,8 @@ if str(ROOT) not in sys.path:
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.model_gateway import ModelGateway, ModelRequest
-from infra.endpoints import strata_url as default_strata_url
+from infra.credentials import load_credentials
+from infra.endpoints import STRATA_API_KEY_ENV, strata_url as default_strata_url
 from scripts.writer_audit import audit_writers
 
 
@@ -109,7 +110,8 @@ def _run_fault_contracts() -> dict[str, Any]:
 def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix="mrlc-provider-") as temporary:
         workdir = Path(temporary)
-        strata = OpenAICompatibleProvider("strata-local-176b", strata_url, timeout_seconds=180)
+        strata = OpenAICompatibleProvider("strata-local-176b", strata_url, api_key_env=STRATA_API_KEY_ENV,
+                                          timeout_seconds=180)
         health = strata.health()
         models = strata.models()
         if not health.get("loaded") or not models:
@@ -277,6 +279,7 @@ def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path)
 
 
 def main() -> int:
+    load_credentials()
     parser = argparse.ArgumentParser(description="Verify MRLC G3 Provider Gateway")
     parser.add_argument("--strata-url", default=default_strata_url())
     parser.add_argument("--ccr-url", default=os.environ.get("MRLC_CCR_BASE_URL", "http://127.0.0.1:3456"))

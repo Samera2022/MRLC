@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.identity import new_id
+from infra.conversation_store import ConversationStore
 from infra.endpoints import ccr_base_url
 from infra.model_gateway import ModelGateway, ModelResult
 from infra.scheduler import Scheduler, SessionMeta
@@ -35,22 +36,7 @@ class ConversationService:
         self.stop = threading.Event()
         self.thread = None
         with model.connect() as conn:
-            conn.executescript("""
-                CREATE TABLE IF NOT EXISTS conversation_members (
-                    project_id TEXT NOT NULL, role_id TEXT NOT NULL, module TEXT NOT NULL,
-                    responsibility TEXT NOT NULL, keywords TEXT NOT NULL, session_id TEXT NOT NULL,
-                    profile_version TEXT NOT NULL, coordinator INTEGER NOT NULL,
-                    PRIMARY KEY(project_id,role_id)
-                );
-                CREATE TABLE IF NOT EXISTS conversation_messages (
-                    message_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, actor_id TEXT NOT NULL,
-                    content TEXT NOT NULL, role_id TEXT NOT NULL, session_id TEXT NOT NULL,
-                    task_id TEXT NOT NULL, state TEXT NOT NULL, reply TEXT, error TEXT,
-                    reply_to TEXT, created_at REAL NOT NULL, started_at REAL,
-                    invocation_id TEXT, provider_request_id TEXT, model TEXT, usage_total INTEGER,
-                    fencing_token INTEGER, route_reason TEXT NOT NULL
-                );
-            """)
+            ConversationStore.initialize(conn)
             scheduler = Scheduler.from_connection(conn)
             scheduler.save_in_connection(conn)
 
@@ -66,10 +52,9 @@ class ConversationService:
             for role in self.profile["roles"]:
                 session = Session(new_id("session"), project_id, "dev", role["role_id"])
                 self.model.infra.sessions.create_in_connection(conn, session)
-                conn.execute("INSERT INTO conversation_members VALUES(?,?,?,?,?,?,?,?)", (
-                    project_id, role["role_id"], role["module"], role["responsibility"],
-                    json.dumps(role["keywords"]), session.session_id, self.profile["version"],
-                    int(role["role_id"] == self.profile["coordinator"])))
+                ConversationStore.add_member(conn, project_id, role, session.session_id,
+                                             self.profile["version"],
+                                             role["role_id"] == self.profile["coordinator"])
             members = list(conn.execute("SELECT * FROM conversation_members WHERE project_id=?", (project_id,)))
         mentions = re.findall(r"(?<!\w)@([\w.-]+)", content)
         selected = [member for member in members if member["role_id"] in mentions]
@@ -89,10 +74,8 @@ class ConversationService:
         task = Task(new_id("task"), project_id, content[:120], "CREATED")
         self.model.infra.tasks.create_in_connection(conn, task)
         self.model.infra.tasks.transition_in_connection(conn, task.task_id, "CREATED", "RUNNABLE")
-        conn.execute("INSERT INTO conversation_messages(message_id,project_id,actor_id,content,role_id,"
-                     "session_id,task_id,state,reply_to,created_at,route_reason) VALUES(?,?,?,?,?,?,?,'QUEUED',?,?,?)",
-                     (message_id, project_id, actor_id, content, member["role_id"], member["session_id"],
-                      task.task_id, reply_to, time.time(), reason))
+        ConversationStore.add_message(conn, message_id, project_id, actor_id, content, member["role_id"],
+                                      member["session_id"], task.task_id, reply_to, reason)
         scheduler = Scheduler.from_connection(conn)
         try:
             existing = scheduler.get(member["session_id"])
@@ -131,8 +114,8 @@ class ConversationService:
                 if scheduler.get(message["session_id"]).fencing_token == message["fencing_token"]:
                     scheduler.finish(message["session_id"], task_state="BLOCKED")
                     scheduler.save_in_connection(conn)
-                conn.execute("UPDATE conversation_messages SET state='UNKNOWN',error=? WHERE message_id=?",
-                             ("执行中断，调用结果未知；没有自动重发，请先检查调用记录。", message["message_id"]))
+                ConversationStore.mark_unknown(conn, message["message_id"],
+                                               "执行中断，调用结果未知；没有自动重发，请先检查调用记录。")
                 self._record_usage(conn, message, message["invocation_id"], None)
                 self.model.infra.tasks.transition_in_connection(conn, message["task_id"], "RUNNING", "BLOCKED")
                 self._event(conn, message, "PROJECT_REPLY_UNKNOWN", {"invocation_id": message["invocation_id"]})
@@ -156,9 +139,7 @@ class ConversationService:
                 return False
             scheduler.save_in_connection(conn)
             invocation = new_id("invocation")
-            conn.execute("UPDATE conversation_messages SET state='RUNNING',started_at=?,invocation_id=?,"
-                         "fencing_token=? WHERE message_id=?", (time.time(), invocation,
-                         selected.fencing_token, row["message_id"]))
+            ConversationStore.mark_running(conn, row["message_id"], invocation, selected.fencing_token)
             self.model.infra.tasks.transition_in_connection(conn, row["task_id"], "RUNNABLE", "RUNNING")
             member = conn.execute("SELECT * FROM conversation_members WHERE project_id=? AND role_id=?",
                                   (row["project_id"], row["role_id"])).fetchone()
@@ -204,10 +185,12 @@ class ConversationService:
             if not error:
                 self.model.infra.sessions.bind_runtime_in_connection(conn, row["session_id"],
                                                                     "native_conversation", response.model)
-            conn.execute("UPDATE conversation_messages SET state=?,reply=?,error=?,provider_request_id=?,"
-                         "model=?,usage_total=? WHERE message_id=?", (final, None if error else response.content,
-                         error, None if error else response.provider_request_id, None if error else response.model,
-                         None if error else response.usage_total, row["message_id"]))
+            if error:
+                ConversationStore.finish(conn, row["message_id"], final, error=error)
+            else:
+                ConversationStore.finish(conn, row["message_id"], final, reply=response.content,
+                                         provider_request_id=response.provider_request_id,
+                                         model=response.model, usage_total=response.usage_total)
             self._event(conn, row, "PROJECT_REPLY_FAILED" if error else "PROJECT_ROLE_REPLIED",
                         {"invocation_id": invocation, "content": None if error else response.content, "error": error})
         return True

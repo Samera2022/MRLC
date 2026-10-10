@@ -17,7 +17,8 @@ if str(ROOT) not in sys.path:
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
 from infra.a2cm_plugin import A2CMPlugin, DecisionPacket, Observation, RolloverState
 from infra.continuity import ContinuityStore
-from infra.endpoints import strata_url as default_strata_url
+from infra.credentials import load_credentials
+from infra.endpoints import STRATA_API_KEY_ENV, strata_url as default_strata_url
 from infra.frontier import FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
 from infra.memory import EvidenceItem, MemoryItem, MemoryStore
 from infra.retrieval.pipeline import RetrievalDocument, RetrievalPipeline
@@ -149,7 +150,8 @@ def run_a2cm_scenarios(workdir: Path) -> dict[str, dict[str, object]]:
 
 
 def _real_model_trace(workdir: Path, strata_url: str) -> dict[str, object]:
-    provider = OpenAICompatibleProvider("strata-a2cm", strata_url, timeout_seconds=180)
+    provider = OpenAICompatibleProvider("strata-a2cm", strata_url, api_key_env=STRATA_API_KEY_ENV,
+                                        timeout_seconds=180)
     models = provider.models()
     if not models:
         raise RuntimeError("Strata exposed no models")
@@ -239,6 +241,7 @@ def build_evidence(
 
 
 def main() -> int:
+    load_credentials()
     parser = argparse.ArgumentParser(description="Verify MRLC G7 A2CM scenarios")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "completion-evidence/gates/g7-a2cm-regression.json")
     parser.add_argument("--user-entrypoint", action="store_true")

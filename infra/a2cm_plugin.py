@@ -26,6 +26,7 @@ class BeliefCandidate:
     policy_version: str | None = None
     counterevidence: tuple[str, ...] = ()
     uncertainty: tuple[str, ...] = ()
+    project_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.evidence_refs:
@@ -66,7 +67,8 @@ class A2CMPlugin:
             self._initialize_persistence()
             self._load_candidates()
 
-    def observe(self, observation: Observation, source: str) -> BeliefCandidate:
+    def observe(self, observation: Observation, source: str, *,
+                project_id: str | None = None) -> BeliefCandidate:
         if source not in {"fast_tool", "primary", "frontier"}:
             raise ValueError(f"unsupported observation source: {source}")
         candidate = BeliefCandidate(
@@ -75,6 +77,7 @@ class A2CMPlugin:
             statement=observation.content,
             evidence_refs=(observation.evidence_ref,),
             confidence=observation.confidence,
+            project_id=project_id,
         )
         self._candidates[candidate.candidate_id] = candidate
         self._persist(candidate)
@@ -88,6 +91,7 @@ class A2CMPlugin:
         policy_version: str = "a2cm.policy.v1",
         counterevidence: tuple[str, ...] = (),
         uncertainty: tuple[str, ...] = (),
+        project_id: str | None = None,
     ) -> BeliefCandidate:
         if actor != "primary":
             raise PermissionError("only Primary may promote belief candidates")
@@ -97,6 +101,8 @@ class A2CMPlugin:
             candidate = self._candidates[candidate_id]
         except KeyError as error:
             raise KeyError(f"unknown belief candidate: {candidate_id}") from error
+        if project_id is not None and candidate.project_id != project_id:
+            raise PermissionError("belief candidate crosses project boundary")
         promoted = replace(
             candidate,
             status="PROMOTED",
@@ -138,7 +144,8 @@ class A2CMPlugin:
                     reviewer TEXT,
                     policy_version TEXT,
                     counterevidence_json TEXT NOT NULL DEFAULT '[]',
-                    uncertainty_json TEXT NOT NULL DEFAULT '[]'
+                    uncertainty_json TEXT NOT NULL DEFAULT '[]',
+                    project_id TEXT
                 )
                 """
             )
@@ -148,6 +155,7 @@ class A2CMPlugin:
                 ("policy_version", "TEXT"),
                 ("counterevidence_json", "TEXT NOT NULL DEFAULT '[]'"),
                 ("uncertainty_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("project_id", "TEXT"),
             ):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE a2cm_candidates ADD COLUMN {name} {definition}")
@@ -162,8 +170,8 @@ class A2CMPlugin:
                 """
                 INSERT INTO a2cm_candidates(
                     candidate_id, actor_id, statement, evidence_refs_json, confidence, status,
-                    reviewer, policy_version, counterevidence_json, uncertainty_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reviewer, policy_version, counterevidence_json, uncertainty_json, project_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(candidate_id) DO UPDATE SET
                     status = excluded.status,
                     reviewer = excluded.reviewer,
@@ -176,6 +184,7 @@ class A2CMPlugin:
                     json.dumps(candidate.evidence_refs), candidate.confidence, candidate.status,
                     candidate.reviewer, candidate.policy_version,
                     json.dumps(candidate.counterevidence), json.dumps(candidate.uncertainty),
+                    candidate.project_id,
                 ),
             )
 
@@ -185,7 +194,7 @@ class A2CMPlugin:
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT candidate_id, actor_id, statement, evidence_refs_json, confidence, status, "
-                "reviewer, policy_version, counterevidence_json, uncertainty_json "
+                "reviewer, policy_version, counterevidence_json, uncertainty_json, project_id "
                 "FROM a2cm_candidates"
             ).fetchall()
         self._candidates = {
@@ -197,6 +206,7 @@ class A2CMPlugin:
                 policy_version=None if row[7] is None else str(row[7]),
                 counterevidence=tuple(json.loads(row[8] or "[]")),
                 uncertainty=tuple(json.loads(row[9] or "[]")),
+                project_id=None if row[10] is None else str(row[10]),
             )
             for row in rows
         }

@@ -19,7 +19,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider
-from infra.endpoints import strata_url
+from infra.credentials import load_credentials
+from infra.endpoints import STRATA_API_KEY_ENV, strata_url
 from infra.continuity import ContinuityStore
 from infra.scheduler import Scheduler
 from infra.sessions import SessionRegistry, SessionSpec
@@ -95,7 +96,8 @@ def verify(*, strata_url: str, output: Path) -> Path:
     runtime_tests = _run_runtime_tests()
     with tempfile.TemporaryDirectory(prefix="mrlc-runtime-") as temporary:
         workdir = Path(temporary)
-        provider = OpenAICompatibleProvider("strata-local-176b", strata_url, timeout_seconds=180)
+        provider = OpenAICompatibleProvider("strata-local-176b", strata_url, api_key_env=STRATA_API_KEY_ENV,
+                                            timeout_seconds=180)
         model = provider.models()[0]
         scheduler = Scheduler(
             capacity=2,
@@ -219,6 +221,7 @@ def verify(*, strata_url: str, output: Path) -> Path:
 
 
 def main() -> int:
+    load_credentials()
     parser = argparse.ArgumentParser(description="Verify MRLC G5 Runtime")
     parser.add_argument("--strata-url", default=strata_url())
     parser.add_argument("--output", type=Path, default=ROOT / "completion-evidence/gates/g5-runtime-regression.json")
