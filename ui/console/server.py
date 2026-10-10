@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 from infra.console_commands import Conflict, ConsoleCommands
 from infra.console_projection import ConsoleModel, safe_value
 from infra.console_resources import ConsoleResources
+from infra.credentials import CredentialFileError, credentials_path, load_credentials
 
 ASSETS = Path(__file__).parent / "web"
 
@@ -297,17 +298,25 @@ def main():
         with os.fdopen(fd, "w") as file:
             json.dump({secrets.token_urlsafe(32): {
                 "actor_id": "local-owner", "projects": ["*"],
-                "authority": ["project.create", "task.create", "bank.decide", "conversation.send"]}}, file)
+                "authority": ["project.create", "task.create", "bank.decide", "conversation.send",
+                              "frontier.consult"]}}, file)
     identities = json.loads(path.read_text())
     if not identities or any(not isinstance(k, str) or len(k) < 8 or not isinstance(v, dict)
                              or not isinstance(v.get("actor_id"), str)
                              or not isinstance(v.get("projects"), list)
                              or not isinstance(v.get("authority"), list) for k, v in identities.items()):
         parser.error("invalid identity configuration")
+    try:
+        loaded = load_credentials()
+    except CredentialFileError as error:
+        parser.error(str(error))
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     server = create_server(args.host, args.port, args.db, identities, secure=args.behind_tls)
     print(f"MRLC console: http://{args.host}:{server.server_port}/", flush=True)
-    print(f"Credentials: {path} (local file only; no CCR key required)", flush=True)
+    print(f"UI identities: {path} (local file only)", flush=True)
+    missing = [name for name in ("CCR_API_KEY", "MRLC_STRATA_API_KEY") if not os.environ.get(name)]
+    print(f"Gateway credentials: {credentials_path()} loaded={','.join(loaded) or 'none'} "
+          f"missing={','.join(missing) or 'none'}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

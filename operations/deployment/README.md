@@ -29,22 +29,25 @@ it does not already exist. This local ignored file is the UI credential source;
 never use a CCR provider credential for the web login and never commit either
 file.
 
-Project role replies use CCR's `router-managed` binding and require the gateway
-credential in the console service environment. Store it in the root-protected
-local file `/etc/mrlc/console.env` (owned by the service account, mode `0600`):
+Project role replies use CCR's `router-managed` binding and Strata resource
+probes use the Strata API key. Both credentials live in a private file owned by
+the service account, outside the repository:
 
 ```text
+~/.config/mrlc/credentials.env   # mode 0600, owner samera2022
 MRLC_CCR_BASE_URL=http://127.0.0.1:3456
 CCR_API_KEY=<the local CCR API key>
-```
-
-Strata is reached through the same file for read-only `/v1/models`, `/slots`,
-and `/metrics` probes:
-
-```text
 MRLC_STRATA_URL=http://127.0.0.1:18203
 MRLC_STRATA_API_KEY=<the local Strata API key>
 ```
+
+`infra/credentials.py` loads this file at console start (`MRLC_CREDENTIALS_FILE`
+overrides the path). It refuses files that are not `0600`, not owned by the
+service account, or contain keys other than the four above, and it never
+overrides variables already present in the environment. The optional
+root-managed `EnvironmentFile=-/etc/mrlc/console.env` therefore still takes
+precedence when an operator wants host-level injection. The startup log lists
+only the loaded and missing variable names, never values.
 
 Both endpoints resolve through `infra/endpoints.py`, which defaults to loopback
 and accepts only these environment overrides. Never add a site LAN address to
@@ -53,7 +56,7 @@ is temporary and its addresses disappear. MRLC always references
 `MRLC_STRATA_API_KEY`, so an unconfigured credential fails loudly as
 `missing credential reference` instead of probing anonymously.
 
-Restart the console service after changing this file. CCR owns all backend
+Restart the console service after changing either file. CCR owns all backend
 model selection; the browser and role profile do not choose a concrete model.
 
 `Router/CLIProxyAPI/` is not a deployment component. CCR is the sole formal

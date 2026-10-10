@@ -4,10 +4,10 @@
 
 ## 当前结论
 
-- Overall：IN_PROGRESS；本轮完成的是 UI 设计要求的表现层与投影增强，不代表 UI-025–028 或 UI-G4/G5 全部验收通过。
+- Overall：IN_PROGRESS；本轮补上 Strata 原生遥测适配和 CCR 群聊路由，但不代表 UI-025–028 或 UI-G4/G5 全部验收通过。
 - UI-G0：PASS（分册、来源审计、设计/字段映射已落盘）。
 - UI-G1：PASS（认证、项目隔离、快照/游标、CAS、幂等、审计与重连合同测试通过）。
-- UI-G2：PASS（电脑/手机 Web 仿真、真实 PTY、resize、中文、无色和退出恢复证据已保存；本轮新增快捷导航与资源/群聊布局回归）。
+- UI-G2：本地自动化 PASS（电脑/手机 Web 仿真、真实 PTY、resize、中文、无色和退出恢复；新增 Chromium 回归通过快捷导航、项目总览资源、Debug 检查器和手机资源展开）。物理设备仍未验。
 - UI-G3：PASS（项目/任务/Session/优先级/Issue/Review/高风险授权的真实事务命令与权限拒绝测试通过）。
 - UI-G4：仍未通过（Frontier/Dev/A2CM 的实时执行绑定和完整跨域链路证据不足）。
 - UI-G5：仍未通过（真实手机、屏幕阅读器和 G4 领域链路尚未具备验收条件）。
@@ -20,21 +20,29 @@
 - 群聊侧栏在电脑端显示角色与 Strata 资源；移动端使用可展开的角色/资源详情区域。
 - 增加 `Ctrl/Cmd+K` 快速导航，仅允许安全的只读页面跳转，不绕过任何授权动作。
 - TUI 资源和 Slot 显示沿用“未确认/未知”语义。
+- Strata 只读资源适配器接通 `/v1/models`、`/slots`、`/metrics`，分开呈现原生 Slot、队列、运行请求与 slot 外请求；实现部分数据降级、失败及 stale cache。
+- 项目角色回复改为经 CCR `router-managed` 路由；Systemd 通过本地 `/etc/mrlc/console.env` 注入 CCR/可选 Strata 凭据，不把密钥放入仓库。
+- 核对 `~/Qwen/tools/strata` 后决定不内嵌该独立运行时，只维护 MRLC 的 API 适配器。
+- 端点去硬编码：新增 `infra/endpoints.py` 统一解析 `MRLC_STRATA_URL`/`MRLC_CCR_BASE_URL`（默认回环），`infra/console_resources.py`、`runtime/conversation.py`、`scripts/verify_runtime.py`、`verify_a2cm.py`、`verify_provider.py`、`final_acceptance.py` 全部改用该解析层，源码中不再出现站点 LAN 地址；`tests/contract/infra/test_endpoints.py` 增加跨源扫描守卫。
+- Strata 凭据引用改为无条件 `api_key_env="MRLC_STRATA_API_KEY"`，缺凭据时明确失败而非匿名探测；`/api/resources` 在真实凭据下返回 `ONLINE` 与原生槽位实测值。
 
 ## 本轮验证
 
 - `node --check ui/console/web/app.js`：通过。
 - `python3 -m compileall -q infra ui`：通过。
-- 控制面契约、操作、群聊和三端测试：`27 passed, 1 skipped`；补充回归：`13 passed, 1 skipped`。
+- 控制面、群聊、资源、操作和三端测试：最新定向回归 `36 passed, 1 skipped`；真实 Chromium 场景 `MRLC_UI_BROWSER_TESTS=1` → `4 passed`；全量根测试 `295 passed, 1 skipped`（含新增 `tests/contract/infra/test_endpoints.py` 11 项）。
+- 2026-10-08 真实 Strata 只读探测确认模型 `qwen3.8-flash-next-iq3_s`；实时 `/metrics` 曾观测 `generating / running=1 / outside_slots=1`，后续观测到 `idle / running=0`。这是服务遥测活性证据，不代表完整 MRLC→CCR→Strata 用户消息 E2E。
 - `git diff --check`：通过。
 - 浏览器真实业务链路仍需在具备 Playwright 与测试服务的环境中运行；现有自动化证据不覆盖真实 Strata 占用、跨模块真实 Provider 回复、Frontier Child/Review、物理手机和屏幕阅读器。
 
 ## 未完成与边界
 
-- `infra/console_resources.py` 当前只能确认模型发现，不能从 Strata 原生接口证明实时占用、队列、释放或外部请求占用；UI 必须继续显示 UNKNOWN/UNSUPPORTED，不能推断空闲。
-- 群聊已有持久化入口和责任解析，但尚未形成两个真实模块的 Runtime → Session → Task → Invocation → Reply 完整证据链；跨模块 Delegation 仍未接通。
+- 2026-10-09 复核更正：Strata 现监听 `0.0.0.0:18203` 且 `/health` 返回 `api_key:true`，`/v1/models`、`/slots`、`/metrics` 匿名请求均为 `401`，原“无认证暴露”风险已由 Strata 侧启用 Key 消除（`ISS-0142` RESOLVED）。此前采集失败的真实原因是 MRLC 源码硬编码 `192.168.50.2`：该地址来自已拆除的台式机—笔记本直连以太网，本机现无 `192.168.50.x` 网段，见 `ISS-0143`、DEC-0143。
+- 2026-10-10 凭据修复：新增 `infra/credentials.py`，控制台启动时从服务账户私有文件 `~/.config/mrlc/credentials.env`（0600、键白名单、环境变量优先）补齐 `CCR_API_KEY`/`MRLC_STRATA_API_KEY`/端点（DEC-0149 supersede DEC-0145，ISS-0143–0145 RESOLVED）。systemd 服务自动重启后，部署态 `/api/resources` 返回 Strata `ONLINE`、原生槽位 `0/2`，Frontier CONSULT 能力 `available=true`；临时实例群聊经 CCR 得到 `COMPLETED` 回复（`usage_total=309`）。
+- 2026-10-09 已在临时库、临时端口 `8791` 的独立控制台进程上用真实凭据验证链路：`/api/resources` 返回 Strata `ONLINE`、模型 `qwen3.8-flash-next-iq3_s`、原生槽位 `occupied=0 capacity=2 queued=0 running=0 outside_slots=0 state=idle`；`/api/commands` 发送“调度器的 slot 容量现在是多少？”经 CCR 得 `dev.infra` 分派、`COMPLETED`、`model=qwen3.8-flash-next-iq3_s`、`usage_total=472`，回复明确声明只读咨询无实时查询权限。该证据来自代理启动的临时进程，**不等于** systemd 部署态验收，UI-028 的“两个不同模块角色真实回复可追溯”仍未完成。
+- 两个真实模块完整 Runtime → Session → Task → Invocation → Reply 及跨模块 Delegation 尚无生产 Provider 证据；Frontier CONSULT/DELEGATE、A2CM 候选提升、Evidence Graph、完整 Debug Trace、Operations Runbook 仍未全部实现。
 - Frontier CONSULT/DELEGATE、A2CM 候选提升、Evidence Graph、完整 Debug Trace、Command Palette 的业务动作、以及完整 Operations Runbook 仍未全部实现。
-- `feat/epic-0-infra-foundation` 是当前用户批准的功能分支；本阶段变更尚未提交，需按 Git 规范先列出清单、commit message 和目标分支，等待用户确认后提交。
+- `feat/epic-0-infra-foundation` 是当前用户批准的功能分支；本阶段 Strata/CCR 适配变更尚未提交。
 
 ## 历史与外部条件
 
