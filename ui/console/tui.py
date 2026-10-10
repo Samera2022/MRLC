@@ -169,6 +169,7 @@ class TerminalConsole:
         if self.help:
             for y, line in enumerate(["Tab / Shift-Tab: views | Up/Down: select", "Enter: details | Esc: return | /: filter",
                 "n: create project/task | a: answer selected issue", "f: Frontier CONSULT (Frontier view)",
+                "a: Primary review of selected candidate (A2CM view)",
                 "r: sync | q: exit client only | Ctrl+C: exit", "Worker completion is not Parent acceptance"], 7):
                 self.put(screen, y, 2, line, curses.A_REVERSE)
         if self.edit:
@@ -213,6 +214,11 @@ class TerminalConsole:
             if field_type == "review" and text not in {"ACCEPT", "REWORK"}:
                 self.edit["error"] = "Enter REWORK or ACCEPT"
                 return
+            if field_type == "promotion" and text not in {"PROMOTE", "REJECT", "DEFER"}:
+                self.edit["error"] = "Enter PROMOTE, REJECT or DEFER"
+                return
+            if field_type == "lines":
+                text = [] if text == "-" else [item.strip() for item in text.split(";") if item.strip()]
             if field_type == "confirmation" and text != self.edit["grant"]["confirmation"]:
                 self.edit["error"] = "Target confirmation does not match; nothing executed"
                 return
@@ -360,6 +366,21 @@ class TerminalConsole:
                     continue
                 self.start_fields("review_delegation", [("decision", "Review (REWORK or ACCEPT)", "review"),
                     ("rationale", "Review rationale", "text")], {"relation_id": row["relation_id"]})
+            if key == "a" and section == "candidates" and self.rows():
+                row = self.rows()[self.selected]
+                primary = self.primary_session()
+                if row.get("status") not in {"CANDIDATE", "DEFERRED"}:
+                    self.message = "Candidate is not awaiting review"
+                    continue
+                if primary is None:
+                    self.message = "Identity is not bound to this project's A2CM Primary session"
+                    continue
+                self.start_fields("review_candidate", [("decision", "Review (PROMOTE, REJECT or DEFER)", "promotion"),
+                    ("policy_version", "Policy version", "text"),
+                    ("counterevidence", "Counter-evidence (';' separated, '-' for none)", "lines"),
+                    ("uncertainty", "Uncertainty (';' separated, '-' for none)", "lines"),
+                    ("rationale", "Review rationale", "text")],
+                    {"candidate_id": row["candidate_id"], "primary_session_id": primary})
             if key == "f" and section == "frontier" and self.project:
                 reported = (self.snapshot.get("command_capabilities") or {}).get("frontier_consult", {})
                 if reported.get("available") is False:
@@ -387,13 +408,20 @@ class TerminalConsole:
         authority = {"create_session": "session.create", "change_priority": "task.prioritize",
                      "review_delegation": "delegation.review", "export_audit": "audit.export",
                      "export_evidence": "evidence.export", "create_backup": "infra.backup",
-                     "restore_drill": "infra.restore", "frontier_consult": "frontier.consult"}[kind]
+                     "restore_drill": "infra.restore", "frontier_consult": "frontier.consult",
+                     "review_candidate": "belief.review"}[kind]
         if authority not in self.me["authority"]:
             self.message = "Missing authority: " + authority
             return
         self.edit = {"kind": kind, "fields": fields, "index": 0, "parameters": parameters,
                      "text": "", "label": fields[0][1], "revision": self.snapshot["revision"],
                      "project_id": self.project, "bounds": self.FIELD_BOUNDS.get(kind, (-100, 100))}
+
+    def primary_session(self):
+        bound = set(self.me.get("sessions", []))
+        return next((row["session_id"] for row in self.snapshot.get("sessions", [])
+                     if row.get("application_id") == "a2cm" and row.get("role_id") == "a2cm.primary"
+                     and row.get("lifecycle") == "ACTIVE" and row["session_id"] in bound), None)
 
     def start_operation(self, kind, target):
         try:

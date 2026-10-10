@@ -16,7 +16,8 @@ const state = { me: null, snapshot: null, project: "", section: "projects", filt
   stream: null, epoch: 0, pending: null, editor: null, loading: false, lastFocus: null,
   resources: null, reference: null, cursor: 0, debug: false, selected: null };
 const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
-  ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决" };
+  ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决",
+  CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
 const schemas = {
   projects: [["name", "项目"], ["project_id", "项目 ID"]],
   tasks: [["title", "任务"], ["task_state", "Task State"], ["block_reason", "阻塞原因"], ["task_id", "Task ID"]],
@@ -42,6 +43,9 @@ const editors = {
   answer_issue: {title:"回答问题", label:"决策与原因", main:"rationale", fields:[]},
   change_priority: {title:"调整优先级", label:"调整原因", main:"rationale", fields:[["priority","优先级","number"]]},
   review_delegation: {title:"审查结果", label:"审查意见", main:"rationale", fields:[["decision","审查结论","select",["REWORK","ACCEPT"]]]},
+  review_candidate: {title:"A2CM Promotion Review · Primary", label:"审查理由", main:"rationale",
+                     fields:[["decision","审查结论","select",["DEFER","REJECT","PROMOTE"]],["policy_version","Policy 版本","text"],
+                             ["counterevidence","反证（每行一条，可留空）","lines"],["uncertainty","不确定性（每行一条，可留空）","lines"]]},
   export_audit: {title:"导出审计", label:"导出原因", main:"rationale", fields:[]},
   export_evidence: {title:"导出证据", label:"导出原因", main:"rationale", fields:[]},
   create_backup: {title:"备份 Infra · R3", label:"授权原因", main:"rationale", fields:[["confirmation","复述目标：infra","text"]]},
@@ -219,9 +223,9 @@ function empty(title, text, symbol = "inbox") {
   const box = el("div", undefined, "empty"); box.append(icon(symbol), el("h2", title), el("p", text)); $("content").append(box);
 }
 function status(text) {
-  const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED"].includes(text);
-  const bad = ["FAILED", "DENIED"].includes(text);
-  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK/.test(text);
+  const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED", "PROMOTED"].includes(text);
+  const bad = ["FAILED", "DENIED", "REJECTED"].includes(text);
+  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK|CANDIDATE|DEFERRED/.test(text);
   const badge = el("span", labels[text] ? labels[text] + " · " + text : text, "status " + (good ? "good" : bad ? "bad" : wait ? "wait" : ""));
   return badge;
 }
@@ -298,6 +302,13 @@ function detail(row, section, trigger) {
     button.disabled = !state.online || !state.me.authority.includes("delegation.review") || !state.me.sessions.includes(row.owner_session_id);
     if (button.disabled) button.title = "需要绑定 Owner 会话的 Review 权限";
     button.onclick = () => edit("review_delegation", row); $("detail").append(button);
+  }
+  if (section === "candidates" && ["CANDIDATE", "DEFERRED"].includes(row.status)) {
+    const button = el("button", "Primary 审查", "primary"); button.append(icon("clipboard-check"));
+    const primary = primarySession(state.snapshot);
+    button.disabled = !state.online || !state.me.authority.includes("belief.review") || !primary;
+    if (button.disabled) button.title = !primary ? "需要绑定本项目 A2CM Primary 会话" : "需要权限：belief.review";
+    button.onclick = () => edit("review_candidate", row); $("detail").append(button);
   }
   if (section === "operations" && row.kind === "create_backup" && row.state === "SUCCEEDED") {
     const button = el("button", "恢复演练"); button.append(icon("archive-restore"));
@@ -482,6 +493,11 @@ function renderOperations() {
   }
   $("content").append(actions); renderRecords(state.snapshot.operations || [], "operations");
 }
+function primarySession(snapshot) {
+  const bound = new Set(state.me?.sessions || []);
+  return (snapshot?.sessions || []).find(s => s.application_id === "a2cm" && s.role_id === "a2cm.primary"
+    && s.lifecycle === "ACTIVE" && bound.has(s.session_id))?.session_id || null;
+}
 async function edit(kind, row) {
   if (!state.online || state.pending) return;
   let snapshot = state.snapshot;
@@ -501,10 +517,11 @@ async function edit(kind, row) {
   $("editor-label").textContent = config.label;
   $("editor-fields").replaceChildren();
   for (const [name, label, type, options] of config.fields) {
-    const field = el(type === "select" ? "select" : "input"); field.id = "field-" + name;
+    const field = el(type === "select" ? "select" : type === "lines" ? "textarea" : "input"); field.id = "field-" + name;
     const caption = el("label", label); caption.htmlFor = field.id;
-    field.required = true;
+    field.required = type !== "lines";
     if (type === "select") for (const option of options) field.add(new Option(option, option));
+    else if (type === "lines") field.rows = 2;
     else {
       field.type = type;
       if (type === "number") {
@@ -527,7 +544,11 @@ async function submitEditor(event) {
   const text = $("editor-input").value.trim();
   if (!text) return;
   const config = editors[editor.kind], parameters = {[config.main]:text};
-  for (const [name,,type] of config.fields) parameters[name] = type === "number" ? Number($("field-" + name).value) : $("field-" + name).value;
+  for (const [name,,type] of config.fields) parameters[name] = type === "number" ? Number($("field-" + name).value)
+    : type === "lines" ? $("field-" + name).value.split("\n").map(item => item.trim()).filter(Boolean) : $("field-" + name).value;
+  if (editor.kind === "review_candidate") {
+    parameters.candidate_id = editor.row.candidate_id; parameters.primary_session_id = primarySession(state.snapshot);
+  }
   if (editor.kind === "answer_issue") parameters.issue_id = editor.row.issue_id;
   if (editor.kind === "change_priority") parameters.session_id = editor.row.session_id;
   if (editor.kind === "review_delegation") parameters.relation_id = editor.row.relation_id;

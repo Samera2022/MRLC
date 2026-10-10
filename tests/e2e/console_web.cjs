@@ -56,6 +56,18 @@ const path = require('node:path');
   await page.locator('#inspector').waitFor({state:'visible'});
   assert.match(await page.locator('#detail').textContent(), /console advisor advice for 证据充分性判断/);
   await page.locator('#close-detail').click();
+  await page.locator('#navigation').getByRole('button', {name:'A2CM',exact:true}).click();
+  await page.locator('.table-wrap').getByRole('button', {name:'cand_obs-browser'}).click();
+  await page.locator('#inspector').waitFor({state:'visible'});
+  assert.doesNotMatch(await page.locator('#detail').textContent(), /private browser statement/);
+  await page.getByRole('button', {name:'Primary 审查',exact:true}).click();
+  await page.locator('#field-decision').selectOption('PROMOTE');
+  await page.locator('#field-policy_version').fill('a2cm.policy.v1');
+  await page.locator('#field-uncertainty').fill('single source');
+  await page.locator('#editor-input').fill('证据与近期会话一致');
+  await page.locator('#submit-editor').click();
+  await page.locator('.table-wrap').getByText('已提升 · PROMOTED').waitFor();
+  await page.locator('#navigation').getByRole('button', {name: '任务', exact: true}).click();
   await page.locator('#debug-toggle').click();
   const screenshots = [];
   for (const width of [360, 375, 390, 768, 1024, 1440, 1920]) {

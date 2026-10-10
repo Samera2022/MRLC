@@ -7,6 +7,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Callable
 
+from infra.a2cm_plugin import A2CMPlugin
 from infra.audit.policy import ActionRequest, AuditStore, PermissionDecision, RiskLevel
 from infra.identity import new_id
 from infra.frontier import FrontierAdvisorUnavailable, FrontierMode, FrontierPolicy, FrontierRequest, FrontierService
@@ -36,7 +37,7 @@ class ConsoleCommands:
                    "change_priority": "task.prioritize", "review_delegation": "delegation.review",
                    "export_audit": "audit.export", "export_evidence": "evidence.export",
                    "create_backup": "infra.backup", "restore_drill": "infra.restore",
-                   "frontier_consult": "frontier.consult"}
+                   "frontier_consult": "frontier.consult", "review_candidate": "belief.review"}
     PARAMETERS = {"send_message": {"content", "reply_to"}, "create_project": {"name"}, "create_task": {"title"},
                   "answer_issue": {"issue_id", "rationale"},
                   "create_session": {"application_id", "role_id"},
@@ -45,7 +46,9 @@ class ConsoleCommands:
                   "export_audit": {"rationale"}, "export_evidence": {"rationale"},
                   "create_backup": {"target", "authorization_ref", "confirmation", "rationale"},
                   "restore_drill": {"target", "authorization_ref", "confirmation", "rationale"},
-                  "frontier_consult": {"capability", "parent_task_id", "owner_session_id", "budget"}}
+                  "frontier_consult": {"capability", "parent_task_id", "owner_session_id", "budget"},
+                  "review_candidate": {"candidate_id", "decision", "rationale", "policy_version",
+                                       "primary_session_id", "counterevidence", "uncertainty"}}
 
     def __init__(self, model: ConsoleModel):
         self.model = model
@@ -231,6 +234,32 @@ class ConsoleCommands:
                     actor_id=identity["actor_id"], connection=conn,
                     advisor=self.frontier_advisor(conn))
                 event_type = "FRONTIER_CONSULT_RETURNED"
+            elif kind == "review_candidate":
+                if not project_id:
+                    raise ValueError("project_id required")
+                primary = self._text(params, "primary_session_id")
+                if primary not in identity.get("sessions", []):
+                    raise PermissionError("identity is not bound to the A2CM Primary session")
+                session = conn.execute("SELECT project_id,application_id,role_id,lifecycle FROM sessions "
+                                       "WHERE session_id=?", (primary,)).fetchone()
+                if session is None or tuple(session)[:3] != (project_id, "a2cm", "a2cm.primary"):
+                    raise PermissionError("review requires this project's A2CM Primary session")
+                if session["lifecycle"] != "ACTIVE":
+                    raise Conflict("A2CM Primary session is not active")
+                lists = []
+                for name in ("counterevidence", "uncertainty"):
+                    items = params[name]
+                    if not isinstance(items, list) or len(items) > 20 or not all(
+                            isinstance(item, str) and 0 < len(item.strip()) <= 1000 for item in items):
+                        raise ValueError(f"{name} must be a list of up to 20 short strings")
+                    lists.append(tuple(item.strip() for item in items))
+                self._text(params, "rationale")
+                value = A2CMPlugin.review_in_connection(
+                    conn, project_id, self._text(params, "candidate_id"), self._text(params, "decision"),
+                    policy_version=self._text(params, "policy_version"),
+                    counterevidence=lists[0], uncertainty=lists[1])
+                value["primary_session_id"] = primary
+                event_type = "BELIEF_CANDIDATE_REVIEWED"
             else:
                 if not project_id:
                     raise ValueError("project_id required")

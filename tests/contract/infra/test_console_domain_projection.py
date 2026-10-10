@@ -276,3 +276,67 @@ def test_failed_frontier_consult_leaves_unknown_ledger_entry(tmp_path):
     snapshot = model.snapshot((project,), project)
     assert [(row["mode"], row["status"]) for row in snapshot["usage"]] == [("CONSULT", "UNKNOWN")]
     assert snapshot["frontier"] == []
+
+
+def _review_workspace(tmp_path):
+    from infra.a2cm_plugin import A2CMPlugin, Observation
+    from infra.sessions import Session
+
+    database = tmp_path / "review.sqlite3"
+    model = ConsoleModel(database)
+    commands = ConsoleCommands(model)
+    project = model.infra.create_project("Review", actor_id="owner").project_id
+    plugin = A2CMPlugin(database)
+    candidate = model.infra.observe_a2cm(plugin, Observation("obs-r", "actor", "likes tea", "mem-1", 0.8),
+                                         "fast_tool", project_id=project, actor_id="system")
+    with model.connect() as conn:
+        model.infra.sessions.create_in_connection(conn, Session("ses-primary", project, "a2cm", "a2cm.primary"))
+        model.infra.sessions.create_in_connection(conn, Session("ses-dev", project, "dev", "dev.pm"))
+    identity = {"actor_id": "owner", "projects": [project], "authority": ["belief.review"],
+                "sessions": ["ses-primary", "ses-dev"]}
+    return model, commands, project, candidate.candidate_id, identity
+
+
+def _review(model, commands, project, identity, candidate_id, operation, *, decision="PROMOTE",
+            primary="ses-primary"):
+    return commands.execute(identity, {
+        "operation_id": operation, "kind": "review_candidate", "project_id": project,
+        "expected_revision": model.snapshot(tuple(identity["projects"]), project)["revision"],
+        "parameters": {"candidate_id": candidate_id, "decision": decision, "rationale": "consistent evidence",
+                       "policy_version": "a2cm.policy.v1", "primary_session_id": primary,
+                       "counterevidence": ["one contrary episode"], "uncertainty": []}})
+
+
+def test_primary_review_promotes_candidate_with_audit_and_event(tmp_path):
+    from infra.a2cm_plugin import A2CMPlugin
+
+    model, commands, project, candidate_id, identity = _review_workspace(tmp_path)
+    receipt = _review(model, commands, project, identity, candidate_id, "rev-1", decision="DEFER")
+    assert receipt["result"]["status"] == "DEFERRED"
+    receipt = _review(model, commands, project, identity, candidate_id, "rev-2")
+    assert receipt["result"] == {**receipt["result"], "previous_status": "DEFERRED", "status": "PROMOTED",
+                                 "reviewer": "primary", "counterevidence_count": 1}
+    stored = A2CMPlugin(model.database_path)._candidates[candidate_id]
+    assert (stored.status, stored.counterevidence, stored.policy_version) == (
+        "PROMOTED", ("one contrary episode",), "a2cm.policy.v1")
+    snapshot = model.snapshot((project,), project)
+    assert snapshot["events"][-1]["event_type"] == "BELIEF_CANDIDATE_REVIEWED"
+    assert "likes tea" not in str(snapshot)
+    with pytest.raises(ValueError, match="not awaiting review"):
+        _review(model, commands, project, identity, candidate_id, "rev-3")
+
+
+def test_primary_review_requires_bound_primary_session(tmp_path):
+    model, commands, project, candidate_id, identity = _review_workspace(tmp_path)
+    with pytest.raises(PermissionError, match="A2CM Primary"):
+        _review(model, commands, project, identity, candidate_id, "rev-dev", primary="ses-dev")
+    with pytest.raises(PermissionError, match="not bound"):
+        _review(model, commands, project, {**identity, "sessions": []}, candidate_id, "rev-unbound")
+    with pytest.raises(PermissionError, match="missing console authority"):
+        _review(model, commands, project, {**identity, "authority": []}, candidate_id, "rev-noauth")
+    with pytest.raises(ValueError, match="PROMOTE, REJECT or DEFER"):
+        _review(model, commands, project, identity, candidate_id, "rev-bad", decision="ACCEPT")
+    other = model.infra.create_project("Other", actor_id="owner").project_id
+    with pytest.raises(PermissionError):
+        _review(model, commands, other, {**identity, "projects": [project, other]}, candidate_id, "rev-cross")
+    assert model.snapshot((project,), project)["candidates"][0]["status"] == "CANDIDATE"

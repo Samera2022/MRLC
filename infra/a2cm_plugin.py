@@ -115,6 +115,49 @@ class A2CMPlugin:
         self._persist(promoted)
         return promoted
 
+    REVIEW_OUTCOMES = {"PROMOTE": "PROMOTED", "REJECT": "REJECTED", "DEFER": "DEFERRED"}
+
+    @classmethod
+    def review_in_connection(
+        cls,
+        connection: sqlite3.Connection,
+        project_id: str,
+        candidate_id: str,
+        decision: str,
+        *,
+        policy_version: str,
+        counterevidence: tuple[str, ...] = (),
+        uncertainty: tuple[str, ...] = (),
+    ) -> dict[str, object]:
+        """Primary review inside the caller's transaction; only reviewable candidates change."""
+        import json
+
+        if decision not in cls.REVIEW_OUTCOMES:
+            raise ValueError("decision must be PROMOTE, REJECT or DEFER")
+        if not policy_version.strip():
+            raise ValueError("review requires a policy version")
+        row = connection.execute(
+            "SELECT project_id, status, confidence FROM a2cm_candidates WHERE candidate_id = ?",
+            (candidate_id,)).fetchone()
+        if row is None:
+            raise KeyError("unknown belief candidate")
+        if row[0] != project_id:
+            raise PermissionError("belief candidate crosses project boundary")
+        if row[1] not in {"CANDIDATE", "DEFERRED"}:
+            raise ValueError("belief candidate is not awaiting review")
+        status = cls.REVIEW_OUTCOMES[decision]
+        updated = connection.execute(
+            "UPDATE a2cm_candidates SET status = ?, reviewer = 'primary', policy_version = ?, "
+            "counterevidence_json = ?, uncertainty_json = ? WHERE candidate_id = ? AND status = ?",
+            (status, policy_version.strip(), json.dumps(list(counterevidence)),
+             json.dumps(list(uncertainty)), candidate_id, row[1])).rowcount
+        if updated != 1:
+            raise ValueError("belief candidate changed during review")
+        return {"candidate_id": candidate_id, "previous_status": row[1], "status": status,
+                "reviewer": "primary", "policy_version": policy_version.strip(),
+                "confidence": row[2], "counterevidence_count": len(counterevidence),
+                "uncertainty_count": len(uncertainty)}
+
     @staticmethod
     def prepare_frontier_packet(packet: DecisionPacket) -> DecisionPacket:
         return replace(packet, self_state_ref=None, other_state_ref=None, relationship_state_ref=None)
