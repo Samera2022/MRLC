@@ -42,8 +42,10 @@ class DshAdapter:
         ccr_token: str | None = None,
         infra_base_url: str | None = None,
         state_store: WorkerRunStore | None = None,
+        timeout_seconds: float = 300,
     ) -> None:
         self._binary = str(binary)
+        self._timeout = timeout_seconds
         self._ccr_base_url = ccr_base_url.rstrip("/")
         self._ccr_token = ccr_token
         self._infra_base_url = None if infra_base_url is None else infra_base_url.rstrip("/")
@@ -180,7 +182,7 @@ class DshAdapter:
                 command, cwd=spec.cwd, env=environment,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
-            captured = capture_process(process, timeout=300)
+            captured = capture_process(process, timeout=self._timeout)
         else:
             stdout_writer = log_path.open("w")
             stderr_writer = diagnostics_path.open("w")
@@ -201,7 +203,7 @@ class DshAdapter:
                 },
             )
             captured = capture_file_process(
-                process, timeout=300, stdout_path=log_path, stderr_path=diagnostics_path,
+                process, timeout=self._timeout, stdout_path=log_path, stderr_path=diagnostics_path,
                 on_stdout_line=lambda index, line: self._observe_line(
                     _managed_handle, spec.lease_token, spec.event_cursor, index, line
                 ),

@@ -219,3 +219,15 @@ def test_cancel_running_child_signals_worker_and_executor_confirms(console):
     assert not (runner.repository(project) / "hello.py").exists()
     with pytest.raises(Conflict):
         cancel(model, project, commands, identity, result["request_id"], operation="c-2")
+
+
+def test_worker_kind_selects_adapter_and_rejects_unknown(console, monkeypatch):
+    from adapters.dsh.adapter import DshAdapter
+    model, project, commands, identity, tmp_path = console
+    monkeypatch.setenv("MRLC_DELEGATE_WORKER", "dsh")
+    runner = FrontierDelegateRunner(model)
+    assert isinstance(runner.adapter, DshAdapter) and runner.worker_kind == "dsh"
+    assert ConsoleCommands(model).capabilities()["frontier_delegate"]["worker"] == "dsh"
+    monkeypatch.setenv("MRLC_DELEGATE_WORKER", "other")
+    with pytest.raises(ValueError, match="MRLC_DELEGATE_WORKER"):
+        FrontierDelegateRunner(model)

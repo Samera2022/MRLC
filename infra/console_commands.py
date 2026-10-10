@@ -88,7 +88,7 @@ class ConsoleCommands:
             try:
                 mode = delegate_permission_mode()
                 delegate = {"available": True, "risk": "R3", "scope": "project", "permission_mode": mode,
-                            "budget_limit": self.frontier.policy.budget}
+                            "worker": self.delegate.worker_kind, "budget_limit": self.frontier.policy.budget}
             except ValueError as error:
                 delegate = {"available": False, "risk": "R3", "reason": str(error)}
         return {

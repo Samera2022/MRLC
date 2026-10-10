@@ -8,13 +8,22 @@ from pathlib import Path
 
 from adapters.codex.adapter import CodexAdapter
 from adapters.contract import TaskPackage, WorkerSessionSpec
+from adapters.dsh.adapter import DshAdapter
 from adapters.git import worktree as gitwt
 from adapters.worker_state import WorkerRunStore
 from infra.delegation_store import DelegationStore
+from infra.endpoints import ccr_base_url
 from infra.model_gateway import ModelGateway, ModelResult
 from infra.runtime import Runtime
 
 RETURN_CONTRACT_REF = "return-package-v1"
+
+
+def delegate_worker_kind() -> str:
+    kind = os.environ.get("MRLC_DELEGATE_WORKER", "codex")
+    if kind not in {"codex", "dsh"}:
+        raise ValueError("MRLC_DELEGATE_WORKER must be codex or dsh")
+    return kind
 
 
 def delegate_permission_mode() -> str:
@@ -34,10 +43,8 @@ class FrontierDelegateRunner:
         self.model = model
         self.root = (Path(model.database_path).parent / "projects").resolve()
         store = WorkerRunStore(Path(model.database_path).parent / "worker-runs.sqlite3")
-        self.adapter = adapter or CodexAdapter(
-            os.environ.get("MRLC_DELEGATE_CODEX_BIN", "codex"),
-            state_store=store,
-            timeout_seconds=int(os.environ.get("MRLC_DELEGATE_TIMEOUT_SECONDS", "900")))
+        self.worker_kind = delegate_worker_kind()
+        self.adapter = adapter or self._default_adapter(store)
         self.store = store
         self.model_binding = os.environ.get("MRLC_FRONTIER_MODEL_BINDING", "router-managed")
         self.gateway = ModelGateway({}, database_path=model.database_path)
@@ -46,6 +53,16 @@ class FrontierDelegateRunner:
         self.thread = None
         with model.connect() as conn:
             DelegationStore.initialize(conn)
+
+    def _default_adapter(self, store):
+        timeout = int(os.environ.get("MRLC_DELEGATE_TIMEOUT_SECONDS", "900"))
+        if self.worker_kind == "dsh":
+            binary = os.environ.get("MRLC_DELEGATE_DSH_BIN") or str(
+                Path(__file__).resolve().parents[1] / "Harness/deepseek-harness/apps/cli/lib/bin.js")
+            return DshAdapter(binary, ccr_base_url=ccr_base_url(), ccr_token=os.environ.get("CCR_API_KEY"),
+                              state_store=store, timeout_seconds=timeout)
+        return CodexAdapter(os.environ.get("MRLC_DELEGATE_CODEX_BIN", "codex"), state_store=store,
+                            timeout_seconds=timeout)
 
     def repository(self, project_id: str) -> Path:
         return self.root / project_id / "repo"
