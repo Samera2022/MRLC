@@ -29,7 +29,7 @@
     <header class="topbar">
       <button id="menu" class="icon mobile-only" aria-label="打开导航" title="导航"><i data-lucide="menu"></i></button>
       <a class="brand" href="#"><img src="/mark.svg" alt="" width="28" height="28">MRLC <span>工作台</span></a>
-      <div class="topright"><span id="connection" class="connection">正在同步</span><span id="actor" class="muted"></span>
+      <div class="topright"><span id="connection" class="connection" role="status" aria-live="polite" aria-atomic="true">正在同步</span><span id="actor" class="muted" aria-label="当前身份"></span>
         <button id="debug-toggle" class="icon" title="Debug 模式" aria-label="Debug 模式" aria-pressed="false"><i data-lucide="bug"></i></button>
         <button id="refresh" class="icon" title="同步" aria-label="同步"><i data-lucide="refresh-cw"></i></button>
         <button id="logout" class="icon" title="退出登录" aria-label="退出登录"><i data-lucide="log-out"></i></button>
@@ -40,7 +40,7 @@
         <label class="section-label" for="project-select">当前项目</label>
         <select id="project-select"><option value="">所有项目</option></select>
         <nav id="navigation"></nav>
-        <div class="sidebar-foot"><span class="section-label">INFRA / 唯一真源</span><span id="sync-time" class="muted">尚未取得快照</span></div>
+        <div class="sidebar-foot"><span class="section-label">INFRA / 唯一真源</span><span id="sync-time" class="muted" role="status" aria-live="polite">尚未取得快照</span></div>
       </aside>
       <main id="main" tabindex="-1">
         <p id="debug-notice" class="notice" role="status" hidden>Debug Mode exposes infrastructure details. Secrets remain redacted.</p>

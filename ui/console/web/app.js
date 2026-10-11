@@ -30,6 +30,22 @@ const NAV_GROUPS_KEY = "mrlc.nav.groups";
 const NAV_OPEN_KEY = "mrlc.nav.open";
 const NAV_STATE_KEY = "mrlc.nav.state";
 function navGroupOf(key) { const group = navGroups.find(item => item[1].includes(key)); return group ? group[0] : null; }
+// Only a project-scoped section has a level-2 subnav guaranteeing reachability, so only
+// its group is forced open. Locking a workspace group would pin the default "projects"
+// section and make every other group appear unresponsive.
+function requiredNavGroup() {
+  if (!state.project) return null;
+  const projectSections = projectSectionGroups.flatMap(([, keys]) => keys);
+  return projectSections.includes(state.section) ? navGroupOf(state.section) : null;
+}
+// The explicit choice the user made in this session, if any. It outranks the required group:
+// the project subnav keeps the active section reachable, so opening another group must not be
+// silently reverted on the next render.
+function effectiveNavGroup() {
+  const stored = loadOpenGroup();
+  if (stored !== null) return stored;
+  return requiredNavGroup();
+}
 // Legacy: older builds stored a map of open groups. Only its shape is migrated so the two
 // representations cannot drift; the canonical value is the single open group name.
 function loadNavGroups() {
@@ -59,11 +75,10 @@ function openNavGroup(name) {
   renderNavigation();
 }
 function toggleNavGroup(name) {
-  const activeGroup = navGroupOf(state.section);
-  // A group owning the active section (or pinned) must not be closable: its items would be
-  // unreachable. Clicking it re-focuses that context instead of hiding it.
-  if (name === activeGroup || pinnedNow().includes(name)) return;
-  const current = loadOpenGroup();
+  // A group owning a project-scoped active section is the default and cannot be left closed
+  // unless the user opens something else; clicking it keeps the rail on that context.
+  if (name === requiredNavGroup() && loadOpenGroup() === null) return;
+  const current = effectiveNavGroup();
   openNavGroup(current === name ? null : name);
 }
 function pinnedNow() {
@@ -149,6 +164,9 @@ function connected(value) {
   state.online = value;
   $("connection").textContent = value ? "已同步" : "离线 · 只读";
   $("connection").className = "connection " + (value ? "online" : "offline");
+  // The connection banner is aria-live: assistive technology must hear offline/online
+  // transitions because every write path is disabled while offline.
+  $("connection").setAttribute("aria-busy", "false");
   $("create").disabled = !value;
   $("submit-editor").disabled = !value || !!state.pending;
   $("send-message").disabled = !value || !!state.pending || !state.me?.authority.includes("conversation.send");
@@ -260,8 +278,8 @@ function renderNavigation() {
     if (section) navigation.append(navItemButton(...section, "nav-pinned"));
   }
   const groups = navGroups;
-  const activeGroup = navGroupOf(state.section);
-  const openGroup = activeGroup || loadOpenGroup();
+  const openGroup = effectiveNavGroup();
+  const activeGroup = requiredNavGroup();
   for (const [name, keys] of groups) {
     const group = el("div", undefined, "nav-group");
     const header = el("button", undefined, "nav-group-header");
@@ -271,7 +289,7 @@ function renderNavigation() {
     header.setAttribute("aria-expanded", isOpen ? "true" : "false");
     header.setAttribute("aria-disabled", locked ? "true" : "false");
     // Lets tests (and assistive tooling) find the group that owns a given section key.
-    header.dataset.owns = keys.join(" ");
+    header.dataset.owns = " " + keys.join(" ") + " ";
     header.append(icon(isOpen ? "chevron-down" : "chevron-right"), el("span", name));
     if (keys.every(key => pinned.includes(key))) header.append(el("span", "已置顶", "nav-badge"));
     header.onclick = () => toggleNavGroup(name);
@@ -280,13 +298,19 @@ function renderNavigation() {
     list.hidden = !isOpen;
     for (const key of keys) {
       const section = byKey.get(key); if (!section) continue;
+      // The row is a <button>, so the pin must be a sibling, never a child: any control nested
+      // inside another button leaks its label into the row's accessible name and produces
+      // invalid HTML. A row wrapper keeps the visual grouping without nesting interactives.
+      const row = el("div", undefined, "nav-group-row");
       const item = navItemButton(...section, "nav-group-item");
-      const pin = el("button", pinned.includes(key) ? "取消置顶" : "置顶", "nav-pin");
+      const pin = el("button", undefined, "nav-pin");
       pin.type = "button";
       pin.setAttribute("aria-label", (pinned.includes(key) ? "取消置顶 " : "置顶 ") + section[1]);
-      pin.onclick = event => { event.stopPropagation(); togglePinnedNav(key); };
-      item.append(pin);
-      list.append(item);
+      pin.title = pin.getAttribute("aria-label");
+      pin.append(icon(pinned.includes(key) ? "pin-off" : "pin"));
+      pin.onclick = event => { event.preventDefault(); event.stopPropagation(); togglePinnedNav(key); };
+      row.append(item, pin);
+      list.append(row);
     }
     group.append(list);
     navigation.append(group);

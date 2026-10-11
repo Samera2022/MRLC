@@ -40,10 +40,11 @@
 .nav-badge{margin-left:auto;font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:1px 7px;text-transform:none;letter-spacing:0}
 .nav-group-header[aria-disabled=true]{color:var(--text);cursor:default}
 .nav-group-header[aria-disabled=true]:hover{background:transparent}
-.nav-group-item{padding-right:8px}
-.nav-pin{margin-left:auto;min-height:26px;height:26px;padding:0 8px;font-size:10px;color:var(--muted);background:transparent;border-color:transparent;opacity:0}
-.nav-group-item:hover .nav-pin,.nav-group-item:focus-within .nav-pin{opacity:1}
-.nav-pin:hover{background:var(--raised);border-color:var(--line);color:var(--text)}
+.nav-group-row{display:flex;align-items:center;gap:2px}
+.nav-group-row .nav-group-item{flex:1;min-width:0}
+.nav-pin{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;min-width:26px;min-height:26px;height:26px;padding:0 6px;border-radius:6px;font-size:10px;color:var(--muted);background:transparent;border:1px solid transparent;cursor:pointer;opacity:0}
+.nav-group-row:hover .nav-pin,.nav-group-row:focus-within .nav-pin{opacity:1}
+.nav-pin:hover,.nav-pin:focus-visible{background:var(--raised);border-color:var(--line);color:var(--text);outline:none}
 
 /* Level 2 nav inside a project: project-scoped sections stay reachable at any level-1 state. */
 .subnav{display:flex;gap:6px;flex-wrap:wrap;margin:-14px 0 14px}

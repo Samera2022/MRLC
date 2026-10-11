@@ -38,6 +38,18 @@ const path = require('node:path');
   const resources = page.locator('.conversation-resources details');
   await resources.locator('summary').waitFor();
   assert.match(await resources.textContent(), /Strata 后端/);
+  // Accessibility contract that automation can actually check: live regions announce
+  // connection state, the skip link is reachable, and interactive icon buttons are named.
+  assert.equal(await page.locator('#connection').getAttribute('role'), 'status');
+  assert.equal(await page.locator('#connection').getAttribute('aria-live'), 'polite');
+  assert.equal(await page.locator('#sync-time').getAttribute('aria-live'), 'polite');
+  assert.equal(await page.locator('a.skip').getAttribute('href'), '#main');
+  const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => {
+    const label = (b.getAttribute('aria-label') || '').trim();
+    const text = (b.textContent || '').trim();
+    return !label && !text;
+  }).map(b => b.id || b.className));
+  assert.deepEqual(unnamed, [], 'icon buttons must expose an accessible name');
   await page.keyboard.press('Control+k');
   await page.locator('#palette').waitFor({state:'visible'});
   await page.locator('#palette-results').getByRole('button', {name:'总览',exact:true}).click();
@@ -158,7 +170,7 @@ const path = require('node:path');
   await context.setOffline(false);
   await page.waitForFunction(() => document.querySelector('#connection').textContent === '已同步');
   await page.locator('#menu').click();
-  await page.locator('#navigation').getByRole('button', {name:'项目',exact:true}).click();
+  await navTo('项目');
   await page.getByRole('button', {name:'新建项目',exact:true}).click();
   await page.locator('#editor-input').fill('手机端新建');
   await page.locator('#submit-editor').click();
@@ -207,7 +219,7 @@ const path = require('node:path');
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
     checks:['login','create-project','project-roles','role-grant','create-task','structured-details','debug-mode','command-palette','overview-actions',
       'desktop-resources','mobile-resource-disclosure','responsive-overflow','offline-resync',
-      'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','no-page-errors'],
+      'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','accessible-names-and-live-regions','no-page-errors'],
     not_verified:['physical mobile device','screen reader'],
   }, null, 2) + '\n');
   console.log('Browser acceptance passed');
