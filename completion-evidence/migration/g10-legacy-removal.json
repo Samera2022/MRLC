@@ -21,19 +21,19 @@
     "checks": {
       "a2cm_generic_write_guard": {
         "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-        "result": "8 passed in 2.27s",
+        "result": "8 passed in 2.29s",
         "status": "PASS"
       },
       "ccr_history_write_guard": {
         "compile": {
           "command": "node build/test.mjs core --scope unit",
-          "result": "\u26a1 Done in 651ms",
+          "result": "\u26a1 Done in 516ms",
           "status": "PASS"
         },
         "status": "PASS",
         "test": {
           "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-          "result": "# duration_ms 107.788758",
+          "result": "# duration_ms 118.749059",
           "status": "PASS"
         }
       },
@@ -50,7 +50,7 @@
       },
       "root_worker_contracts": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-        "result": "33 passed in 2.05s",
+        "result": "34 passed in 1.95s",
         "status": "PASS"
       }
     },
@@ -65,6 +65,16 @@
     "R-030"
   ],
   "summary": "G9/G10 pass: deployment contracts are versioned, real product traffic is validated, WorkerRun metadata is Infra-owned, and MRLC-managed Codex, DSH, CCR, and A2CM legacy generic writes are physically rejected or disabled.",
+  "worker_metadata_ownership": {
+    "checks": {
+      "adapters_do_not_define_store": true,
+      "adapters_import_infra_store": true,
+      "compat_shim_is_reexport_only": true,
+      "infra_defines_worker_run_store": true
+    },
+    "owner": "infra/worker_runtime_state.py",
+    "status": "PASS"
+  },
   "writer_audit": {
     "approved_non_authoritative": [],
     "legacy_writers": [],

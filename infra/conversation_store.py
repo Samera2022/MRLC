@@ -50,6 +50,17 @@ class ConversationStore:
             json.dumps(role["keywords"]), session_id, profile_version, int(coordinator)))
 
     @staticmethod
+    def remove_member(connection, project_id, role_id) -> None:
+        """Drop one member row; role definitions stay authoritative elsewhere."""
+        connection.execute("DELETE FROM conversation_members WHERE project_id=? AND role_id=?",
+                           (project_id, role_id))
+
+    @staticmethod
+    def members(connection, project_id) -> list:
+        return list(connection.execute(
+            "SELECT * FROM conversation_members WHERE project_id=? ORDER BY role_id", (project_id,)))
+
+    @staticmethod
     def update_member(connection, project_id, role, coordinator) -> None:
         """Refresh the routing fields of an existing member without changing its session."""
         connection.execute(

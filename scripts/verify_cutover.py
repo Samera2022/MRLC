@@ -88,6 +88,38 @@ def scan_legacy_paths(root: Path) -> list[str]:
     return findings
 
 
+def verify_worker_metadata_ownership(root: Path) -> dict[str, Any]:
+    """Assert the `adapters/worker_state.py -> infra worker registry` MOVE reached C6.
+
+    The removal condition is concrete: adapters hold no formal workflow state and Infra owns the
+    worker registry metadata. Both are checked by reading the source tree, not by trusting the
+    migration plan, so a regression that reintroduces an adapter-owned store fails the gate.
+    """
+    shim = root / "adapters/worker_state.py"
+    owner = root / "infra/worker_runtime_state.py"
+    adapter_defines_store = any(
+        re.search(r"class\s+WorkerRunStore\b", (root / relative).read_text(errors="ignore"))
+        for relative in ("adapters/codex/adapter.py", "adapters/dsh/adapter.py")
+    )
+    adapters_import_infra = all(
+        "from infra.worker_runtime_state import WorkerRunStore" in (root / relative).read_text()
+        for relative in ("adapters/codex/adapter.py", "adapters/dsh/adapter.py")
+    )
+    shim_is_reexport = shim.is_file() and "from infra.worker_runtime_state import" in shim.read_text()
+    infra_owns = owner.is_file() and "class WorkerRunStore" in owner.read_text()
+    checks = {
+        "infra_defines_worker_run_store": infra_owns,
+        "adapters_do_not_define_store": not adapter_defines_store,
+        "adapters_import_infra_store": adapters_import_infra,
+        "compat_shim_is_reexport_only": shim_is_reexport,
+    }
+    return {
+        "status": "PASS" if all(checks.values()) else "FAIL",
+        "owner": "infra/worker_runtime_state.py",
+        "checks": checks,
+    }
+
+
 def validate_deployment_manifests(worktree_root: Path) -> dict[str, Any]:
     authority = load_contract_manifest(ROOT / "completion-evidence/contracts/manifest.json")
     units: dict[str, dict[str, object]] = {}
@@ -336,6 +368,7 @@ def verify(
     resolved_worktrees = worktree_root or ROOT / ".mrlc/worktrees"
     deployment_manifests = validate_deployment_manifests(resolved_worktrees)
     legacy_guards = verify_legacy_guards(resolved_worktrees)
+    worker_metadata = verify_worker_metadata_ownership(ROOT)
     product_traffic = {
         gate: json.loads((ROOT / path).read_text())
         for gate, path in {
@@ -356,6 +389,7 @@ def verify(
         and writers.status == "INFRA_ONLY"
         and not scan
         and drill["status"] == "PASS"
+        and worker_metadata["status"] == "PASS"
     )
     payload = {
         "gate": "PASS" if g10_pass else ("G9-PASS-G10-IN_PROGRESS" if g9_pass else "G9-G10-IN_PROGRESS"),
@@ -372,6 +406,7 @@ def verify(
         "real_product_traffic": {gate: item.get("gate") for gate, item in product_traffic.items()},
         "cutover_drill": drill,
         "legacy_guards": legacy_guards,
+        "worker_metadata_ownership": worker_metadata,
         "writer_audit": {
             "status": writers.status,
             "legacy_writers": list(writers.legacy_writers),
@@ -380,8 +415,8 @@ def verify(
         "legacy_scan": {"status": "PASS" if not scan else "FAIL", "findings": scan},
         "remaining": [] if g10_pass else [
             "physically disable or remove legacy writers in dirty source repositories after their own review",
-            "migrate WorkerRunStore formal metadata ownership into Infra before C6",
-        ],
+        ] + ([] if worker_metadata["status"] == "PASS" else
+             ["migrate WorkerRunStore formal metadata ownership into Infra before C6"]),
         "summary": "G9/G10 pass: deployment contracts are versioned, real product traffic is validated, WorkerRun metadata is Infra-owned, and MRLC-managed Codex, DSH, CCR, and A2CM legacy generic writes are physically rejected or disabled." if g10_pass else "G9 contract publication and real product-line traffic validation pass from isolated source worktrees. G10 remains incomplete until legacy writers are physically disabled and WorkerRun metadata ownership moves into Infra.",
     }
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -411,6 +446,7 @@ def verify(
             "writer_audit": payload["writer_audit"],
             "legacy_scan": payload["legacy_scan"],
             "legacy_guards": legacy_guards,
+            "worker_metadata_ownership": worker_metadata,
             "cutover_drill": drill,
             "summary": payload["summary"],
         }

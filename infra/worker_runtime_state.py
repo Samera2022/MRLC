@@ -30,6 +30,14 @@ class CursorGap(RuntimeError):
 
 
 class WorkerRunStore:
+    """Infra-owned formal metadata for worker runs.
+
+    A Worker's ephemeral process state stays in its adapter, but the formal, replayable
+    metadata (`worker_runs` / `worker_events`: adapter, session, task, fencing token, status,
+    result package, process identity, checkpoint ref) is Infra state. It lives here — not in
+    `adapters/` — so the authoritative store has exactly one owner and C5/C6 can revoke adapter
+    write access without losing provenance (G10 R-030).
+    """
     def __init__(self, database: str | Path) -> None:
         self._database = Path(database)
         self._database.parent.mkdir(parents=True, exist_ok=True)

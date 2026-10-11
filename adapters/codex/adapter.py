@@ -26,7 +26,7 @@ from adapters.contract import (
     worker_spec_to_dict,
 )
 from adapters.process_io import capture_file_process, capture_process
-from adapters.worker_state import WorkerRunStore
+from infra.worker_runtime_state import WorkerRunStore
 from infra.audit.redaction import redact_value
 
 

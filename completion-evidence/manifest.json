@@ -276,7 +276,7 @@
         "completion-evidence/contracts/g9-cross-repo-contracts.json"
       ],
       "sha256": {
-        "completion-evidence/contracts/g9-cross-repo-contracts.json": "16d2c4e51b2f6104eb21e69e6f4468e860c17d7e81df2fed0e73ed3bcaaf6bd6"
+        "completion-evidence/contracts/g9-cross-repo-contracts.json": "2f20aadbfe186e84fe6122c8c32273554a42586dfc4627558f2984a31cba975b"
       }
     },
     "R-030": {
@@ -285,7 +285,7 @@
         "completion-evidence/migration/g10-legacy-removal.json"
       ],
       "sha256": {
-        "completion-evidence/migration/g10-legacy-removal.json": "5eb5a0b717382c6c7d3fc412c4dc2050808bcf3997063c637f979e92043dcbc4"
+        "completion-evidence/migration/g10-legacy-removal.json": "a5e2b3303537d565d4dd05a4c6df7c07f2b64c49c8aa8cb1ad81f49eb4f89493"
       }
     },
     "R-031": {

@@ -128,16 +128,16 @@ class ConversationService:
                 "SELECT 1 FROM conversation_messages WHERE message_id=? AND project_id=?",
                 (reply_to, project_id)).fetchone():
             raise ValueError("reply target unavailable in project")
-        members = list(conn.execute("SELECT * FROM conversation_members WHERE project_id=?", (project_id,)))
+        members = ConversationStore.members(conn, project_id)
         resolved = {role.role_id: role for role in self.resolved_roles(conn, project_id)}
         existing = {member["role_id"]: member for member in members}
         if set(existing) != set(resolved) or not members:
             # Reconcile the project's members with its current role definitions so roles added,
-            # overridden, or disabled after the first message take effect on the next one.
-            for role_id, member in existing.items():
+            # overridden, or disabled after the first message take effect on the next one. All
+            # writes stay on the Infra store so the runtime carries no ad-hoc SQL write path.
+            for role_id in existing:
                 if role_id not in resolved:
-                    conn.execute("DELETE FROM conversation_members WHERE project_id=? AND role_id=?",
-                                 (project_id, role_id))
+                    ConversationStore.remove_member(conn, project_id, role_id)
                 else:
                     ConversationStore.update_member(conn, project_id, resolved[role_id].as_member(),
                                                     resolved[role_id].coordinator)
@@ -148,7 +148,7 @@ class ConversationService:
                 self.model.infra.sessions.create_in_connection(conn, session)
                 ConversationStore.add_member(conn, project_id, role.as_member(), session.session_id,
                                              self.profile["version"], role.coordinator)
-            members = list(conn.execute("SELECT * FROM conversation_members WHERE project_id=?", (project_id,)))
+            members = ConversationStore.members(conn, project_id)
         mentions = re.findall(r"(?<!\w)@([\w.-]+)", content)
         selected = [member for member in members if member["role_id"] in mentions]
         if mentions and (len(set(mentions)) != 1 or len(selected) != 1):

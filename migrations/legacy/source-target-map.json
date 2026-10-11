@@ -7,10 +7,15 @@
       "capability": "conversation history persistence",
       "current_owner": "CCR legacy runtime",
       "current_store": "CCR local state",
-      "callers": ["CCR request pipeline", "CCR management UI"],
+      "callers": [
+        "CCR request pipeline",
+        "CCR management UI"
+      ],
       "target_component": "infra/history",
       "action": "MOVE",
-      "behavior_tests": ["tests/contract/infra/test_history_http.py"],
+      "behavior_tests": [
+        "tests/contract/infra/test_history_http.py"
+      ],
       "migration": "shadow reads, import with stable project/session ids, then authority switch",
       "flag": "cutover.ccr_history",
       "rollback": "restore C0 snapshot and forward-import new Infra events",
@@ -22,10 +27,18 @@
       "capability": "provider routing, fallback, streaming, budget and usage",
       "current_owner": "CCR",
       "current_store": "CCR config and usage state",
-      "callers": ["Codex adapter", "DSH adapter", "Frontier", "Fast Cognition"],
+      "callers": [
+        "Codex adapter",
+        "DSH adapter",
+        "Frontier",
+        "Fast Cognition"
+      ],
       "target_component": "gateway/ccr",
       "action": "HARDEN",
-      "behavior_tests": ["tests/contract/providers/test_openai_compatible_provider.py", "tests/test_provider_gate_verifier.py"],
+      "behavior_tests": [
+        "tests/contract/providers/test_openai_compatible_provider.py",
+        "tests/test_provider_gate_verifier.py"
+      ],
       "migration": "retain gateway ownership while removing workflow and project-state writes",
       "flag": "cutover.ccr_gateway",
       "rollback": "return to previous versioned CCR route configuration",
@@ -37,10 +50,15 @@
       "capability": "MCP and skill registry",
       "current_owner": "CCR legacy runtime",
       "current_store": "CCR configuration database",
-      "callers": ["CCR management UI", "worker launch configuration"],
+      "callers": [
+        "CCR management UI",
+        "worker launch configuration"
+      ],
       "target_component": "infra/mcp and infra/skills",
       "action": "ADAPT",
-      "behavior_tests": ["tests/test_extraction_contracts.py"],
+      "behavior_tests": [
+        "tests/test_extraction_contracts.py"
+      ],
       "migration": "import versions and ACLs with credential references only",
       "flag": "cutover.ccr_capabilities",
       "rollback": "keep versioned export and restore previous read adapter",
@@ -52,10 +70,16 @@
       "capability": "Codex history and generic memory",
       "current_owner": "Codex runtime",
       "current_store": "Codex local files and databases",
-      "callers": ["Codex CLI", "Codex resume"],
+      "callers": [
+        "Codex CLI",
+        "Codex resume"
+      ],
       "target_component": "infra/history and infra/memory",
       "action": "MOVE",
-      "behavior_tests": ["tests/test_memory_foundation.py", "tests/contract/infra/test_history_http.py"],
+      "behavior_tests": [
+        "tests/test_memory_foundation.py",
+        "tests/contract/infra/test_history_http.py"
+      ],
       "migration": "import with provenance and disable generic memory writes after C3",
       "flag": "cutover.codex_history_memory",
       "rollback": "read-only legacy export with forward import",
@@ -67,10 +91,15 @@
       "capability": "worker lifecycle and tool loop",
       "current_owner": "Codex",
       "current_store": "Codex process-local runtime state",
-      "callers": ["MRLC Runtime WorkerBridge"],
+      "callers": [
+        "MRLC Runtime WorkerBridge"
+      ],
       "target_component": "adapters/codex",
       "action": "ADAPT",
-      "behavior_tests": ["tests/contract/codex/test_adapter.py", "tests/contract/test_worker_recovery.py"],
+      "behavior_tests": [
+        "tests/contract/codex/test_adapter.py",
+        "tests/contract/test_worker_recovery.py"
+      ],
       "migration": "preserve worker-local tools and project workflow events into Runtime",
       "flag": "cutover.codex_worker",
       "rollback": "park managed worker and reattach previous adapter version",
@@ -82,10 +111,17 @@
       "capability": "DSH session, history and generic context persistence",
       "current_owner": "DSH",
       "current_store": "DSH SQLite and workspace files",
-      "callers": ["DSH Web", "DSH CLI", "DSH resume"],
+      "callers": [
+        "DSH Web",
+        "DSH CLI",
+        "DSH resume"
+      ],
       "target_component": "infra/sessions, infra/history and infra/context",
       "action": "MOVE",
-      "behavior_tests": ["tests/contract/dsh/test_adapter.py", "tests/test_context_bundle.py"],
+      "behavior_tests": [
+        "tests/contract/dsh/test_adapter.py",
+        "tests/test_context_bundle.py"
+      ],
       "migration": "shadow projection then disable DSH formal state writes",
       "flag": "cutover.dsh_state",
       "rollback": "restore DSH read adapter without re-enabling formal writers",
@@ -97,10 +133,15 @@
       "capability": "workflow and subagent orchestration",
       "current_owner": "DSH",
       "current_store": "DSH workflow-local state",
-      "callers": ["DSH agent runtime"],
+      "callers": [
+        "DSH agent runtime"
+      ],
       "target_component": "runtime/delegation and adapters/dsh",
       "action": "REPLACE",
-      "behavior_tests": ["tests/test_runtime_delegation.py", "tests/contract/test_worker_adapter_contract.py"],
+      "behavior_tests": [
+        "tests/test_runtime_delegation.py",
+        "tests/contract/test_worker_adapter_contract.py"
+      ],
       "migration": "translate cross-role events to Runtime while keeping ordinary tool calls local",
       "flag": "cutover.dsh_workflow",
       "rollback": "park child sessions and restore prior adapter contract version",
@@ -112,10 +153,18 @@
       "capability": "A2CM event and generic persistence",
       "current_owner": "A2CM legacy service",
       "current_store": "A2CM SQLite",
-      "callers": ["A2CM ingest", "A2CM replay", "A2CM consolidation"],
+      "callers": [
+        "A2CM ingest",
+        "A2CM replay",
+        "A2CM consolidation"
+      ],
       "target_component": "infra/events, infra/history and infra/memory",
       "action": "FUSE",
-      "behavior_tests": ["tests/test_a2cm_plugin.py", "tests/test_memory_foundation.py", "tests/test_replay.py"],
+      "behavior_tests": [
+        "tests/test_a2cm_plugin.py",
+        "tests/test_memory_foundation.py",
+        "tests/test_replay.py"
+      ],
       "migration": "import event, claim and evidence provenance into the sole Infra stores",
       "flag": "cutover.a2cm_persistence",
       "rollback": "restore C0 export and forward-import authoritative Infra events",
@@ -127,10 +176,17 @@
       "capability": "A2CM domain cognition state and promotion policy",
       "current_owner": "A2CM",
       "current_store": "typed A2CM domain records",
-      "callers": ["Primary Cognition", "Fast Cognition", "Frontier Expert"],
+      "callers": [
+        "Primary Cognition",
+        "Fast Cognition",
+        "Frontier Expert"
+      ],
       "target_component": "plugins/a2cm",
       "action": "ADAPT",
-      "behavior_tests": ["tests/test_a2cm_plugin.py", "tests/scenarios/test_a2cm_g7_scenarios.py"],
+      "behavior_tests": [
+        "tests/test_a2cm_plugin.py",
+        "tests/scenarios/test_a2cm_g7_scenarios.py"
+      ],
       "migration": "retain domain semantics while persisting through Infra typed state and artifacts",
       "flag": "cutover.a2cm_domain",
       "rollback": "restore previous plugin version without restoring generic stores",
@@ -142,10 +198,15 @@
       "capability": "legacy alternate provider proxy",
       "current_owner": "CLIProxyAPI",
       "current_store": "standalone proxy configuration",
-      "callers": ["historical local clients"],
+      "callers": [
+        "historical local clients"
+      ],
       "target_component": "gateway/ccr",
       "action": "REMOVE",
-      "behavior_tests": ["tests/test_startup_scripts.py", "tests/test_provider_gate_verifier.py"],
+      "behavior_tests": [
+        "tests/test_startup_scripts.py",
+        "tests/test_provider_gate_verifier.py"
+      ],
       "migration": "no runtime migration; remove from startup and acceptance topology",
       "flag": "cutover.cliproxy_removed",
       "rollback": "restore only as isolated reference service, never as Infra",
@@ -157,10 +218,14 @@
       "capability": "legacy launcher aliases",
       "current_owner": "operations",
       "current_store": "shell wrappers",
-      "callers": ["manual local operations"],
+      "callers": [
+        "manual local operations"
+      ],
       "target_component": "scripts/ccr, scripts/cxa, scripts/dsh, scripts/inf",
       "action": "REMOVE",
-      "behavior_tests": ["tests/test_startup_scripts.py"],
+      "behavior_tests": [
+        "tests/test_startup_scripts.py"
+      ],
       "migration": "keep deprecation notice until stable launchers are verified",
       "flag": "cutover.launchers",
       "rollback": "restore wrapper symlink to a stable launcher",
@@ -172,10 +237,16 @@
       "capability": "control-plane reads and writes",
       "current_owner": "MRLC UI",
       "current_store": "none",
-      "callers": ["scripts/mrlc", "future TUI/Web UI"],
+      "callers": [
+        "scripts/mrlc",
+        "future TUI/Web UI"
+      ],
       "target_component": "ui/control_plane and Runtime/Infra APIs",
       "action": "HARDEN",
-      "behavior_tests": ["tests/test_control_plane.py", "tests/e2e/test_control_plane_cli.py"],
+      "behavior_tests": [
+        "tests/test_control_plane.py",
+        "tests/e2e/test_control_plane_cli.py"
+      ],
       "migration": "all writes route through Domain Services and RiskPolicy",
       "flag": "cutover.control_plane",
       "rollback": "disable mutating CLI commands while retaining read-only status",
@@ -185,16 +256,23 @@
       "source_repo": "MRLC",
       "source_path": "adapters/worker_state.py",
       "capability": "worker process metadata and return package cache",
-      "current_owner": "Worker Adapter",
-      "current_store": "adapter SQLite metadata",
-      "callers": ["Codex Adapter", "DSH Adapter", "Runtime recovery"],
+      "current_owner": "Infra",
+      "current_store": "infra/worker_runtime_state.py (worker_runs/worker_events in the Infra-owned worker registry)",
+      "callers": [
+        "Codex Adapter",
+        "DSH Adapter",
+        "Runtime recovery"
+      ],
       "target_component": "infra worker registry metadata",
       "action": "MOVE",
-      "behavior_tests": ["tests/contract/test_worker_recovery.py", "tests/recovery/test_worker_crash_reattach.py"],
-      "migration": "cut over metadata ownership after durable worker API is versioned",
+      "behavior_tests": [
+        "tests/contract/test_worker_recovery.py",
+        "tests/recovery/test_worker_crash_reattach.py"
+      ],
+      "migration": "cut over metadata ownership at C3; adapters now import the Infra store and `adapters/worker_state.py` is a re-export shim retained only for the historical import path",
       "flag": "cutover.worker_metadata",
       "rollback": "reattach adapter store read-only and reconcile into Infra",
-      "removal_condition": "adapter store contains no formal workflow state and Infra owns worker registry metadata"
+      "removal_condition": "adapter store contains no formal workflow state and Infra owns worker registry metadata — verified by verify_worker_metadata_ownership() in scripts/verify_cutover.py"
     }
   ]
 }

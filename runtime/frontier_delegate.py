@@ -10,7 +10,7 @@ from adapters.codex.adapter import CodexAdapter
 from adapters.contract import TaskPackage, WorkerSessionSpec
 from adapters.dsh.adapter import DshAdapter
 from adapters.git import worktree as gitwt
-from adapters.worker_state import WorkerRunStore
+from infra.worker_runtime_state import WorkerRunStore
 from gateway.ccr.budget.meter import BudgetMeter
 from infra.delegation_store import DelegationStore
 from infra.endpoints import ccr_base_url
@@ -43,7 +43,10 @@ class FrontierDelegateRunner:
     def __init__(self, model, adapter=None, *, verify_timeout=120, meter=None):
         self.model = model
         self.root = (Path(model.database_path).parent / "projects").resolve()
-        store = WorkerRunStore(Path(model.database_path).parent / "worker-runs.sqlite3")
+        # Infra owns the formal worker-run metadata (see infra/worker_runtime_state.py); the
+        # delegation runtime only points at it, so no adapter ever becomes an authoritative writer.
+        self.worker_store_path = Path(model.database_path).parent / "worker-runs.sqlite3"
+        store = WorkerRunStore(self.worker_store_path)
         self.worker_kind = delegate_worker_kind()
         self.adapter = adapter or self._default_adapter(store)
         self.store = store

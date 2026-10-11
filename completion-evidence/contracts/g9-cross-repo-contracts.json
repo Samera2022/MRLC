@@ -50,7 +50,7 @@
   "summary": "All deployment units publish the authoritative contract versions and the passed Dev/A2CM traffic consumes the versioned platform contracts.",
   "tests": {
     "command": "/usr/bin/python3 -m pytest -q tests/test_cutover.py tests/test_cutover_verifier.py tests/test_contract_registry.py",
-    "result": "10 passed in 0.17s",
+    "result": "10 passed in 0.35s",
     "status": "PASS"
   }
 }
