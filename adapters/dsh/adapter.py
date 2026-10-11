@@ -139,7 +139,7 @@ class DshAdapter:
         log_path = artifact_dir / "events.jsonl"
         diagnostics_path = artifact_dir / "diagnostics.log"
         patch_path = artifact_dir / "ccr.patch.yml"
-        patch_path.write_text(self._ccr_patch())
+        patch_path.write_text(self._ccr_patch(spec.gateway_url))
         if spec.model_binding != "router-managed":
             try:
                 self._bind_model(spec)
@@ -174,7 +174,12 @@ class DshAdapter:
         environment["DSH_PERMISSION_MODE"] = self._permission_mode(spec.permissions)
         if self._infra_base_url is not None:
             environment["MRLC_INFRA_BASE_URL"] = self._infra_base_url
-        if self._ccr_token is not None:
+        if spec.gateway_url is not None:
+            # The budget meter injects the credential; the Child only sees its private meter URL.
+            environment["CCR_BASE_URL"] = spec.gateway_url.removesuffix("/v1")
+            environment.pop("CCR_TOKEN", None)
+            environment["CCR_API_KEY"] = "mrlc-budget-meter"
+        elif self._ccr_token is not None:
             environment["CCR_TOKEN"] = self._ccr_token
             environment["CCR_API_KEY"] = self._ccr_token
         if _managed_handle is None:
@@ -411,8 +416,8 @@ class DshAdapter:
     def _files(cwd: Path) -> set[str]:
         return {str(path.relative_to(cwd)) for path in cwd.rglob("*") if path.is_file()}
 
-    def _ccr_patch(self) -> str:
-        base_url = f"{self._ccr_base_url}/v1"
+    def _ccr_patch(self, gateway_url: str | None = None) -> str:
+        base_url = gateway_url or f"{self._ccr_base_url}/v1"
         return (
             "- id: session-persistence-jsonl\n"
             "  disabled: true\n"

@@ -34,7 +34,8 @@ def test_accepted_delegate_closes_every_link_with_its_own_record(console):
     item, nodes = chain(model, project)
     assert item["chain_state"] == "IN_PROGRESS"
     assert nodes["tests"]["status"] == "PRESENT" and "PASS" in nodes["tests"]["summary"]
-    assert nodes["invocation"]["summary"].startswith("COMPLETED · usage 42 tokens")
+    # This Worker performs no gateway call, so the meter has nothing to report (DEC-0161).
+    assert nodes["invocation"]["summary"].startswith("UNKNOWN · usage UNKNOWN")
     assert nodes["review"]["status"] == "PENDING" and nodes["commit"]["status"] == "PENDING"
     commands.delegate = runner
     merged = review(model, project, commands, identity, result["relation_id"], "ACCEPT")["result"]["frontier"]

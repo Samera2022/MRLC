@@ -92,7 +92,10 @@ def test_delegate_creates_child_worktree_and_merges_only_after_parent_review(con
     # Nothing reaches the integration branch before Parent Review.
     assert not (repository / "hello.py").exists()
     usage = [row for row in model.snapshot((project,), project)["usage"] if row["mode"] == "DELEGATE"]
-    assert (usage[0]["usage_input"], usage[0]["usage_output"], usage[0]["status"]) == (40, 2, "COMPLETED")
+    # Usage is authoritative only from the gateway meter; this Worker never calls a provider,
+    # so the run records UNKNOWN instead of trusting the Worker's self-reported tokens (DEC-0161).
+    assert (usage[0]["usage_input"], usage[0]["usage_output"], usage[0]["status"]) == (0, 0, "UNKNOWN")
+    assert package["usage"]["calls"] == 0 and package["usage"]["source"] == "gateway-meter"
     assert package["budget_exceeded"] is False
 
     commands.delegate = runner

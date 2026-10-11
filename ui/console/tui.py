@@ -460,6 +460,7 @@ class TerminalConsole:
         try:
             grant = self.client.request("/api/authorizations", {"project_id": self.project,
                 "kind": "frontier_delegate", "target": target, "expected_revision": self.snapshot["revision"]})
+            limit = (self.snapshot.get("command_capabilities", {}).get("frontier_delegate") or {}).get("budget_limit")
             self.start_fields("frontier_delegate", [("capability", "Capability", "text"),
                 ("objective", "Objective", "text"),
                 ("acceptance_commands", "Acceptance commands (' ;; ' separated)", "commands"),
@@ -467,7 +468,8 @@ class TerminalConsole:
                 ("budget", "Budget (tokens)", "number"),
                 ("rationale", "R3 delegation reason", "text"),
                 ("confirmation", "Repeat parent task ID (Esc cancels)", "confirmation")],
-                {"target": target, "authorization_ref": grant["authorization_ref"]})
+                {"target": target, "authorization_ref": grant["authorization_ref"],
+                 **({"budget": limit} if limit else {})})
             if self.edit:
                 self.edit["grant"] = grant
                 self.message = safe_text("R3: " + grant["scope"] + "; " + grant["effect"])

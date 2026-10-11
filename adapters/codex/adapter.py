@@ -158,6 +158,13 @@ class CodexAdapter:
             ])
         else:
             command.extend(["-s", "workspace-write", "-c", 'approval_policy="never"'])
+        if spec.gateway_url is not None:
+            # Route every model call through the run's budget meter; it holds the credential.
+            command.extend([
+                "-c", 'model_provider="mrlc_budget"',
+                "-c", "model_providers.mrlc_budget={name=\"MRLC budget meter\",base_url="
+                + json.dumps(spec.gateway_url) + ",wire_api=\"responses\"}",
+            ])
         command.extend([
             "-m",
             spec.model_binding,

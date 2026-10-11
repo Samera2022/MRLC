@@ -11,6 +11,7 @@ from adapters.contract import TaskPackage, WorkerSessionSpec
 from adapters.dsh.adapter import DshAdapter
 from adapters.git import worktree as gitwt
 from adapters.worker_state import WorkerRunStore
+from gateway.ccr.budget.meter import BudgetMeter
 from infra.delegation_store import DelegationStore
 from infra.endpoints import ccr_base_url
 from infra.model_gateway import ModelGateway, ModelResult
@@ -39,7 +40,7 @@ class FrontierDelegateRunner:
     Integration into the project branch only happens through Parent Review (ConsoleCommands).
     """
 
-    def __init__(self, model, adapter=None, *, verify_timeout=120):
+    def __init__(self, model, adapter=None, *, verify_timeout=120, meter=None):
         self.model = model
         self.root = (Path(model.database_path).parent / "projects").resolve()
         store = WorkerRunStore(Path(model.database_path).parent / "worker-runs.sqlite3")
@@ -49,6 +50,8 @@ class FrontierDelegateRunner:
         self.model_binding = os.environ.get("MRLC_FRONTIER_MODEL_BINDING", "router-managed")
         self.gateway = ModelGateway({}, database_path=model.database_path)
         self.verify_timeout = verify_timeout
+        # Hard budget: every Child model call passes this meter before reaching CCR (DEC-0161).
+        self.meter = meter or BudgetMeter(ccr_base_url(), os.environ.get("CCR_API_KEY"))
         self.stop = threading.Event()
         self.thread = None
         with model.connect() as conn:
@@ -75,6 +78,7 @@ class FrontierDelegateRunner:
         self.stop.set()
         if self.thread:
             self.thread.join(timeout=5)
+        self.meter.close()
 
     def _loop(self):
         self.recover()
@@ -126,12 +130,26 @@ class FrontierDelegateRunner:
             self._event(conn, run, "FRONTIER_DELEGATE_WORKSPACE_READY",
                         {"branch": branch, "base_commit": base})
         commands = tuple(json.loads(run["acceptance_commands_json"]))
+        try:
+            gateway_url = self.meter.open_run(int(run["budget"]))
+        except ValueError as error:
+            # Budget cannot be metered: fail before the Child starts, not after the call.
+            with self.model.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                self._fail(conn, self.run_row(run["request_id"]), "FAILED", f"budget meter unavailable: {error}")
+            return
+        try:
+            self._run_worker(run, worktree, branch, base, commands, gateway_url)
+        finally:
+            self.meter.close_run(gateway_url)
+
+    def _run_worker(self, run, worktree, branch, base, commands, gateway_url):
         spec = WorkerSessionSpec(
             project_id=run["project_id"], session_id=run["child_session_id"], task_id=run["child_task_id"],
             role_id="frontier.child", profile_id="frontier.delegate", cwd=worktree,
             model_binding=self.model_binding, context_ref=run["request_id"],
             permissions=(run["permission_mode"],), lease_token=1, event_cursor=0,
-            output_contract_ref=RETURN_CONTRACT_REF, worktree_ref=branch)
+            output_contract_ref=RETURN_CONTRACT_REF, worktree_ref=branch, gateway_url=gateway_url)
         if getattr(self.adapter, "_state_store", None) is None:
             # Managed execution needs a durable handle so the Owner can cancel the process.
             self.adapter._state_store = self.store
@@ -156,14 +174,16 @@ class FrontierDelegateRunner:
                 self._apply_cancel(conn, current, handle)
                 return
         package = result.return_package
-        usage = self._usage(package.log_ref)
+        usage = self._usage(self.meter.usage(gateway_url), package.log_ref)
         # The Parent must not trust the child's self-report: re-run acceptance in the worktree.
         verification = [self._verify(worktree, command) for command in commands]
         commit = gitwt.commit_all(worktree, "feat: frontier delegate " + run["request_id"][-12:])
         files = gitwt.changed_files(worktree, base) if commit else []
         verified = all(item["passed"] for item in verification)
         ready = package.status == "READY_FOR_REVIEW" and verified and commit is not None
-        reason = None if ready else ("child did not reach READY_FOR_REVIEW" if package.status != "READY_FOR_REVIEW"
+        reason = None if ready else ("budget exhausted: gateway rejected further model calls"
+                                     if usage["rejected_calls"] and package.status != "READY_FOR_REVIEW"
+                                     else "child did not reach READY_FOR_REVIEW" if package.status != "READY_FOR_REVIEW"
                                      else "independent acceptance verification failed" if not verified
                                      else "child produced no committed change")
         returned = {"return_contract": "artifact,tests,risks", "contract_ref": RETURN_CONTRACT_REF,
@@ -171,7 +191,7 @@ class FrontierDelegateRunner:
                     "worker_tests": [{"command": t.command, "passed": t.passed} for t in package.tests],
                     "verification": verification, "branch": branch, "base_commit": base,
                     "commit": commit, "changed_files": files, "usage": usage,
-                    "budget": run["budget"], "budget_exceeded": usage["total"] > run["budget"],
+                    "budget": run["budget"], "budget_exceeded": usage["rejected_calls"] > 0,
                     "log_ref": package.log_ref}
         with self.model.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -184,6 +204,11 @@ class FrontierDelegateRunner:
             if DelegationStore.current(conn, run["request_id"])["state"] == "CANCEL_REQUESTED":
                 self._apply_cancel(conn, run, run.get("worker_handle") or "")
                 return
+            if returned["budget_exceeded"]:
+                # The meter refused calls before they reached the provider; the Child stopped early.
+                self._event(conn, run, "FRONTIER_DELEGATE_BUDGET_EXCEEDED",
+                            {"budget": run["budget"], "usage_total": usage["total"],
+                             "rejected_calls": usage["rejected_calls"]})
             if not ready:
                 self._fail(conn, run, "FAILED", reason, returned)
                 return
@@ -197,10 +222,11 @@ class FrontierDelegateRunner:
                         {"branch": branch, "commit": commit, "changed_files": files,
                          "verification_passed": True, "relation_id": run["relation_id"],
                          "budget_exceeded": returned["budget_exceeded"]})
-            if returned["budget_exceeded"]:
-                # Codex CLI cannot cap tokens up front; the overrun is surfaced for Parent Review.
-                self._event(conn, run, "FRONTIER_DELEGATE_BUDGET_EXCEEDED",
-                            {"budget": run["budget"], "usage_total": usage["total"]})
+
+    def run_row(self, request_id: str):
+        with self.model.connect() as conn:
+            return conn.execute("SELECT * FROM frontier_delegate_runs WHERE request_id=?",
+                                (request_id,)).fetchone()
 
     def _apply_cancel(self, conn, run, handle):
         try:
@@ -237,23 +263,26 @@ class FrontierDelegateRunner:
             return {"command": command, "passed": False, "output": "verification timed out"}
 
     @staticmethod
-    def _usage(log_ref: str) -> dict:
-        usage = {"input": 0, "output": 0, "total": 0, "model": "router-managed", "observed": False}
+    def _usage(metered: dict, log_ref: str) -> dict:
+        """Usage as measured at the gateway meter; the Worker's own report is only a cross-check."""
+        reported = {"input": 0, "output": 0, "observed": False}
         try:
             lines = Path(log_ref).read_text().splitlines()
         except OSError:
-            return usage
+            lines = []
         for line in lines:
             try:
                 item = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if item.get("type") == "turn.completed" and isinstance(item.get("usage"), dict):
-                usage["input"] += int(item["usage"].get("input_tokens") or 0)
-                usage["output"] += int(item["usage"].get("output_tokens") or 0)
-                usage["observed"] = True
-        usage["total"] = usage["input"] + usage["output"]
-        return usage
+            if isinstance(item, dict) and item.get("type") == "turn.completed" and isinstance(item.get("usage"), dict):
+                reported["input"] += int(item["usage"].get("input_tokens") or 0)
+                reported["output"] += int(item["usage"].get("output_tokens") or 0)
+                reported["observed"] = True
+        return {"input": metered["input"], "output": metered["output"], "total": metered["total"],
+                "model": "router-managed", "observed": metered["observed"], "calls": metered["calls"],
+                "unobserved_calls": metered["unobserved_calls"], "rejected_calls": metered["rejected_calls"],
+                "source": "gateway-meter", "worker_reported": reported}
 
     def _event(self, conn, run, kind, payload):
         self.model.infra.events.append_in_connection(conn, self.model.infra.event(

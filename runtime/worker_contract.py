@@ -23,6 +23,7 @@ class WorkerSessionSpec:
     environment_refs: tuple[str, ...] = ()
     output_contract_ref: str = "return-package-v1"
     worktree_ref: str | None = None
+    gateway_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,7 +128,7 @@ def worker_spec_to_dict(spec: WorkerSessionSpec) -> dict[str, Any]:
         "allowed_skills": list(spec.allowed_skills),
         "environment_refs": list(spec.environment_refs),
         "output_contract_ref": spec.output_contract_ref,
-        "worktree_ref": spec.worktree_ref,
+        "worktree_ref": spec.worktree_ref, "gateway_url": spec.gateway_url,
     }
 
 
@@ -144,4 +145,5 @@ def worker_spec_from_dict(value: dict[str, Any]) -> WorkerSessionSpec:
         environment_refs=tuple(map(str, value.get("environment_refs", ()))),
         output_contract_ref=str(value.get("output_contract_ref", "return-package-v1")),
         worktree_ref=None if value.get("worktree_ref") is None else str(value["worktree_ref"]),
+        gateway_url=None if value.get("gateway_url") is None else str(value["gateway_url"]),
     )

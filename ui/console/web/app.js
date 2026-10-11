@@ -494,7 +494,9 @@ function renderFrontierActions(snapshot) {
     : delegateCapability.available === false ? (delegateCapability.reason || "Frontier 委派未开启")
     : !parent ? "需要先创建父任务"
     : "R3：创建 Child Session、隔离 Worktree/Branch 与 Return Contract；仅在 Parent Review 接受后合并。";
+  // The hard budget is set before the call; the gateway meter refuses calls past it.
   delegate.onclick = () => edit("frontier_delegate", {title: parent.title, target: parent.task_id,
+    budget: delegateCapability.budget_limit,
     owner_session_id: state.me.sessions?.[0] || ""});
   const button = el("button", "发起 CONSULT 咨询"); button.append(icon("orbit"));
   const allowed = state.me.authority.includes("frontier.consult");
