@@ -5,7 +5,6 @@ import json
 import subprocess
 import sys
 import tempfile
-import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -68,6 +67,14 @@ def validate_recovery_gate(report: dict[str, Any]) -> dict[str, Any]:
         failures.append("30-minute soak")
     if soak.get("errors") != 0 or soak.get("unbounded_growth") is not False:
         failures.append("soak stability")
+    workload = soak.get("workload")
+    if not isinstance(workload, dict) or any(
+        int(workload.get(key, 0)) <= 0
+        for key in ("business_writes", "events_appended", "scheduler_cycles")
+    ):
+        # A soak window is only meaningful if it drove authoritative Infra state; a
+        # timer that never writes cannot demonstrate stability of the product paths.
+        failures.append("soak workload")
     runbooks = report.get("runbooks", {})
     if runbooks.get("count") != 14 or runbooks.get("drilled") != 14:
         failures.append("runbook drills")
@@ -129,16 +136,26 @@ def _verify_snapshot_restore(workdir: Path) -> dict[str, object]:
     return json.loads(result.stdout)
 
 
-def _run_soak(duration_seconds: float) -> dict[str, object]:
+def _run_soak(duration_seconds: float, database: Path) -> dict[str, object]:
+    from operations.monitoring.workload import InfraSoakWorkload
+
+    workload = InfraSoakWorkload(database)
     report = run_soak(
         duration_seconds=duration_seconds,
         sample_interval_seconds=max(0.01, duration_seconds / 5),
         max_memory_growth_bytes=8 * 1024 * 1024,
-        operation=lambda iteration: time.sleep(0.01),
+        operation=workload,
     )
+    total = workload.report()
     return {
         **asdict(report),
         "samples": [asdict(sample) for sample in report.samples],
+        "workload": {
+            "iterations": total.iterations,
+            "business_writes": total.business_writes,
+            "events_appended": total.events_appended,
+            "scheduler_cycles": total.scheduler_cycles,
+        },
         "qualification": (
             "PRECHECK_ONLY" if duration_seconds < REQUIRED_SOAK_SECONDS else "FULL_SOAK"
         ),
@@ -150,7 +167,8 @@ def verify(output: Path, *, soak_seconds: float) -> Path:
     with tempfile.TemporaryDirectory(prefix="mrlc-g11-") as directory:
         restore_result = _verify_snapshot_restore(Path(directory) / "snapshot")
     crash_points, crash_evidence = _run_crash_points()
-    soak = _run_soak(soak_seconds)
+    with tempfile.TemporaryDirectory(prefix="mrlc-g11-soak-") as directory:
+        soak = _run_soak(soak_seconds, Path(directory) / "soak.sqlite3")
     report = {
         "regression": regression,
         "crash_points": crash_points,

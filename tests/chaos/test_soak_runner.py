@@ -33,3 +33,29 @@ def test_soak_runner_records_operation_errors_without_stopping() -> None:
     )
 
     assert report.iterations > report.errors > 0
+
+
+def test_infra_soak_workload_drives_authoritative_writes(tmp_path) -> None:
+    """The G11 soak workload must exercise real Infra write paths, not a timer."""
+
+    import sqlite3
+
+    from operations.monitoring.workload import InfraSoakWorkload
+
+    database = tmp_path / "soak.sqlite3"
+    workload = InfraSoakWorkload(database)
+    for iteration in range(3):
+        workload(iteration)
+
+    report = workload.report()
+    assert report.iterations == 3
+    assert report.business_writes > 0
+    assert report.events_appended > 0
+    assert report.scheduler_cycles == 3
+
+    # The soak must have persisted authoritative state, not just burned wall clock.
+    with sqlite3.connect(database) as connection:
+        projects = connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
+        events = connection.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    assert projects == 3
+    assert events > 0
