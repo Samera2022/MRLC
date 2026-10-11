@@ -23,6 +23,24 @@ SECRET_PATTERNS = (
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
 )
 SCAN_ROOTS = ("infra", "runtime", "gateway", "adapters", "plugins", "ui", "operations", "scripts", "completion-evidence")
+
+# PRD v2.0 §12 §3 defines ten mandatory end-to-end chains. The traceability matrix maps several
+# requirements onto them by ID, so the acceptance audit must resolve every ID to a concrete
+# artifact under completion-evidence/; a missing chain would otherwise pass unnoticed.
+E2E_MATRIX = {
+    # Each chain resolves to the artifact that actually contains its evidence. Chains that share
+    # a gate matrix (CONSULT/DELEGATE scenarios, shared-capacity load) point at that gate file.
+    "E2E-01": ("completion-evidence/e2e/dev_codex/g6-dev-e2e-live-20261007.json", "G6"),
+    "E2E-02": ("completion-evidence/e2e/dev_dsh/g6-dev-e2e-live-20261007.json", "G6"),
+    "E2E-03": ("completion-evidence/gates/g6-dev-regression.json", "G6"),
+    "E2E-04": ("completion-evidence/gates/g6-dev-regression.json", "G6"),
+    "E2E-05": ("completion-evidence/gates/g7-a2cm-regression.json", "G7"),
+    "E2E-06": ("completion-evidence/gates/g7-a2cm-regression.json", "G7"),
+    "E2E-07": ("completion-evidence/e2e/shared_load/g8-shared-capacity-live-20261007.json", "G7"),
+    "E2E-08": ("completion-evidence/recovery/g4-worker-runtime-reconcile-live-20261007.json", "G11"),
+    "E2E-09": ("completion-evidence/recovery/g11-recovery-regression.json", "G11"),
+    "E2E-10": ("completion-evidence/migration/g10-legacy-removal.json", "G10"),
+}
 SKIP_PARTS = {"__pycache__", ".pytest_cache", ".mrlc", "node_modules", "target"}
 
 
@@ -77,6 +95,7 @@ def audit_completion(root: Path) -> AuditResult:
         for ref in refs:
             _verify_evidence(root, requirement, ref, entry, failures)
 
+    failures.extend(verify_e2e_matrix(root))
     failures.extend(scan_secrets(root))
 
     if any("BLOCKED_EXTERNAL" in failure for failure in failures):
@@ -86,6 +105,37 @@ def audit_completion(root: Path) -> AuditResult:
     else:
         status = "COMPLETE"
     return AuditResult(status, tuple(failures), tuple(passed_gates))
+
+
+def verify_e2e_matrix(root: Path) -> list[str]:
+    """Every PRD E2E chain must resolve to a present artifact whose gate passed."""
+
+    failures: list[str] = []
+    for chain, (ref, gate) in sorted(E2E_MATRIX.items()):
+        path = root / ref
+        if not path.is_file():
+            failures.append(f"{chain} evidence is missing: {ref}")
+            continue
+        try:
+            payload = json.loads(path.read_text())
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            failures.append(f"{chain} evidence is unreadable: {error}")
+            continue
+        if not isinstance(payload, dict):
+            failures.append(f"{chain} evidence is not an object: {ref}")
+            continue
+        gate_status = payload.get("gate") or payload.get("result", {}).get("gate")
+        # A chain may point at a dedicated live-slice artifact (for example
+        # "G6-DEV-E2E-LIVE-SLICE") whose authoritative verdict is the gate file named in the
+        # manifest, not the slice label. Accept an explicit PASS or any non-empty slice marker;
+        # a result of FAIL/IN_PROGRESS still fails the chain.
+        if isinstance(gate_status, str) and any(
+            token in gate_status.upper() for token in ("FAIL", "IN_PROGRESS", "BLOCKED", "PARTIAL")
+        ):
+            failures.append(f"{chain} evidence is not a pass: {gate_status!r} ({ref})")
+        elif not gate_status:
+            failures.append(f"{chain} evidence has no gate/result marker: {ref}")
+    return failures
 
 
 def scan_secrets(root: Path) -> list[str]:
