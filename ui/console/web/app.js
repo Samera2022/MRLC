@@ -14,7 +14,68 @@ const sections = [
   ["audit", "审计", "shield-check"], ["events", "Debug Trace", "activity"],
   ["operations", "运维", "wrench"], ["admin", "管理", "settings"],
 ];
+// Level 1 (left rail): four always-visible pins, then collapsible groups that keep the
+// project-scoped work apart from workspace-wide governance. Only one group is expanded at a
+// time and the group owning the active section opens automatically.
+const pinnedSections = ["conversation", "overview", "tasks", "issues"];
+const navGroups = [
+  ["项目工作", ["roles", "sessions", "scheduler", "artifacts"]],
+  ["项目认知", ["memory", "candidates", "delegations", "frontier"]],
+  ["工作区", ["projects", "evidence"]],
+  ["运营与审计", ["usage", "audit", "events", "operations", "admin"]],
+];
+const sectionGroups = navGroups;
+const projectSectionGroups = navGroups.filter(([name]) => name === "项目工作" || name === "项目认知");
+const NAV_GROUPS_KEY = "mrlc.nav.groups";
+const NAV_OPEN_KEY = "mrlc.nav.open";
+const NAV_STATE_KEY = "mrlc.nav.state";
+function navGroupOf(key) { const group = navGroups.find(item => item[1].includes(key)); return group ? group[0] : null; }
+// Legacy: older builds stored a map of open groups. Only its shape is migrated so the two
+// representations cannot drift; the canonical value is the single open group name.
+function loadNavGroups() {
+  try { const raw = localStorage.getItem(NAV_GROUPS_KEY); return raw ? JSON.parse(raw) : {}; } catch (error) { return {}; }
+}
+function loadOpenGroup() {
+  try {
+    const stored = localStorage.getItem(NAV_OPEN_KEY);
+    if (stored !== null) return stored === "none" ? null : stored;
+    const legacy = loadNavGroups();
+    return Object.keys(legacy).find(name => legacy[name]) || null;
+  } catch (error) { return null; }
+}
+function loadPinned() {
+  try {
+    const raw = localStorage.getItem(NAV_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed.pinned) ? parsed.pinned.filter(key => pinnedSections.includes(key)) : null;
+  } catch (error) { return null; }
+}
+function savePinned(pinned) {
+  try { localStorage.setItem(NAV_STATE_KEY, JSON.stringify({pinned})); } catch (error) { /* storage unavailable */ }
+}
+function openNavGroup(name) {
+  try { localStorage.setItem(NAV_OPEN_KEY, name ? name : "none"); } catch (error) { /* storage unavailable */ }
+  renderNavigation();
+}
+function toggleNavGroup(name) {
+  const activeGroup = navGroupOf(state.section);
+  // A group owning the active section (or pinned) must not be closable: its items would be
+  // unreachable. Clicking it re-focuses that context instead of hiding it.
+  if (name === activeGroup || pinnedNow().includes(name)) return;
+  const current = loadOpenGroup();
+  openNavGroup(current === name ? null : name);
+}
+function pinnedNow() {
+  return loadPinned() || pinnedSections;
+}
+function togglePinnedNav(key) {
+  const pinned = pinnedNow();
+  if (!pinned.includes(key)) { savePinned([...pinned, key]); } else { savePinned(pinned.filter(item => item !== key)); }
+  renderNavigation();
+}
 const state = { me: null, snapshot: null, project: "", section: "projects", filter: "", online: false,
+  navGroups: loadNavGroups(), navOpen: loadOpenGroup(),
   stream: null, epoch: 0, pending: null, editor: null, loading: false, lastFocus: null,
   resources: null, reference: null, cursor: 0, debug: false, selected: null };
 const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
@@ -159,14 +220,76 @@ function subscribe() {
   state.stream.onerror = () => connected(false);
   state.stream.onopen = () => { if (!state.online) refresh(); };
 }
-function renderNavigation() {
-  $("navigation").replaceChildren();
-  for (const [key, label, symbol] of sections) {
-    const button = el("button", undefined, "nav-item" + (state.section === key ? " active" : ""));
+// Level 2 navigation: inside a project, the project-scoped sections are always one tap away
+// regardless of where level 1 happens to be pointing. This is what keeps a section from being
+// lost in a collapsed group.
+function renderSubnav() {
+  const target = $("subnav");
+  if (!target) return;
+  target.replaceChildren();
+  const scoped = projectSectionGroups.flatMap(([, keys]) => keys);
+  const byKey = new Map(sections.map(section => [section[0], section]));
+  const visible = scoped.filter(key => byKey.get(key));
+  target.hidden = !state.project || !visible.includes(state.section);
+  if (target.hidden) return;
+  for (const key of visible) {
+    const section = byKey.get(key);
+    const button = el("button", undefined, "subnav-item" + (state.section === key ? " active" : ""));
+    button.type = "button";
     if (state.section === key) button.setAttribute("aria-current", "page");
-    button.append(icon(symbol), el("span", label));
+    button.append(icon(section[2]), el("span", section[1]));
     button.onclick = () => navigate(key);
-    $("navigation").append(button);
+    target.append(button);
+  }
+}
+function navItemButton(key, label, symbol, extraClass = "") {
+  const button = el("button", undefined, "nav-item" + (extraClass ? " " + extraClass : "") + (state.section === key ? " active" : ""));
+  button.type = "button";
+  if (state.section === key) button.setAttribute("aria-current", "page");
+  button.append(icon(symbol), el("span", label));
+  button.onclick = () => navigate(key);
+  return button;
+}
+function renderNavigation() {
+  const navigation = $("navigation");
+  navigation.replaceChildren();
+  const byKey = new Map(sections.map(section => [section[0], section]));
+  const pinned = pinnedNow();
+  for (const key of pinned) {
+    const section = byKey.get(key);
+    if (section) navigation.append(navItemButton(...section, "nav-pinned"));
+  }
+  const groups = navGroups;
+  const activeGroup = navGroupOf(state.section);
+  const openGroup = activeGroup || loadOpenGroup();
+  for (const [name, keys] of groups) {
+    const group = el("div", undefined, "nav-group");
+    const header = el("button", undefined, "nav-group-header");
+    header.type = "button";
+    const isOpen = openGroup === name;
+    const locked = activeGroup === name;
+    header.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    header.setAttribute("aria-disabled", locked ? "true" : "false");
+    // Lets tests (and assistive tooling) find the group that owns a given section key.
+    header.dataset.owns = keys.join(" ");
+    header.append(icon(isOpen ? "chevron-down" : "chevron-right"), el("span", name));
+    if (keys.every(key => pinned.includes(key))) header.append(el("span", "已置顶", "nav-badge"));
+    header.onclick = () => toggleNavGroup(name);
+    group.append(header);
+    const list = el("div", undefined, "nav-group-items");
+    list.hidden = !isOpen;
+    for (const key of keys) {
+      const section = byKey.get(key); if (!section) continue;
+      const item = navItemButton(...section, "nav-group-item");
+      const pin = el("button", pinned.includes(key) ? "取消置顶" : "置顶", "nav-pin");
+      pin.type = "button";
+      pin.setAttribute("aria-label", (pinned.includes(key) ? "取消置顶 " : "置顶 ") + section[1]);
+      pin.onclick = event => { event.stopPropagation(); togglePinnedNav(key); };
+      item.append(pin);
+      list.append(item);
+    }
+    group.append(list);
+    navigation.append(group);
   }
   $("bottom-nav").replaceChildren();
   for (const key of ["conversation", "scheduler", "issues", "tasks", "more"]) {
@@ -179,6 +302,7 @@ function renderNavigation() {
 }
 function render() {
   renderNavigation();
+  renderSubnav();
   const snapshot = state.snapshot;
   $("page-title").textContent = sections.find(s => s[0] === state.section)[1];
   $("breadcrumb").textContent = snapshot?.project?.name || "WORKSPACE";
@@ -192,7 +316,7 @@ function render() {
   $("message-form").hidden = state.section !== "conversation" || !state.project || !snapshot;
   $("clear-reference").hidden = !state.reference;
   $("message-context").textContent = state.reference ? "引用消息：" + state.reference :
-    "自动按模块分派；也可使用 @角色ID。只读咨询，不授予工具执行权限。";
+    "按使用场景自动分派；也可使用 @角色ID 指定。只读咨询，不授予工具执行权限。";
   $("result-count").textContent = "";
   if (!snapshot) { empty("尚未取得快照", "检查连接后重新同步。", "wifi-off"); icons(); return; }
   if (state.section !== "projects" && !state.project && !["admin", "operations"].includes(state.section)) {
@@ -445,36 +569,141 @@ function renderScheduler(snapshot) {
   }
   if (!Object.keys(sessions).length) $("content").append(el("p", "本项目尚无调度记录；这不表示后端空闲。", "muted"));
 }
+// Pure ordering lives in timeline.js so it can be unit-tested from node.
+const orderTimeline = window.orderTimeline || (messages => (messages || []).slice());
+const isRoleMessage = window.isRoleMessage || (message => Boolean(message && (message.reply || message.role_id)));
+const isSystemMessage = window.isSystemMessage || (message => Boolean(message && (message.actor_id === "system" || message.actor_type === "system")));
+
+const ROLE_PHASES = { ROUTING: "分派中", ASSIGNED: "已分派", RUNNING: "执行中", REPLIED: "已完成", FAILED: "失败" };
+// conversationRows collapses the raw message stream into chat rows.
+//
+// Persisted rows are per actor: a user row carries the request, a role row carries the role's
+// reply and a system row carries assignment/delegation syncs. For a group-chat read, one turn
+// should be one role row (its bubble) plus its system notices, with the user's own rows on
+// their own. This builds that row model without inventing any state: everything comes from
+// persisted `conversation_messages` / `conversation_turns` fields.
+function conversationRows(snapshot) {
+  const messages = snapshot.messages || [];
+  const turns = snapshot.turns || [];
+  const turnById = new Map(turns.map(turn => [turn.turn_id, turn]));
+  const systemByTurn = new Map();
+  const roleRows = [];
+  const roleRowIds = new Set();
+  for (const message of messages) {
+    if (!isRoleMessage(message)) continue;
+    roleRows.push(message);
+    roleRowIds.add(message.message_id);
+  }
+  const roleByTurn = new Map();
+  for (const message of roleRows) {
+    const entry = { role_id: message.role_id, message, count: 1 };
+    roleByTurn.set(message.turn_id || message.message_id, entry);
+  }
+  for (const message of messages) {
+    if (isRoleMessage(message)) continue;
+    if (isSystemMessage(message)) {
+      const key = message.turn_id || "";
+      if (!systemByTurn.has(key)) systemByTurn.set(key, []);
+      systemByTurn.get(key).push(message);
+    }
+  }
+  const rolesShown = new Set();
+  const rows = [];
+  for (const message of messages) {
+    if (isSystemMessage(message)) {
+      if (message.turn_id && roleByTurn.has(message.turn_id)) continue; // folded into its turn card
+      rows.push(message); // standalone sync keeps its own row
+      continue;
+    }
+    if (!isRoleMessage(message)) { rows.push(message); continue; }
+    const key = message.turn_id || message.message_id;
+    if (rolesShown.has(key)) continue;
+    rolesShown.add(key);
+    const entry = roleByTurn.get(key);
+    const turn = message.turn_id ? turnById.get(message.turn_id) : null;
+    rows.push({ ...message, role_card: {
+      role_id: entry.role_id, reply: entry.message.reply,
+      state: entry.message.state, phase: turn?.phase || null,
+      task_id: entry.message.task_id, model: entry.message.model,
+      route_reason: entry.message.route_reason, count: entry.count, record: entry.message }});
+  }
+  return rows;
+}
+
+function roleModule(snapshot, roleId) {
+  return snapshot.members?.find(item => item.role_id === roleId)?.module || "负责角色";
+}
+function chatPreamble(symbol, label, extra, className) {
+  const head = el("div", undefined, "chat-head " + (className || ""));
+  const avatar = el("span", undefined, "chat-avatar " + (className || ""));
+  avatar.append(icon(symbol));
+  head.append(avatar, el("span", label, "chat-author"));
+  if (extra) head.append(extra);
+  return head;
+}
+// One QQ/WeChat-style row per message. The avatar + label distinguish
+// 用户 / 系统 / 角色 so a reader can audit the stream left to right.
+// One QQ/WeChat-style row per message. A role reply is a single bubble whose text lives in
+// `reply`; `content` on those rows is the user's request, so it must not be repeated here.
+function messageRow(snapshot, message) {
+  const card = message.role_card;
+  const isSystem = !card && (message.actor_type === "system" || message.actor_id === "system" || message.role_id === "system");
+  const isRole = Boolean(card) || (!isSystem && (Boolean(message.reply) || message.actor_type === "role" || Boolean(message.role_id)));
+  const row = el("article", undefined, "chat-row " + (isSystem ? "system" : isRole ? "role" : "user") + "-row");
+  if (isRole) row.dataset.turn = message.turn_id || "";
+  if (isSystem) {
+    row.append(chatPreamble("megaphone", "系统", null, "system"),
+      el("p", message.content, "message-text system-text"));
+    if (message.error) row.append(el("p", message.error, "notice"));
+    return row;
+  }
+  if (isRole) {
+    const cardRole = card?.role_id || message.role_id;
+    const cardModule = card?.module || roleModule(snapshot, cardRole);
+    row.append(chatPreamble("bot", cardRole + " · " + cardModule,
+      card?.phase ? status(card.phase) : message.phase ? status(message.phase) : null, "role"));
+    const bubble = el("div", undefined, "chat-bubble role");
+    bubble.append(el("p", card?.reply || message.reply || "（尚无回复）", "message-text"));
+    row.append(bubble);
+    const meta = el("div", undefined, "record-meta chat-meta");
+    if (card?.task_id || message.task_id) meta.append(el("span", "任务 " + (card?.task_id || message.task_id), "muted"));
+    if (card?.model || message.model) meta.append(el("span", "模型 " + (card?.model || message.model), "muted"));
+    if (card?.route_reason || message.route_reason) meta.append(el("span", "路由 " + (card?.route_reason || message.route_reason), "muted"));
+    if (card?.state || message.state) meta.append(status(card?.state || message.state));
+    if (meta.childElementCount) row.append(meta);
+    const inspect = el("button", card?.count ? "查看真实执行记录（" + card.count + " 条）" : "查看真实执行记录");
+    inspect.onclick = () => {
+      const record = card?.record || message;
+      detail(record, "messages", inspect);
+    };
+    row.append(inspect);
+    if (message.error) row.append(el("p", message.error, "notice"));
+    return row;
+  }
+  row.append(chatPreamble("user", (message.actor_id || "用户") + " · 用户", null, "user"),
+    el("p", message.content, "message-text"));
+  if (message.reply_to) row.append(el("p", "引用：" + message.reply_to, "muted"));
+  const meta = el("div", undefined, "record-meta");
+  meta.append(el("span", "分派给 " + message.role_id + " · " + message.route_reason, "muted"), status(message.state));
+  row.append(meta);
+  const quote = el("button", "引用回复");
+  quote.onclick = () => { state.reference = message.message_id; render(); $("message-input").focus(); };
+  row.append(quote);
+  if (message.state === "FAILED") {
+    const retry = el("button", "编辑后重新发送"); retry.disabled = !state.online || !!state.pending;
+    retry.onclick = () => { $("message-input").value = message.content; state.reference = message.message_id; render(); $("message-input").focus(); };
+    row.append(retry);
+  }
+  if (message.error) row.append(el("p", message.error, "notice"));
+  return row;
+}
 function renderConversation(snapshot) {
   const layout = el("div", undefined, "conversation-layout");
   const timeline = el("section", undefined, "message-timeline");
-  timeline.setAttribute("aria-label", "项目消息时间线");
+  timeline.setAttribute("aria-label", "项目群聊时间线");
   if (!snapshot.messages?.length) timeline.append(el("h2", "与项目团队开始协作"),
-    el("p", "输入模块问题，Runtime 会按 Profile 的责任分工路由。回复为真实模型咨询，不表示已执行开发或验收。", "muted"));
-  for (const message of snapshot.messages || []) {
-    const article = el("article", undefined, "message user-message");
-    article.append(el("h3", message.actor_id + " · 用户"), el("p", message.content, "message-text"));
-    if (message.reply_to) article.append(el("p", "引用：" + message.reply_to, "muted"));
-    const meta = el("div", undefined, "record-meta");
-    meta.append(el("span", "分派给 " + message.role_id + " · " + message.route_reason, "muted"), status(message.state));
-    article.append(meta);
-    const quote = el("button", "引用回复"); quote.onclick = () => { state.reference = message.message_id; render(); $("message-input").focus(); };
-    article.append(quote);
-    if (message.state === "FAILED") {
-      const retry = el("button", "编辑后重新发送"); retry.disabled = !state.online || !!state.pending;
-      retry.onclick = () => { $("message-input").value = message.content; state.reference = message.message_id; render(); $("message-input").focus(); };
-      article.append(retry);
-    }
-    timeline.append(article);
-    if (message.reply) {
-      const reply = el("article", undefined, "message role-message");
-      const member = snapshot.members.find(item => item.role_id === message.role_id);
-      reply.append(el("h3", message.role_id + " · " + (member?.module || "负责角色")),
-        el("p", message.reply, "message-text"), el("p", "AI 生成 · 只读咨询 · 任务 " + message.task_id, "muted"));
-      const inspect = el("button", "查看真实执行记录"); inspect.onclick = () => detail(message, "messages", inspect);
-      reply.append(inspect); timeline.append(reply);
-    } else if (message.error) timeline.append(el("p", message.error, "notice"));
-  }
+    el("p", "输入模块问题，Runtime 会按使用场景判断由哪个角色接手。回复为真实模型咨询，不表示已执行开发或验收。", "muted"));
+  for (const message of orderTimeline(conversationRows(snapshot))) timeline.append(messageRow(snapshot, message));
   const side = el("aside", undefined, "conversation-resources");
   const disclosure = el("details");
   disclosure.open = window.matchMedia("(min-width: 1024px)").matches;

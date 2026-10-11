@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
-import re
 import threading
 import time
-from pathlib import Path
 
 from gateway.ccr.client import gateway_provider
 from gateway.ccr.providers.openai_compatible import ProviderRequest
@@ -18,6 +15,7 @@ from infra.roles import (RoleDefinition, RoleDefinitionError, baseline_roles, lo
 from infra.scheduler import Scheduler, SessionMeta
 from infra.sessions import Session
 from infra.tasks import Task
+from runtime.conversation_router import CLASSIFIER_SYSTEM, RoleBrief, RouteDecision
 
 
 class ConversationService:
@@ -149,26 +147,17 @@ class ConversationService:
                 ConversationStore.add_member(conn, project_id, role.as_member(), session.session_id,
                                              self.profile["version"], role.coordinator)
             members = ConversationStore.members(conn, project_id)
-        mentions = re.findall(r"(?<!\w)@([\w.-]+)", content)
-        selected = [member for member in members if member["role_id"] in mentions]
-        if mentions and (len(set(mentions)) != 1 or len(selected) != 1):
-            raise ValueError("mention exactly one registered project role")
-        if not mentions:
-            selected = [member for member in members if any(
-                keyword.casefold() in content.casefold() for keyword in json.loads(member["keywords"]))]
-        reason = "explicit_mention" if mentions else "module_responsibility"
-        if len(selected) != 1:
-            selected = [member for member in members if member["coordinator"]]
-            reason = "coordinator_clarification"
-        if len(selected) != 1:
-            raise ValueError("profile requires one coordinator")
-        member = selected[0]
-        message_id = new_id("event")
+        decision, member = self._route(conn, project_id, members, content)
+        message_id, turn_id = new_id("event"), new_id("turn")
         task = Task(new_id("task"), project_id, content[:120], "CREATED")
         self.model.infra.tasks.create_in_connection(conn, task)
         self.model.infra.tasks.transition_in_connection(conn, task.task_id, "CREATED", "RUNNABLE")
         ConversationStore.add_message(conn, message_id, project_id, actor_id, content, member["role_id"],
-                                      member["session_id"], task.task_id, reply_to, reason)
+                                      member["session_id"], task.task_id, reply_to, decision.reason,
+                                      turn_id=turn_id)
+        ConversationStore.open_turn(conn, turn_id=turn_id, project_id=project_id, message_id=message_id,
+                                    requester_id=actor_id, routing=decision.detail, now=time.time())
+        ConversationStore.set_turn_target(conn, turn_id, member["role_id"], decision.detail)
         scheduler = Scheduler.from_connection(conn)
         try:
             existing = scheduler.get(member["session_id"])
@@ -177,9 +166,57 @@ class ConversationService:
         if existing is None or existing.slot_state in {"NONE", "PARKED"}:
             scheduler.enqueue(SessionMeta(member["session_id"], project_id, 0), now=int(time.time()))
             scheduler.save_in_connection(conn)
-        return {"message_id": message_id, "role_id": member["role_id"], "session_id": member["session_id"],
-                "task_id": task.task_id, "state": "QUEUED", "route_reason": reason,
+        self._system_message(conn, project_id, turn_id, task.task_id,
+                             f"已分派给 @{member['role_id']}（{member['module']}）：{decision.intent or '承接需求'}"
+                             + ("（离线职责匹配）" if decision.fallback else ""),
+                             "TURN_ASSIGNED")
+        return {"message_id": message_id, "turn_id": turn_id, "role_id": member["role_id"],
+                "session_id": member["session_id"], "task_id": task.task_id, "state": "QUEUED",
+                "route_reason": decision.reason, "intent": decision.intent,
                 "content": content, "reply_to": reply_to}
+
+    def _route(self, conn, project_id, members, content):
+        """Pick the role that should work on this message.
+
+        Explicit `@role` wins (explicit intent). Otherwise a scenario classifier decides from
+        the message and each role's responsibility; it uses the real gateway when bound and
+        falls back to a deterministic responsibility scorer offline, exactly as documented.
+        """
+        from runtime.conversation_router import (build_classifier_prompt, choose_by_responsibility,
+                                                 parse_classifier_reply, parse_mention)
+        mention = parse_mention(content)
+        if mention is not None:
+            member = next((item for item in members if item["role_id"] == mention), None)
+            if member is None:
+                raise ValueError("mention exactly one registered project role")
+            return RouteDecision(member["role_id"], "explicit_mention", intent="explicit_mention",
+                                 detail={"basis": "user_mention"}), member
+        briefs = [RoleBrief(member["role_id"], member["module"], member["responsibility"],
+                            tuple(json.loads(member["keywords"])), bool(member["coordinator"]))
+                  for member in members]
+        by_id = {member["role_id"]: member for member in members}
+        decision = None
+        if self.provider is not None:
+            recent = [row[0] for row in conn.execute(
+                "SELECT content FROM conversation_messages WHERE project_id=? AND state='COMPLETED' "
+                "ORDER BY created_at DESC LIMIT 3", (project_id,))][::-1]
+            prompt = build_classifier_prompt(content, briefs, recent=recent)
+            try:
+                invocation = new_id("invocation")
+                response = self.provider.invoke(ProviderRequest(
+                    invocation, self.model_binding,
+                    [{"role": "system", "content": CLASSIFIER_SYSTEM},
+                     {"role": "user", "content": prompt}], max_tokens=200))
+                decoded = parse_classifier_reply(response.content, briefs)
+                if decoded is not None:
+                    decision = decoded
+                self._record_classifier_usage(conn, project_id, invocation, response)
+            except Exception:
+                decision = None
+        if decision is None:
+            decision = choose_by_responsibility(content, briefs)
+        member = by_id.get(decision.role_id) or next(item for item in members if item["coordinator"])
+        return decision, member
 
     def start(self):
         self.thread = threading.Thread(target=self._loop, daemon=True)
@@ -233,6 +270,8 @@ class ConversationService:
             scheduler.save_in_connection(conn)
             invocation = new_id("invocation")
             ConversationStore.mark_running(conn, row["message_id"], invocation, selected.fencing_token)
+            if row["turn_id"]:
+                ConversationStore.advance_turn(conn, row["turn_id"], "RUNNING")
             self.model.infra.tasks.transition_in_connection(conn, row["task_id"], "RUNNABLE", "RUNNING")
             member = conn.execute("SELECT * FROM conversation_members WHERE project_id=? AND role_id=?",
                                   (row["project_id"], row["role_id"])).fetchone()
@@ -287,7 +326,35 @@ class ConversationService:
                                          model=response.model, usage_total=response.usage_total)
             self._event(conn, row, "PROJECT_REPLY_FAILED" if error else "PROJECT_ROLE_REPLIED",
                         {"invocation_id": invocation, "content": None if error else response.content, "error": error})
+            if row["turn_id"]:
+                # The turn is done and cuttable: the UI may now render the next overlapping
+                # role's message in full after this one (docs/prd_ui_v1/09 ordering rule).
+                ConversationStore.advance_turn(conn, row["turn_id"], "FAILED" if error else "REPLIED",
+                                               complete=True, cuttable=True, now=time.time())
         return True
+
+    def _system_message(self, conn, project_id, turn_id, task_id, content, event_type):
+        """Append an audit notice to the group chat.
+
+        Group-chat syncs (assignment, delegation progress) are their own rows with
+        `actor_id='system'`, never disguised as a role reply, so the timeline reads one item at
+        a time and every item is independently auditable.
+        """
+        message_id = new_id("event")
+        ConversationStore.add_message(conn, message_id, project_id, "system", content, "system",
+                                      "", task_id, None, "system_notice", turn_id=turn_id,
+                                      state="COMPLETED", actor_type="system")
+        self.model.infra.events.append_in_connection(conn, self.model.infra.event(
+            project_id, event_type, {"message_id": message_id, "turn_id": turn_id, "content": content},
+            actor_id="system", actor_type="system", task_id=task_id,
+            idempotency_key=f"conversation:{message_id}:{event_type}"))
+        return message_id
+
+    def _record_classifier_usage(self, conn, project_id, invocation, response):
+        result = ModelResult(project_id, response.model, "CONVERSATION_ROUTING", invocation,
+                             response.finish_reason, "COMPLETED", response.provider_request_id,
+                             response.usage_input, response.usage_output)
+        self.gateway.record(result, idempotency_key=invocation, connection=conn)
 
     def _record_usage(self, conn, row, invocation, response, failed=False):
         """Write the call outcome to the gateway ledger inside the caller's transaction.

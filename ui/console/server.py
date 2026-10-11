@@ -78,7 +78,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if path.startswith("/api/v1/"):
                 path = "/api/" + path[len("/api/v1/"):]
             query = parse_qs(parsed.query)
-            if not write and path in {"/", "/app.js", "/style.css", "/mark.svg", "/lucide.min.js"}:
+            if not write and path in {"/", "/app.js", "/style.css", "/mark.svg", "/lucide.min.js", "/timeline.js"}:
                 name = "index.html" if path == "/" else path[1:]
                 types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}

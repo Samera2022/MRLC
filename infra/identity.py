@@ -12,6 +12,7 @@ _PREFIXES = {
     "invocation": "inv",
     "lease": "lease",
     "checkpoint": "chk",
+    "turn": "turn",
 }
 
 

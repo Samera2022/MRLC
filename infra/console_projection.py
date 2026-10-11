@@ -30,6 +30,7 @@ TABLES = {
     "usage": "gateway_invocations",
     "operations": "console_jobs", "delegate_runs": "frontier_delegate_runs",
     "messages": "conversation_messages", "members": "conversation_members",
+    "turns": "conversation_turns",
 }
 
 
@@ -238,6 +239,25 @@ class ConsoleModel:
                                "snapshot_cursor": cursor, "has_more": next_cursor < cursor})
 
     @staticmethod
+    def _conversation_turn_phase(connection, project_id, result):
+        """Attach the owning turn's phase to each project message.
+
+        The group chat reads one turn at a time; a client needs to know whether a role message's
+        turn is still being routed/assigned/running (not yet cuttable) or finished, and it must
+        come from the persisted turn rather than from any client-side timing guess.
+        """
+        messages = result.get("messages")
+        if not messages:
+            return
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                  "AND name='conversation_turns'").fetchone():
+            return
+        phases = {row["turn_id"]: row["phase"] for row in connection.execute(
+            "SELECT turn_id, phase FROM conversation_turns WHERE project_id=?", (project_id,))}
+        for message in messages:
+            message["turn_phase"] = phases.get(message.get("turn_id"))
+
+    @staticmethod
     def _private_events(events):
         for event in events:
             if event["event_type"].startswith(("OBSERVATION_", "BELIEF_", "MEMORY_", "CANDIDATE_")):
@@ -315,6 +335,7 @@ class ConsoleModel:
                 result[key] = self._sanitize_rows(key, rows[:500])
                 result["capabilities"][key]["truncated"] = len(rows) > 500
             self._task_dependencies(connection, project_id, result["tasks"])
+            self._conversation_turn_phase(connection, project_id, result)
             scheduler = connection.execute("SELECT state_json FROM scheduler_state WHERE id=1").fetchone() \
                 if "scheduler_state" in tables else None
             scheduler = json.loads(scheduler[0]) if scheduler else {"sessions": {}, "queue": []}

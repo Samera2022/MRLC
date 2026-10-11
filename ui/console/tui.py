@@ -109,6 +109,18 @@ class TerminalConsole:
                      "authorities": "、".join(entry.get("authorities", [])) or "-",
                      "origin": entry.get("origin")}
                     for entry in self.snapshot.get("role_catalogue", [])]
+        elif key == "messages":
+            # Group chat, one item per row, chronological, with actor distinction so the TUI
+            # reads like the Web timeline and stays auditable message-by-message.
+            rows = [{"message_id": row["message_id"],
+                     "title": ("系统" if row.get("actor_type") == "system"
+                               else row["role_id"] if row.get("reply") or row.get("actor_type") == "role"
+                               else (row.get("actor_id") or "用户") + "·用户")
+                              + "：" + row.get("content", ""),
+                     "state": row.get("state"),
+                     "role_id": row.get("role_id"), "reply": row.get("reply"),
+                     "route_reason": row.get("route_reason"), "turn_id": row.get("turn_id")}
+                    for row in self.snapshot.get("messages", [])]
         elif key == "evidence":
             # One row per stage so a missing link is visible without opening details.
             rows = [{"title": chain["request_id"][-12:] + " " + node["stage"], "status": node["status"],

@@ -8,6 +8,7 @@
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <script src="/lucide.min.js" defer></script>
+  <script src="/timeline.js"></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -47,6 +48,7 @@
         <div class="page-heading"><div><p id="breadcrumb" class="eyebrow">WORKSPACE</p><h1 id="page-title">项目</h1></div>
           <button id="create" class="primary" hidden><i data-lucide="plus"></i><span>新建项目</span></button>
         </div>
+        <nav id="subnav" class="subnav" aria-label="项目分区"></nav>
         <div class="view-toolbar"><label class="search"><i data-lucide="search"></i><input id="filter" type="search" placeholder="筛选当前列表" aria-label="筛选当前列表"></label><span id="result-count" class="muted"></span></div>
         <div id="content"></div>
         <form id="message-form" class="message-composer" hidden>

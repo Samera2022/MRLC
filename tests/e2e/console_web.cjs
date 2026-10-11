@@ -13,6 +13,20 @@ const path = require('node:path');
   const evidence = process.env.MRLC_UI_EVIDENCE || '/tmp/mrlc-ui-evidence';
   fs.mkdirSync(evidence, {recursive: true});
   await page.goto(base);
+  // Grouped nav items live in collapsed groups; expand the group that owns an item before
+  // clicking it so the test exercises the real navigation exactly as a user would.
+  const navKeys = {'项目角色':'roles','Frontier':'frontier','Review':'delegations',
+    '证据链':'evidence','A2CM':'candidates','运维':'operations','项目':'projects',
+    '会话':'sessions','调度':'scheduler','交付物':'artifacts','Memory':'memory',
+    '预算与用量':'usage','审计':'audit','Debug Trace':'events','管理':'admin'};
+  const navTo = async (name) => {
+    const key = navKeys[name] || name;
+    const header = page.locator(`#navigation .nav-group-header[data-owns~="${key}"]`);
+    if (await header.count()) {
+      if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
+    }
+    await page.locator('#navigation').getByRole('button', {name, exact: true}).click();
+  };
   await page.locator('#token').fill(process.env.MRLC_UI_TEST_TOKEN);
   await page.getByRole('button', {name: '登录', exact: false}).click();
   await page.locator('#workspace').waitFor({state:'visible'});
@@ -31,7 +45,7 @@ const path = require('node:path');
   assert.equal(await page.locator('#page-title').textContent(), '总览');
   assert.match(await page.locator('#content').textContent(), /需要你处理/);
   assert.match(await page.locator('#content').textContent(), /Strata 后端/);
-  await page.locator('#navigation').getByRole('button', {name: '项目角色', exact: true}).click();
+  await navTo('项目角色');
   await page.waitForFunction(() => document.querySelector('#page-title').textContent === '项目角色');
   assert.match(await page.locator('#content').textContent(), /dev\.pm/);
   assert.match(await page.locator('#content').textContent(), /继承 Profile/);
@@ -64,7 +78,7 @@ const path = require('node:path');
   assert.match(await page.locator('#detail').textContent(), /task_id/);
   await page.locator('#close-detail').click();
   await page.locator('#debug-toggle').click();
-  await page.locator('#navigation').getByRole('button', {name:'Frontier',exact:true}).click();
+  await navTo('Frontier');
   await page.getByRole('button', {name:'发起 CONSULT 咨询',exact:true}).click();
   await page.locator('#editor-input').fill('证据充分性判断');
   await page.locator('#field-parent_task_id').waitFor();
@@ -88,7 +102,7 @@ const path = require('node:path');
   await page.locator('#editor-input').fill('委派实现并独立验收');
   await page.locator('#submit-editor').click();
   await page.locator('.table-wrap').getByText('CHILD_', {exact:false}).first().waitFor();
-  await page.locator('#navigation').getByRole('button', {name:'Review',exact:true}).click();
+  await navTo('Review');
   await page.locator('.table-wrap').getByText('待审查 · WAIT_OWNER_REVIEW').waitFor({timeout: 30000});
   await page.locator('.table-wrap').getByRole('button', {name:/^evt_/}).click();
   await page.locator('#inspector').waitFor({state:'visible'});
@@ -97,7 +111,7 @@ const path = require('node:path');
   await page.locator('#editor-input').fill('diff 与独立验收已核对');
   await page.locator('#submit-editor').click();
   await page.locator('.table-wrap').getByText('已接受 · ACCEPTED').waitFor();
-  await page.locator('#navigation').getByRole('button', {name:'证据链',exact:true}).click();
+  await navTo('证据链');
   await page.locator('.evidence-chain').getByText('链路完整 · COMPLETE').waitFor({timeout: 10000});
   assert.equal(await page.locator('.evidence-steps li').count(), 8);
   assert.equal(await page.locator('.evidence-steps').getByText('已记录 · PRESENT').count(), 8);
@@ -109,7 +123,7 @@ const path = require('node:path');
       `evidence overflow at ${width}`);
   }
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('#navigation').getByRole('button', {name:'A2CM',exact:true}).click();
+  await navTo('A2CM');
   await page.locator('.table-wrap').getByRole('button', {name:'cand_obs-browser'}).click();
   await page.locator('#inspector').waitFor({state:'visible'});
   assert.doesNotMatch(await page.locator('#detail').textContent(), /private browser statement/);
@@ -154,7 +168,7 @@ const path = require('node:path');
   await mobileResources.locator('summary').click();
   await mobileResources.getByText(/Strata 原生槽位/).waitFor({state:'visible'});
   await page.locator('#menu').click();
-  await page.locator('#navigation').getByRole('button', {name:'运维',exact:true}).click();
+  await navTo('运维');
   await page.getByRole('button', {name:'备份 Infra',exact:true}).click();
   await page.locator('#editor-input').fill('手机端本地恢复验收');
   await page.locator('#field-confirmation').fill('wrong target');
@@ -179,7 +193,12 @@ const path = require('node:path');
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   assert.ok(exported.records.some(e => e.action === 'create_backup' && e.risk === 3));
   assert.equal(await page.locator('#token').inputValue(), '');
-  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  // No credentials or tokens may be persisted; the only allowed key is the nav-group UI
+  // preference (an expand/collapse flag, never secret material).
+  const stored = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+  assert.deepEqual(Object.keys(stored).filter(k => k !== 'mrlc.nav.groups'), []);
+  const navGroups = JSON.parse(stored['mrlc.nav.groups'] || '{}');
+  assert.ok(Object.values(navGroups).every(flag => typeof flag === 'boolean'));
   assert.deepEqual(errors, []);
   fs.writeFileSync(path.join(evidence, 'browser-report.json'), JSON.stringify({
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
