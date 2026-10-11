@@ -1,0 +1,61 @@
+{
+  "scenario": "project group chat renders one row per turn and a two-level navigation",
+  "date": "2026-10-11",
+  "environment": {
+    "surface": "real Chromium (headless) against a temporary console instance",
+    "console": "create_server on 127.0.0.1:8797 with a temporary sqlite database",
+    "project": "seeded via ConsoleCommands.send_message with a deterministic gateway stub",
+    "route_modes": [
+      "CONVERSATION",
+      "CONVERSATION_ROUTING"
+    ],
+    "commit": "uncommitted working tree (stage commit follows)"
+  },
+  "checks": [
+    {
+      "name": "chat rows are one per turn",
+      "expected": 2,
+      "actual": 2
+    },
+    {
+      "name": "role authors",
+      "actual": [
+        "dev.engineer · 工程实现",
+        "dev.pm · 需求与验收"
+      ]
+    },
+    {
+      "name": "role bubble text equals the role reply",
+      "violations": 0,
+      "note": "the user request is not repeated inside a role bubble"
+    },
+    {
+      "name": "narration navigation: four pinned sections",
+      "actual": 4
+    },
+    {
+      "name": "narration navigation: four collapsible groups",
+      "actual": 4
+    },
+    {
+      "name": "only one group is expanded at a time",
+      "actual": [
+        "项目工作"
+      ],
+      "note": "expanding another group closes the previous one"
+    },
+    {
+      "name": "browser page errors",
+      "actual": []
+    }
+  ],
+  "artifacts": [
+    "chat-turn-blocks-20261011.png",
+    "nav-grouped-20261011.png"
+  ],
+  "honest_limits": [
+    "Temporary instance, not the systemd deployment process.",
+    "Deterministic gateway stub for the reply text; the real CCR routing path is covered by the contract suite.",
+    "No physical mobile device or screen reader; the mobile viewport is simulated in the desktop E2E scenario."
+  ]
+}

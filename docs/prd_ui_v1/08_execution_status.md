@@ -54,6 +54,8 @@
 - 2026-10-11 G3 验收真实性：`verify_provider` 恢复精确 token 断言并把观测内容写入证据；`MRLC_VERIFY_MODEL_BINDING` 允许显式绑定可靠路由，默认仍 `router-managed`。现场实测 `router-managed` 当前全局路由（第三方 `kedaya.ai` 中继）在 `temperature=0` 下 12/12 截断，属外部上游缺陷，见 ISS-0167、DEC-0168。
 - 2026-10-11 部署态进程落后：`mrlc-console.service` 运行进程早于网关目录/管理页/证据链提交，部署态 `/api/resources` 仍返回 `gateway=null`；新代码经同工作区临时实例（`gateway.status=ONLINE`、17 个模型）与真实 Chromium（7 passed）验证通过，部署态需 root 重启，见 ISS-0168、DEC-0169。
 
+- 2026-10-11 群聊读法与导航（ISS-0173 / DEC-0173）：群聊改为“一轮 = 一条用户请求 + 系统同步 + 一条角色回复气泡”，展示层按 `turn_id` 折叠，角色气泡正文只取 `reply`，不再把用户 `content` 重复渲染；分派与委派进展是独立系统行并回帖到发起它的那一轮。交织对话按 `turn_complete`/`conversation_turns.phase` 判定可切割，先完整显示先开始的 turn，后一个 turn 延后并按原时间顺序补齐，所有行恰好渲染一次。左栏导航两级化：4 个置顶常驻项 + 4 个可折叠分组（一次只开一组、当前分组不可关闭）、项目上下文二级子导航，折叠状态只存 `localStorage`；投影新增 `messages[].turn_phase`。验证：`tests/e2e/orderTimeline.cjs`（块与委派断言）、`tests/e2e/consoleRows.cjs`（真实 `snapshot` 渲染行模型）、根测试 `373 passed, 1 skipped`、真实 Chromium 临时实例群聊 2 行且页面无 JS 错误（证据 `completion-evidence/e2e/ui/chat-timeline-20261011.json` 与两张截图）。未验证：systemd 部署态需 root 重启才加载本轮前端改动。
+
 ## 历史与外部条件
 
 - 当前根工作区无 `dev` 分支，沿用既有用户批准的功能分支，不创建或切换新分支。
