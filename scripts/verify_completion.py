@@ -4,9 +4,15 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+# Allow `python3 scripts/verify_completion.py` to import the repository packages.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 GATES = tuple(f"G{i}" for i in range(13))

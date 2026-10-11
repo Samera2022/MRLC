@@ -193,12 +193,15 @@ const path = require('node:path');
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   assert.ok(exported.records.some(e => e.action === 'create_backup' && e.risk === 3));
   assert.equal(await page.locator('#token').inputValue(), '');
-  // No credentials or tokens may be persisted; the only allowed key is the nav-group UI
-  // preference (an expand/collapse flag, never secret material).
+  // No credentials or tokens may be persisted; the only allowed keys are the navigation UI
+  // preferences (open group, pinned set, expand flags), never secret material.
   const stored = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
-  assert.deepEqual(Object.keys(stored).filter(k => k !== 'mrlc.nav.groups'), []);
+  const NAV_KEYS = ['mrlc.nav.groups', 'mrlc.nav.open', 'mrlc.nav.state'];
+  assert.deepEqual(Object.keys(stored).filter(k => !NAV_KEYS.includes(k)), []);
   const navGroups = JSON.parse(stored['mrlc.nav.groups'] || '{}');
   assert.ok(Object.values(navGroups).every(flag => typeof flag === 'boolean'));
+  const navState = JSON.parse(stored['mrlc.nav.state'] || '{"pinned":[]}');
+  assert.ok(Array.isArray(navState.pinned));
   assert.deepEqual(errors, []);
   fs.writeFileSync(path.join(evidence, 'browser-report.json'), JSON.stringify({
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
