@@ -49,28 +49,28 @@
       }
     }
   },
-  "gate": "PASS",
+  "gate": "G9-PASS-G10-IN_PROGRESS",
   "gates": {
-    "G10": "PASS",
+    "G10": "IN_PROGRESS",
     "G9": "PASS"
   },
   "legacy_guards": {
     "checks": {
       "a2cm_generic_write_guard": {
         "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-        "result": "8 passed in 2.27s",
+        "result": "8 passed in 2.33s",
         "status": "PASS"
       },
       "ccr_history_write_guard": {
         "compile": {
           "command": "node build/test.mjs core --scope unit",
-          "result": "\u26a1 Done in 651ms",
+          "result": "\u26a1 Done in 611ms",
           "status": "PASS"
         },
         "status": "PASS",
         "test": {
           "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-          "result": "# duration_ms 107.788758",
+          "result": "# duration_ms 116.026623",
           "status": "PASS"
         }
       },
@@ -87,22 +87,27 @@
       },
       "root_worker_contracts": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-        "result": "33 passed in 2.05s",
+        "result": "34 passed in 2.03s",
         "status": "PASS"
       }
     },
     "status": "PASS"
   },
   "legacy_scan": {
-    "findings": [],
-    "status": "PASS"
+    "findings": [
+      "ui direct database access: ui/console/server.py"
+    ],
+    "status": "FAIL"
   },
   "real_product_traffic": {
     "G6": "PASS",
     "G7": "PASS"
   },
   "recorded_at": "2026-10-07",
-  "remaining": [],
+  "remaining": [
+    "physically disable or remove legacy writers in dirty source repositories after their own review",
+    "migrate WorkerRunStore formal metadata ownership into Infra before C6"
+  ],
   "requirements": [
     "R-029",
     "R-030"
@@ -111,10 +116,10 @@
     "entries": 13,
     "status": "PASS"
   },
-  "summary": "G9/G10 pass: deployment contracts are versioned, real product traffic is validated, WorkerRun metadata is Infra-owned, and MRLC-managed Codex, DSH, CCR, and A2CM legacy generic writes are physically rejected or disabled.",
+  "summary": "G9 contract publication and real product-line traffic validation pass from isolated source worktrees. G10 remains incomplete until legacy writers are physically disabled and WorkerRun metadata ownership moves into Infra.",
   "tests": {
     "command": "/usr/bin/python3 -m pytest -q tests/test_cutover.py tests/test_cutover_verifier.py tests/test_contract_registry.py",
-    "result": "10 passed in 0.16s",
+    "result": "10 passed in 0.17s",
     "status": "PASS"
   },
   "writer_audit": {

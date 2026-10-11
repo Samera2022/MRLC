@@ -306,7 +306,10 @@ class ConsoleModel:
                 "source": "Infra scheduler_state", "capacity": scheduler.get("capacity") if "capacity" in scheduler else None,
                 "status": "AVAILABLE" if "capacity" in scheduler else "UNKNOWN",
                 "project_active": sum(value["slot_state"] in {"ACTIVE", "DRAINING"} for value in visible_sessions.values()),
-                "global_active": None,
+                # Workspace-wide occupancy is a read-model fact owned by Infra; visibility is
+                # decided by the caller's authority, never by opening a database connection in the UI.
+                "global_active": sum(value["slot_state"] in {"ACTIVE", "DRAINING"}
+                                     for value in scheduler["sessions"].values()) if "*" in allowed else None,
                 "reason": None if "capacity" in scheduler else "尚未采集持久化容量；不能推断空闲",
             })
             for session in result["sessions"]:
@@ -336,13 +339,20 @@ class ConsoleModel:
             result["cursor"] = sum(connection.execute(
                 "SELECT COALESCE(MAX(sequence),0) FROM events WHERE project_id=?", (p["project_id"],)
             ).fetchone()[0] for p in projects)
-        # Capability and admin reports are server-side binding facts, not domain state:
-        # they must not move the CAS revision, or reads taken through different entry
-        # points would conflict with each other.
+        # Capability, admin and authority-gated read views are not domain state: they must not
+        # move the CAS revision, or two reads of the same database through different scopes would
+        # disagree and every command would look like a concurrent edit.
         binding_reports = {"command_capabilities": result.pop("command_capabilities"),
                            "admin": result.pop("admin")}
+        scheduler_view = result.get("scheduler")
+        if isinstance(scheduler_view, dict):
+            scheduler_view.pop("global_active")
         result["revision"] = hashlib.sha256(
             json.dumps(result, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+        if isinstance(scheduler_view, dict):
+            scheduler_view["global_active"] = sum(
+                value["slot_state"] in {"ACTIVE", "DRAINING"}
+                for value in scheduler_view["sessions"].values()) if "*" in allowed else None
         result.update(binding_reports)
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return safe_value(result)

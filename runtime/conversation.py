@@ -7,7 +7,8 @@ import threading
 import time
 from pathlib import Path
 
-from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
+from gateway.ccr.client import gateway_provider
+from gateway.ccr.providers.openai_compatible import ProviderRequest
 from infra.identity import new_id
 from infra.conversation_store import ConversationStore
 from infra.endpoints import ccr_base_url
@@ -23,10 +24,8 @@ class ConversationService:
         self.profile = profile or json.loads(Path(os.environ.get(
             "MRLC_CONVERSATION_PROFILE", str(Path(__file__).resolve().parents[1] /
                                             "plugins/dev/profile/conversation.json"))).read_text())
-        self.provider = provider or OpenAICompatibleProvider(
-            "ccr-conversation", ccr_base_url(),
-            api_key_env="CCR_API_KEY",
-            timeout_seconds=120)
+        self.provider = provider or gateway_provider(
+            "ccr-conversation", ccr_base_url(), api_key_env="CCR_API_KEY", timeout_seconds=120)
         self.model_binding = self.profile.get("model_binding", "router-managed")
         roles = self.profile["roles"]
         if len({role["role_id"] for role in roles}) != len(roles) or sum(

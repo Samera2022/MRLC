@@ -131,15 +131,12 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 project_id = query.get("project_id", [None])[0]
                 if not project_id:
                     raise ValueError("project required")
-                snapshot = self.server.model.snapshot(tuple(identity["projects"]), project_id,
+                # Same authorisation scope as the snapshot the UI shows, so the scheduler view
+                # matches the revision the owner is working from (workspace-wide occupancy only
+                # for identities authorised across projects).
+                scope = ("*",) if "*" in identity["projects"] else identity["projects"]
+                snapshot = self.server.model.snapshot(tuple(scope), project_id,
                                             capabilities=self.server.commands.capabilities())
-                if "*" in identity["projects"]:
-                    with self.server.model.connect() as conn:
-                        row = conn.execute("SELECT state_json FROM scheduler_state WHERE id=1").fetchone() \
-                            if conn.execute("SELECT 1 FROM sqlite_master WHERE name='scheduler_state'").fetchone() else None
-                    if row:
-                        snapshot["scheduler"]["global_active"] = sum(value["slot_state"] in {"ACTIVE", "DRAINING"}
-                            for value in json.loads(row[0])["sessions"].values())
                 self._json({"strata": self.server.resources.snapshot(),
                             "gateway": self.server.gateway_catalog.snapshot(),
                             "scheduler": snapshot["scheduler"]})

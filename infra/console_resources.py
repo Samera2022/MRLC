@@ -9,10 +9,8 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from gateway.ccr.providers.openai_compatible import (
-    OpenAICompatibleProvider,
-    ProviderTransportError,
-)
+from gateway.ccr.client import gateway_provider, gateway_type
+from gateway.ccr.providers.openai_compatible import ProviderTransportError
 from infra.endpoints import ccr_base_url, strata_url
 
 
@@ -28,7 +26,7 @@ class GatewayCatalog:
     """
 
     def __init__(self, provider=None, ttl=30):
-        self.provider = provider or OpenAICompatibleProvider(
+        self.provider = provider or gateway_provider(
             "ccr", ccr_base_url(), api_key_env="CCR_API_KEY", timeout_seconds=3)
         self.ttl = ttl
         self.lock = threading.Lock()
@@ -81,13 +79,11 @@ def _gateway_reason(error: ProviderTransportError) -> str:
 
 class ConsoleResources:
     def __init__(self, provider=None, ttl=10, telemetry_client=None):
-        self.provider = provider or OpenAICompatibleProvider(
-            "strata", strata_url(),
-            api_key_env="MRLC_STRATA_API_KEY",
-            timeout_seconds=3)
+        self.provider = provider or gateway_provider(
+            "strata", strata_url(), api_key_env="MRLC_STRATA_API_KEY", timeout_seconds=3)
         self.ttl = ttl
         self.telemetry_client = telemetry_client
-        if self.telemetry_client is None and isinstance(self.provider, OpenAICompatibleProvider):
+        if self.telemetry_client is None and isinstance(self.provider, gateway_type()):
             self.telemetry_client = _StrataTelemetryClient(
                 self.provider.base_url, self.provider.api_key_env, self.provider.timeout_seconds)
         self.lock = threading.Lock()

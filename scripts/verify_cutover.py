@@ -70,7 +70,9 @@ def scan_legacy_paths(root: Path) -> list[str]:
             content = path.read_text(errors="ignore")
             if relative.parts[0] == "ui" and (
                 re.search(r"(^|\n)\s*(?:import|from)\s+sqlite3\b", content)
-                or ".execute(" in content
+                # A command bus method called "execute" is not database access; SQL execution is.
+                or re.search(r"\.execute\(\s*[\"\']", content)
+                or re.search(r"connect\(\)", content)
             ):
                 findings.append(f"ui direct database access: {relative}")
             if relative.parts[0] != "gateway" and "OpenAICompatibleProvider" in content:

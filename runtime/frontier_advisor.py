@@ -4,7 +4,8 @@ import os
 import sqlite3
 from typing import Callable
 
-from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider, ProviderRequest
+from gateway.ccr.client import gateway_provider
+from gateway.ccr.providers.openai_compatible import ProviderRequest
 from infra.endpoints import ccr_base_url
 from infra.frontier import FrontierAdvisorUnavailable, FrontierRequest
 from infra.model_gateway import ModelGateway
@@ -20,12 +21,11 @@ CONSULT_SYSTEM_PROMPT = (
 class FrontierAdvisor:
     """Bound CONSULT executor: routes frontier advice through the CCR model gateway."""
 
-    def __init__(self, provider: OpenAICompatibleProvider | None = None,
+    def __init__(self, provider: object | None = None,
                  model_binding: str | None = None,
                  gateway: ModelGateway | None = None) -> None:
-        self.provider = provider or OpenAICompatibleProvider(
-            "ccr-frontier", ccr_base_url(),
-            api_key_env="CCR_API_KEY",
+        self.provider = provider or gateway_provider(
+            "ccr-frontier", ccr_base_url(), api_key_env="CCR_API_KEY",
             timeout_seconds=int(os.environ.get("MRLC_FRONTIER_TIMEOUT_SECONDS", "120")))
         self.model_binding = model_binding or os.environ.get(
             "MRLC_FRONTIER_MODEL_BINDING", "router-managed")
