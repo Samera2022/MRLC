@@ -9,12 +9,74 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from gateway.ccr.providers.openai_compatible import OpenAICompatibleProvider
-from infra.endpoints import strata_url
+from gateway.ccr.providers.openai_compatible import (
+    OpenAICompatibleProvider,
+    ProviderTransportError,
+)
+from infra.endpoints import ccr_base_url, strata_url
 
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+
+class GatewayCatalog:
+    """Read-only CCR catalog probe for console display.
+
+    Only the unauthenticated ``/health`` endpoint and the already-configured provider list call are
+    used; the console must not invent a second model source or expose credentials to browsers.
+    """
+
+    def __init__(self, provider=None, ttl=30):
+        self.provider = provider or OpenAICompatibleProvider(
+            "ccr", ccr_base_url(), api_key_env="CCR_API_KEY", timeout_seconds=3)
+        self.ttl = ttl
+        self.lock = threading.Lock()
+        self.cached = None
+        self.expires = 0
+
+    def snapshot(self):
+        with self.lock:
+            now = time.monotonic()
+            if self.cached is not None and now < self.expires:
+                return copy.deepcopy(self.cached)
+            collected_at = _now()
+            result = {"source": "CCR /health + /v1/models", "collected_at": collected_at,
+                      "models": [], "endpoint": self.provider.base_url}
+            try:
+                # CCR /health reports its own state, not an OpenAI-compatible "ok" (see Router/ccr contract).
+                health = self.provider._json_request("GET", "/health")
+                result["status"] = "ONLINE"
+                result["gateway_status"] = str(health.get("status") or "unknown")
+            except ProviderTransportError as error:
+                result.update({"status": "OFFLINE", "gateway_status": None,
+                               "reason": _gateway_reason(error)})
+            except Exception:
+                result.update({"status": "OFFLINE", "gateway_status": None,
+                               "reason": "CCR 健康检查失败；检查网关进程与端点配置"})
+            else:
+                try:
+                    result["models"] = list(self.provider.models())
+                except ProviderTransportError as error:
+                    result["status"] = "DEGRADED"
+                    result["reason"] = _gateway_reason(error)
+                except Exception:
+                    result["status"] = "DEGRADED"
+                    result["reason"] = "CCR 模型列表读取失败；能力仍未确认"
+                if result["status"] == "ONLINE" and not result["models"]:
+                    result["reason"] = "CCR 在线，但未返回任何模型"
+            self.expires = now + self.ttl
+            self.cached = copy.deepcopy(result)
+            return copy.deepcopy(self.cached)
+
+
+def _gateway_reason(error: ProviderTransportError) -> str:
+    return {
+        "AUTHENTICATION_FAILED": "CCR 需要有效网关凭据；配置后重试",
+        "RATE_LIMITED": "CCR 限流；稍后重试",
+        "TIMEOUT_BEFORE_ACCEPT": "CCR 未在超时内响应",
+        "INVALID_REQUEST": "CCR 拒绝了探测请求",
+    }.get(str(getattr(error, "code", "")), "CCR 不可达；检查网关进程与端点配置")
 
 
 class ConsoleResources:

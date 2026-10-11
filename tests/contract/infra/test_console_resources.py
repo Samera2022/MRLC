@@ -137,3 +137,62 @@ def test_telemetry_failure_does_not_hide_model_discovery():
     assert result["status"] == "DEGRADED"
     assert result["models"] == ["strata-model"]
     assert result["native_slots"]["status"] == "OFFLINE"
+
+
+class GatewayProvider:
+    """Stand-in for the CCR provider: only the documented probe surface is used."""
+
+    base_url = "http://ccr.invalid"
+
+    def __init__(self, health=None, models=("router-managed",), error=None):
+        self._health = health if health is not None else {"status": "running"}
+        self._models = models
+        self._error = error
+        self.calls: list[str] = []
+
+    def _json_request(self, method, path, payload=None):
+        self.calls.append(path)
+        if self._error is not None and path == "/health":
+            raise self._error
+        if path == "/health":
+            return dict(self._health)
+        raise AssertionError(f"unexpected probe: {path}")
+
+    def models(self):
+        self.calls.append("/v1/models")
+        if self._error is not None:
+            raise self._error
+        return tuple(self._models)
+
+
+def test_gateway_catalog_accepts_ccr_running_state():
+    from infra.console_resources import GatewayCatalog
+    provider = GatewayProvider()
+    catalog = GatewayCatalog(provider)
+    result = catalog.snapshot()
+    assert result["status"] == "ONLINE" and result["gateway_status"] == "running"
+    assert result["models"] == ["router-managed"]
+    assert provider.calls == ["/health", "/v1/models"]
+
+
+def test_gateway_catalog_degrades_without_claiming_models():
+    from infra.console_resources import GatewayCatalog
+    from gateway.ccr.providers.openai_compatible import ProviderErrorCode, ProviderTransportError
+
+    error = ProviderTransportError("ccr unauthorized", code=ProviderErrorCode.AUTHENTICATION_FAILED)
+    catalog = GatewayCatalog(GatewayProvider(error=error))
+    result = catalog.snapshot()
+    assert result["status"] == "OFFLINE" and result["models"] == []
+    assert "凭据" in result["reason"]
+
+
+def test_gateway_catalog_reports_degraded_model_listing():
+    from infra.console_resources import GatewayCatalog
+    from gateway.ccr.providers.openai_compatible import ProviderErrorCode, ProviderTransportError
+
+    class Flaky(GatewayProvider):
+        def models(self):
+            raise ProviderTransportError("ccr listing failed", code=ProviderErrorCode.RATE_LIMITED)
+
+    result = GatewayCatalog(Flaky()).snapshot()
+    assert result["status"] == "DEGRADED" and "限流" in result["reason"]

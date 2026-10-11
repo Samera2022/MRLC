@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 from infra.console_commands import Conflict, ConsoleCommands
 from infra.console_projection import ConsoleModel, safe_value
-from infra.console_resources import ConsoleResources
+from infra.console_resources import ConsoleResources, GatewayCatalog
 from infra.credentials import CredentialFileError, credentials_path, load_credentials
 
 ASSETS = Path(__file__).parent / "web"
@@ -34,6 +34,7 @@ class ConsoleServer(ThreadingHTTPServer):
         if self.commands.delegate is not None:
             self.commands.delegate.start()
         self.resources = ConsoleResources()
+        self.gateway_catalog = GatewayCatalog()
         self.identities = identities
         self.sessions = {}
         self.session_lock = threading.Lock()
@@ -138,7 +139,9 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     if row:
                         snapshot["scheduler"]["global_active"] = sum(value["slot_state"] in {"ACTIVE", "DRAINING"}
                             for value in json.loads(row[0])["sessions"].values())
-                self._json({"strata": self.server.resources.snapshot(), "scheduler": snapshot["scheduler"]})
+                self._json({"strata": self.server.resources.snapshot(),
+                            "gateway": self.server.gateway_catalog.snapshot(),
+                            "scheduler": snapshot["scheduler"]})
             elif not write and path == "/api/events":
                 project_id = query.get("project_id", [None])[0]
                 if not project_id:

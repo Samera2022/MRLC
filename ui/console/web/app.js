@@ -384,7 +384,8 @@ async function loadResources() {
     state.resources = resources;
     if (["conversation", "scheduler", "overview"].includes(state.section)) render();
   } catch (_) {
-    if (project === state.project) state.resources = {strata: {status:"UNKNOWN", models:[], reason:"资源采集不可用"}};
+    if (project === state.project) state.resources = {strata: {status:"UNKNOWN", models:[], reason:"资源采集不可用"},
+      gateway: {status:"UNKNOWN", models:[], reason:"网关采集不可用"}};
     if (project === state.project && ["conversation", "scheduler", "overview"].includes(state.section)) render();
   }
 }
@@ -413,6 +414,12 @@ function resourcePanel(snapshot) {
   if (strata?.status === "STALE" || native.status === "STALE") panel.append(el("p", "数据陈旧 · 上次观测 " +
     (native.stale_age_seconds ?? strata?.stale_age_seconds ?? "未知") + " 秒前", "muted"));
   else if (strata?.collected_at) panel.append(el("p", "采集于 " + new Date(strata.collected_at).toLocaleTimeString(), "muted"));
+  const gateway = state.resources?.gateway;
+  panel.append(el("h3", "模型网关（CCR）"), status(gateway?.status || "UNKNOWN"));
+  panel.append(el("p", "已发现模型：" + (gateway?.models?.length ? gateway.models.length + " 个" : "尚未取得"), "muted"));
+  if (gateway?.models?.length) panel.append(el("p", gateway.models.slice(0, 6).join("、") + (gateway.models.length > 6 ? " 等" : ""), "muted"));
+  panel.append(el("p", (gateway?.reason || "网关状态 " + (gateway?.gateway_status || "未知")) + " · 采集于 " +
+    (gateway?.collected_at ? new Date(gateway.collected_at).toLocaleTimeString() : "尚未采集"), "muted"));
   panel.append(el("p", "逻辑空闲不代表 Strata 全局空闲；外部请求可能占用后端。", "muted"));
   return panel;
 }
