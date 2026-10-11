@@ -192,3 +192,22 @@ def test_private_cognitive_events_stay_private_in_every_read(tmp_path):
         {"memory_id": "mem-1", "content": "personal-memory-canary"}, actor_id="user", idempotency_key="memory"))
     assert "personal-memory-canary" not in json.dumps(model.snapshot(("*",), project.project_id))
     assert "personal-memory-canary" not in json.dumps(model.events_page(("*",), project.project_id))
+
+
+def test_snapshot_admin_reports_real_policy_and_worker(console):
+    snapshot = request(console, "/api/snapshot")[1]
+    policy = snapshot["admin"]["policy"]
+    assert policy["frontier_budget_limit"] >= 1
+    assert policy["frontier_allow_delegation"] is False  # deployment switch, not a default
+    assert snapshot["admin"]["worker"] is None  # no executor without the delegation switch
+    assert snapshot["command_capabilities"]["frontier_delegate"]["available"] is False
+
+
+def test_admin_facts_do_not_move_the_cas_revision(tmp_path):
+    from infra.console_commands import ConsoleCommands
+    from infra.console_projection import ConsoleModel
+    model = ConsoleModel(tmp_path / "cas.sqlite3")
+    plain = model.snapshot(("*",))
+    with_admin = model.snapshot(("*",), admin=ConsoleCommands(model).admin_status())
+    assert plain["revision"] == with_admin["revision"]
+    assert with_admin["admin"]["policy"]["frontier_budget_limit"] >= 1

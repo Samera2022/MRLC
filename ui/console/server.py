@@ -125,7 +125,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                             "csrf": session["csrf"] if session else None})
             elif not write and path == "/api/snapshot":
                 self._json(self.server.model.snapshot(tuple(identity["projects"]), query.get("project_id", [None])[0],
-                                    capabilities=self.server.commands.capabilities()))
+                                    capabilities=self.server.commands.capabilities(),
+                                    admin=self.server.commands.admin_status()))
             elif not write and path == "/api/resources":
                 project_id = query.get("project_id", [None])[0]
                 if not project_id:

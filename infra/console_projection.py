@@ -259,14 +259,16 @@ class ConsoleModel:
         return base | (overrides or {})
 
     def snapshot(self, allowed: tuple[str, ...], project_id: str | None = None,
-                 connection=None, capabilities: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+                 connection=None, capabilities: dict[str, dict[str, Any]] | None = None,
+                 admin: dict[str, Any] | None = None) -> dict[str, Any]:
         if connection is None:
             with self.connect() as conn:
                 conn.execute("BEGIN")
-                return self.snapshot(allowed, project_id, conn, capabilities=capabilities)
+                return self.snapshot(allowed, project_id, conn, capabilities=capabilities, admin=admin)
         projects = [dict(row) for row in connection.execute("SELECT * FROM projects ORDER BY project_id")
                     if "*" in allowed or row["project_id"] in allowed]
         result: dict[str, Any] = {"schema_version": "ui.v1", "project_id": project_id,
+                                  "admin": {} if admin is None else admin,
                                   "projects": projects,
                                   "command_capabilities": self._command_capabilities(capabilities)}
         if project_id:
@@ -334,13 +336,14 @@ class ConsoleModel:
             result["cursor"] = sum(connection.execute(
                 "SELECT COALESCE(MAX(sequence),0) FROM events WHERE project_id=?", (p["project_id"],)
             ).fetchone()[0] for p in projects)
-        # Capability availability is a server-side binding report, not domain state:
-        # it must not move the CAS revision, or reads taken through different entry
+        # Capability and admin reports are server-side binding facts, not domain state:
+        # they must not move the CAS revision, or reads taken through different entry
         # points would conflict with each other.
-        capabilities_report = result.pop("command_capabilities")
+        binding_reports = {"command_capabilities": result.pop("command_capabilities"),
+                           "admin": result.pop("admin")}
         result["revision"] = hashlib.sha256(
             json.dumps(result, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
-        result["command_capabilities"] = capabilities_report
+        result.update(binding_reports)
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return safe_value(result)
 

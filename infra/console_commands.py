@@ -76,6 +76,18 @@ class ConsoleCommands:
                          "request_hash TEXT NOT NULL, receipt TEXT NOT NULL, "
                          "PRIMARY KEY(actor_id,operation_id))")
 
+    def admin_status(self) -> dict[str, object]:
+        """Real Profile/Policy/Worker facts for the admin view; nothing is inferred from defaults."""
+        return {
+            "policy": {"schema": "ui.v1",
+                       "frontier_budget_limit": self.frontier.policy.budget,
+                       "frontier_allow_delegation": self.frontier.policy.allow_delegation,
+                       "frontier_max_depth": self.frontier.policy.max_depth},
+            "worker": (None if self.delegate is None else
+                       {"kind": self.delegate.worker_kind, "model_binding": self.delegate.model_binding,
+                        "permission_mode": delegate_permission_mode()}),
+        }
+
     def capabilities(self) -> dict[str, dict[str, object]]:
         """Report which console commands can actually execute right now."""
         advisor_bound = callable(getattr(self.frontier, "_advisor", None))

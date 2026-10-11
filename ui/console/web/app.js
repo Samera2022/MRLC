@@ -484,10 +484,33 @@ function renderConversation(snapshot) {
   layout.append(timeline, side); $("content").append(layout);
 }
 function renderAdmin() {
+  const admin = state.snapshot?.admin || {};
+  const worker = admin.worker || null;
+  const policy = admin.policy || {};
   const dl = el("dl");
   for (const [key, text] of [["身份", state.me.actor_id], ["项目范围", state.me.projects.join(", ")], ["权限", state.me.authority.join(", ")], ["Schema", "ui.v1"]]) {
     const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
   } $("content").append(dl);
+  $("content").append(el("h2", "Profile / Policy", "section-heading"));
+  const policyList = el("dl");
+  const frontier = policy.frontier_budget_limit == null ? "未配置" : policy.frontier_budget_limit.toLocaleString() + " tokens";
+  const depth = policy.frontier_max_depth == null ? "未知" : policy.frontier_max_depth;
+  for (const [key, text] of [["Frontier 预算上限", frontier], ["DELEGATE 开关", policy.frontier_allow_delegation === true ? "已开启" : "已关闭"], ["委派最大深度", String(depth)]]) {
+    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); policyList.append(div);
+  } $("content").append(policyList);
+  $("content").append(el("h2", "Worker 能力", "section-heading"));
+  if (!worker) { $("content").append(el("p", "当前没有已注册的 Child Worker（委派执行器未运行）。", "muted")); return; }
+  const workerList = el("dl");
+  for (const [key, text] of [["Worker", worker.kind], ["模型绑定", worker.model_binding], ["权限模式", worker.permission_mode]]) {
+    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); workerList.append(div);
+  } $("content").append(workerList);
+  $("content").append(el("h2", "能力清单", "section-heading"));
+  const caps = state.snapshot?.command_capabilities || {};
+  for (const [name, item] of Object.entries(caps)) {
+    const line = el("p", name + " · " + (item.available === false ? "不可用" : "可用") +
+      (item.available === false && item.reason ? " · " + item.reason : item.risk ? " · " + item.risk : ""), "muted");
+    $("content").append(line);
+  }
 }
 function renderFrontierActions(snapshot) {
   const capability = snapshot.command_capabilities?.frontier_consult || {};
