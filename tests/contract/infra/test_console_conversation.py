@@ -168,6 +168,9 @@ def test_cross_project_reference_and_member_isolation(workspace):
 
 def test_failure_is_not_role_reply_and_no_automatic_retry(workspace):
     model, commands, project, _ = workspace
+    # Route with the deterministic stub first, then bind a failing stub: otherwise the routing
+    # classifier would reach the live gateway and the usage ledger would not be hermetic.
+    commands.conversation.provider = RecordedProvider()
     send(workspace, "界面离线问题")
     commands.conversation.provider = RecordedProvider(fail=True)
     assert commands.conversation.process_one()
@@ -178,12 +181,16 @@ def test_failure_is_not_role_reply_and_no_automatic_retry(workspace):
     assert "secret provider error" not in json.dumps(snapshot)
     assert snapshot["scheduler"]["project_active"] == 0
     assert snapshot["events"][-1]["event_type"] == "PROJECT_REPLY_FAILED"
-    assert [(row["mode"], row["status"], row["model"]) for row in snapshot["usage"]] == [
+    # The scenario classifier call is metered too (it is a real gateway call); only the role
+    # reply must be recorded as UNKNOWN because it failed before returning content.
+    assert [(row["mode"], row["status"], row["model"]) for row in snapshot["usage"] if row["mode"] == "CONVERSATION"] == [
         ("CONVERSATION", "UNKNOWN", "unknown")]
+    assert [row["mode"] for row in snapshot["usage"]].count("CONVERSATION_ROUTING") == 1
 
 
 def test_interruption_becomes_unknown_without_reissuing_call(workspace):
     model, commands, project, _ = workspace
+    commands.conversation.provider = RecordedProvider()
     receipt, _ = send(workspace, "界面恢复")
     def simulate_interruption():
         with model.connect() as conn:
@@ -206,7 +213,8 @@ def test_interruption_becomes_unknown_without_reissuing_call(workspace):
     assert role_messages(snapshot)[0]["reply"] is None
     assert provider.calls == []
     assert snapshot["scheduler"]["project_active"] == 0
-    assert [(row["invocation_id"], row["status"]) for row in snapshot["usage"]] == [("orphan", "UNKNOWN")]
+    conversation_usage = [row for row in snapshot["usage"] if row["mode"] == "CONVERSATION"]
+    assert [(row["invocation_id"], row["status"]) for row in conversation_usage] == [("orphan", "UNKNOWN")]
 
 
 def test_slot_occupancy_during_invocation_and_same_role_history(workspace):
