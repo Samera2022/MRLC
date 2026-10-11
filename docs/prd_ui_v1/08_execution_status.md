@@ -9,7 +9,7 @@
 - UI-G1：PASS（认证、项目隔离、快照/游标、CAS、幂等、审计与重连合同测试通过）。
 - UI-G2：本地自动化 PASS（电脑/手机 Web 仿真、真实 PTY、resize、中文、无色和退出恢复；新增 Chromium 回归通过快捷导航、项目总览资源、Debug 检查器和手机资源展开）。物理设备仍未验。
 - UI-G3：PASS（项目/任务/Session/优先级/Issue/Review/高风险授权的真实事务命令与权限拒绝测试通过）。
-- UI-G4：仍未通过（Frontier/Dev/A2CM 的实时执行绑定和完整跨域链路证据不足）。
+- UI-G4：仍未通过。已具备真实证据：Frontier CONSULT/DELEGATE（含 Codex 与 DSH Child、硬预算计量器、Parent Review 合并）、A2CM 候选审查、证据链视图、网关与 Strata 双源资源、真实 Chromium E2E。未完成：至少两个不同模块角色的真实群聊回复及其 Session/调用追溯（UI-026/028），因此本 Gate 不标 PASS。
 - UI-G5：仍未通过（真实手机、屏幕阅读器和 G4 领域链路尚未具备验收条件）。
 
 ## 本轮已实现
@@ -44,6 +44,7 @@
 - Frontier CONSULT/DELEGATE、A2CM 候选提升、Evidence Graph 已实现并有真实链路证据；完整 Debug Trace、Command Palette 的业务动作、以及完整 Operations Runbook 仍未全部实现。
 - `feat/epic-0-infra-foundation` 是当前用户批准的功能分支；本阶段 Strata/CCR 适配变更尚未提交。
 
+- 2026-10-11 控制台事实补全：`/api/resources` 新增只读网关字段（CCR `/health` + `/v1/models`，30 秒缓存），管理页展示真实 Frontier 预算/委派开关、Worker 类型与权限模式、命令能力清单，`admin` 与 `command_capabilities` 一并排除出 CAS 修订以免假冲突（DEC-0163、DEC-0164）。真实探测返回网关 `ONLINE`、`gateway_status=running`、17 个模型。Child Task 记录父任务血缘并在控制面输出 `parent_task`（DEC-0162）。本轮新增合同 18 项，全套 352 passed, 1 skipped，真实 Chromium E2E 7 passed。
 - 2026-10-11 硬预算与证据链：DELEGATE 预算由 run 级 loopback 计量器在调用前拦截（402 `BUDGET_REJECTED`，不接触 Provider），计量器持有网关凭据而 Worker 只拿到计量器 URL；用量以网关实测为准，超限记录 `FRONTIER_DELEGATE_BUDGET_EXCEEDED`（DEC-0161）。真实 Codex→CCR 运行 3 次调用实测 81,817 输入/382 输出 token 并经 Parent Review 合并，1 token 预算在调用前被拒且无 Provider 流量。新增只读证据链视图，按 requirement→task→delegation→invocation→artifact→tests→review→commit 逐段读取已有记录，缺失环节显式标注 PENDING/MISSING/NOT_REACHED（DEC-0160）。本轮：新增合同 15 项，全套 347 passed, 1 skipped，真实 Chromium E2E 7 passed。
 - 2026-10-10 Frontier DELEGATE：Web/TUI 经 R3 授权（绑定 actor/项目/父任务/revision，复述目标）创建 Child Session、Child Task、DelegationRelation 与 Return Contract；后台执行器在 `frontier/<request_id>` 独立 Worktree/Branch 中运行 Codex Worker，Parent 侧独立复跑验收命令后才进入 `WAIT_OWNER_REVIEW`，只有 Owner Review `ACCEPT` 才以 merge commit 并入项目 `main`，`REWORK` 不改动主线；重启中断记为 `UNKNOWN` 且不重跑。真实 Codex→CCR 验收见 `completion-evidence/e2e/frontier/frontier-delegate-live-20261010.json`（DEC-0155–0157）。DSH Child 已于托管路径复验通过（DEC-0159）。未验证：systemd 部署态开启委派、执行前 token 预算硬限制。
 - 2026-10-10 Child 取消：`cancel_child` 对运行中 Child 返回 `CANCEL_REQUESTED` 并终止进程组，执行器确认 `CANCELLED`/`UNKNOWN` 后才显示终态（DEC-0158）。
