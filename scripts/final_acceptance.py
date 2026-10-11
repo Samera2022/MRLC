@@ -298,7 +298,15 @@ def _regen_recovery(root: Path) -> None:
 
 
 def regenerate_all_gates(root: Path = ROOT) -> None:
-    """Re-derive every gate's evidence so the manifest hash describes freshly measured bytes."""
+    """Re-derive every gate's evidence so the manifest hash describes freshly measured bytes.
+
+    Credentials are loaded once here because the gate verifiers read the gateway/Strata keys from
+    the process environment; without this, a nested verifier call would fail with
+    "missing credential reference" even though the operator has a valid credentials file.
+    """
+    from infra.credentials import load_credentials
+
+    load_credentials()
     for name, regenerate in GATE_REGENERATORS:
         regenerate(root)
 
