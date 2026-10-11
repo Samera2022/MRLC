@@ -14,8 +14,13 @@ from uuid import uuid4
 
 from .client import APIError, ConsoleClient
 
-SECTIONS = [("projects", "Projects"), ("tasks", "Tasks"), ("sessions", "Sessions"),
-            ("scheduler", "Queue"), ("issues", "Decisions"), ("delegations", "Reviews"),
+# UI-029b: the TUI section set must cover the same capabilities as the Web, even where the
+# terminal uses a flatter list. "Overview" mirrors the Web overview, and "Decisions" is the
+# Project Bank decision log; both are read from the same snapshot projection.
+SECTIONS = [("projects", "Projects"), ("overview", "Overview"), ("tasks", "Tasks"),
+            ("sessions", "Sessions"),
+            ("scheduler", "Queue"), ("issues", "Decisions"), ("decisions", "Decision log"),
+            ("delegations", "Reviews"),
             ("frontier", "Frontier"), ("delegate_runs", "Children"), ("candidates", "A2CM"), ("artifacts", "Artifacts"),
             ("memory", "Memory"), ("usage", "Budget"), ("evidence", "Evidence"), ("audit", "Audit"), ("events", "Trace"),
             ("operations", "Operations"), ("admin", "Admin"),
@@ -98,7 +103,19 @@ class TerminalConsole:
         key = SECTIONS[self.section][0]
         if key == "resources":
             return [{"name": name, **value} for name, value in getattr(self, "resources", {}).items()]
-        if key == "scheduler":
+        if key == "overview":
+            # Mirrors the Web overview: the counts a user acts on, plus the current cursor, as
+            # plain rows so the terminal keeps the same information without a bespoke layout.
+            tasks = self.snapshot.get("tasks", [])
+            sessions = self.snapshot.get("sessions", [])
+            issues = self.snapshot.get("issues", [])
+            rows = [
+                {"title": "任务", "state": str(len(tasks))},
+                {"title": "活动会话", "state": str(sum(1 for s in sessions if s.get("lifecycle") == "ACTIVE"))},
+                {"title": "待决策", "state": str(sum(1 for i in issues if i.get("status") == "OPEN"))},
+                {"title": "事件游标", "state": str(self.snapshot.get("cursor", "UNKNOWN"))},
+            ]
+        elif key == "scheduler":
             rows = list(self.snapshot.get("scheduler", {}).get("sessions", {}).values())
         elif key == "roles":
             # Project role catalogue: profile baseline plus per-project overrides/custom roles,

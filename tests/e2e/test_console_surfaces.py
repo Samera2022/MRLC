@@ -137,11 +137,12 @@ def test_real_pty_navigation_form_resize_and_exit(tmp_path):
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
         process.send_signal(signal.SIGWINCH)
         transcript += read_pty(master, .3)
-        # Tab to the Roles section and confirm the project role background is rendered.
-        for _ in range(len(("projects", "tasks", "sessions", "scheduler", "issues", "decisions",
-                            "bank", "usage", "frontier", "delegate_runs", "candidates", "artifacts",
-                            "memory", "evidence", "audit", "events", "operations", "admin",
-                            "messages", "resources", "members"))):
+        # Tab to the Roles section and confirm the project role background is rendered. The
+        # number of Tab presses is derived from the real section list so this test cannot drift
+        # out of sync with ui/console/tui.py.
+        from ui.console.tui import SECTIONS
+        before_roles = [key for key, _ in SECTIONS].index("roles")
+        for _ in range(before_roles):
             os.write(master, b"\t")
         transcript += read_pty(master, .4)
         os.write(master, b"\n")
@@ -385,3 +386,20 @@ def test_real_pty_cancel_running_child(tmp_path, monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_tui_covers_web_sections():
+    """UI-029b: the TUI must expose every capability the Web does, under some section key."""
+
+    import re
+
+    from ui.console.tui import SECTIONS
+
+    web = (ROOT / "ui/console/web/app.js").read_text()
+    start = web.index("const sections = [")
+    web_keys = set(re.findall(r'\["([a-z_]+)"', web[start:web.index("];", start)]))
+    tui_keys = {key for key, _ in SECTIONS}
+    # The terminal uses flatter names, so map the aliases before comparing.
+    aliases = {"conversation": "messages", "overview": "overview", "decisions": "decisions"}
+    missing = {aliases.get(key, key) for key in web_keys} - tui_keys
+    assert missing == set(), f"TUI is missing Web sections: {sorted(missing)}"
