@@ -366,6 +366,8 @@ class ConsoleCommands:
         self.model.infra.sessions.create_in_connection(conn, child)
         child_task = Task(new_id("task"), project_id, ("[DELEGATE] " + objective)[:120], "CREATED")
         self.model.infra.tasks.create_in_connection(conn, child_task)
+        # Record task lineage: the Child Task points at the Parent Task that owns the delegation.
+        self.model.infra.tasks.set_parent_in_connection(conn, child_task.task_id, params["target"])
         self.model.infra.tasks.transition_in_connection(conn, child_task.task_id, "CREATED", "RUNNABLE")
         result = self.model.infra.execute_frontier(self.frontier, FrontierRequest(
             project_id, params["target"], owner, capability, FrontierMode.DELEGATE, budget,

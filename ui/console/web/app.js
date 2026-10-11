@@ -276,9 +276,9 @@ function detail(row, section, trigger) {
   if (identity) $("detail").append(el("p", row[identity], "muted"));
   const dl = el("dl");
   const fields = state.debug ? Object.entries(row) : Object.entries(row).filter(([key]) =>
-    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|return_contract|advice|mode|review_state|budget_used|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at|branch|commit_sha|merge_sha|error|permission_mode|disclosure_json|return_package_json)$/.test(key));
+    /^(title|name|role_id|task_state|state|lifecycle|slot_state|status|owner_session_id|executor_session_id|decision_owner|blocking|auto_decidable|reversible|block_reason|dependencies|parent_task|return_contract|advice|mode|review_state|budget_used|result|reason|rationale|risk|authority|content|kind|priority|evidence_refs|artifact_refs|created_at|occurred_at|branch|commit_sha|merge_sha|error|permission_mode|disclosure_json|return_package_json)$/.test(key));
   const names = {task_state:"Task State · 任务状态", lifecycle:"Session Lifecycle · 生命周期", slot_state:"Slot State · 资源状态",
-    role_id:"负责角色", owner_session_id:"Owner", executor_session_id:"Executor", block_reason:"阻塞原因", dependencies:"依赖",
+    role_id:"负责角色", owner_session_id:"Owner", executor_session_id:"Executor", block_reason:"阻塞原因", dependencies:"依赖", parent_task:"父任务（委派来源）",
     blocking:"影响范围", auto_decidable:"可自动裁决", reversible:"可逆性", decision_owner:"决策负责人",
     return_contract:"验收合同", advice:"咨询建议", mode:"模式", review_state:"Review", budget_used:"预算用量", result:"结果", reason:"原因", rationale:"决策理由", risk:"风险", priority:"优先级", evidence_refs:"证据引用", artifact_refs:"产物引用", branch:"隔离分支", commit_sha:"Child 提交", merge_sha:"合并提交", error:"失败原因", permission_mode:"Child 权限模式", disclosure_json:"披露清单", return_package_json:"Return Package"};
   for (const [key, item] of fields) {

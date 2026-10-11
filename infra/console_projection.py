@@ -203,6 +203,16 @@ class ConsoleModel:
                 tasks[dependency[0]]["dependencies"].append({
                     "task_id": dependency[1], "title": dependency[2], "task_state": dependency[3],
                 })
+        for parent in connection.execute(
+            "SELECT task.task_id, parent.task_id, parent.title, parent.state FROM tasks task "
+            "JOIN tasks parent ON parent.task_id=task.parent_task_id "
+            "WHERE task.project_id=? AND parent.project_id=? ORDER BY task.task_id",
+            (project_id, project_id),
+        ):
+            if parent[0] in tasks:
+                tasks[parent[0]]["parent_task"] = {
+                    "task_id": parent[1], "title": parent[2], "task_state": parent[3],
+                }
 
     def events_page(self, allowed, project_id, after=0, limit=100):
         if not project_id or not 1 <= limit <= 500:

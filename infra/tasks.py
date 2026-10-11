@@ -30,7 +30,7 @@ class TaskRegistry:
                 """
                 CREATE TABLE IF NOT EXISTS tasks (
                     task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL,
-                    state TEXT NOT NULL, block_reason TEXT
+                    state TEXT NOT NULL, block_reason TEXT, parent_task_id TEXT
                 );
                 CREATE TABLE IF NOT EXISTS task_dependencies (
                     task_id TEXT NOT NULL, dependency_task_id TEXT NOT NULL,
@@ -41,6 +41,8 @@ class TaskRegistry:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
             if "block_reason" not in columns:
                 connection.execute("ALTER TABLE tasks ADD COLUMN block_reason TEXT")
+            if "parent_task_id" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN parent_task_id TEXT")
 
     def create(self, spec: TaskSpec) -> Task:
         if not spec.title.strip():
@@ -97,6 +99,28 @@ class TaskRegistry:
             (target_state, None if target_state != "BLOCKED" else row[4], task_id),
         )
         return Task(row[0], row[1], row[2], target_state, row[4] if target_state == "BLOCKED" else None)
+
+    def set_parent(self, task_id: str, parent_task_id: str) -> None:
+        with sqlite3.connect(self._database_path) as connection:
+            self.set_parent_in_connection(connection, task_id, parent_task_id)
+
+    def set_parent_in_connection(
+        self, connection: sqlite3.Connection, task_id: str, parent_task_id: str
+    ) -> None:
+        """Lineage only: the parent is not a scheduling dependency."""
+        if task_id == parent_task_id:
+            raise ValueError("task cannot be its own parent")
+        for name, identifier in (("task", task_id), ("parent task", parent_task_id)):
+            if connection.execute("SELECT 1 FROM tasks WHERE task_id = ?", (identifier,)).fetchone() is None:
+                raise KeyError(f"unknown {name}")
+        connection.execute("UPDATE tasks SET parent_task_id = ? WHERE task_id = ?", (parent_task_id, task_id))
+
+    def parent_of(self, task_id: str) -> str | None:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute("SELECT parent_task_id FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"unknown task: {task_id}")
+        return row[0]
 
     def add_dependency(self, task_id: str, dependency_task_id: str) -> None:
         with sqlite3.connect(self._database_path) as connection:

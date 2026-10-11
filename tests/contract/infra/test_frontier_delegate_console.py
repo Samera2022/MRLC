@@ -81,6 +81,8 @@ def test_delegate_creates_child_worktree_and_merges_only_after_parent_review(con
     assert snapshot["frontier"][0]["review_state"] == "CHILD_QUEUED"
     assert any(row["session_id"] == result["child_session_id"] and row["role_id"] == "frontier.child"
                for row in snapshot["sessions"])
+    child = next(task for task in snapshot["tasks"] if task["task_id"] == result["child_task_id"])
+    assert child["parent_task"] == {"task_id": "tsk-parent", "title": "Parent task", "task_state": "CREATED"}
 
     runner = FrontierDelegateRunner(model, worker(tmp_path))
     assert runner.process_one() is True
