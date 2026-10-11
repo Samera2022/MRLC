@@ -143,8 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--refresh", action="store_true")
     args = parser.parse_args(argv)
     if args.refresh:
-        from scripts.final_acceptance import refresh_final_acceptance
+        from scripts.final_acceptance import refresh_final_acceptance, regenerate_all_gates
 
+        # Re-derive every gate's evidence first: a manifest hash must describe bytes that were
+        # just measured, not a snapshot from an older commit.
+        regenerate_all_gates()
         refresh_final_acceptance()
     result = audit_completion(Path(__file__).resolve().parents[1])
     print(json.dumps({"environment": args.environment, "status": result.status,

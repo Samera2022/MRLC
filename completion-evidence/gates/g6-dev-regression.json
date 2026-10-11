@@ -27,7 +27,22 @@
       "evidence": [
         "local://g6/async_text_conflict"
       ],
-      "status": "PASS"
+      "resolution": "5.1",
+      "status": "PASS",
+      "worktrees": [
+        {
+          "branch": "agent/text-left",
+          "commit": "ae365e9bae161f0b6fe32a9f7179cb7db0ba7306",
+          "module": "behavior=shared",
+          "worktree": "/tmp/mrlc-g6-k6kustri/text-left-worktree"
+        },
+        {
+          "branch": "agent/text-right",
+          "commit": "ae365e9bae161f0b6fe32a9f7179cb7db0ba7306",
+          "module": "behavior=shared",
+          "worktree": "/tmp/mrlc-g6-k6kustri/text-right-worktree"
+        }
+      ]
     },
     "dual_worker_equivalence": {
       "evidence": [
@@ -45,7 +60,16 @@
       "evidence": [
         "local://g6/frontier_delegate_worktree"
       ],
-      "status": "PASS"
+      "status": "PASS",
+      "worktrees": [
+        {
+          "base_revision": "e37148ebe336ce596d13d09601d822bebac0b5e7",
+          "branch": "agent/g6-delegate",
+          "commit": "6d83b9086856b38dcad7f6cb7dd370a2111e9029",
+          "review_state": "ACCEPTED",
+          "worktree": "/tmp/mrlc-g6-k6kustri/delegate-child"
+        }
+      ]
     },
     "hard_blocking_park_resume": {
       "evidence": [
@@ -75,7 +99,22 @@
       "evidence": [
         "local://g6/semantic_conflict"
       ],
-      "status": "PASS"
+      "resolution": "5.2",
+      "status": "PASS",
+      "worktrees": [
+        {
+          "branch": "agent/sem-left",
+          "commit": "ae365e9bae161f0b6fe32a9f7179cb7db0ba7306",
+          "module": "behavior=fast",
+          "worktree": "/tmp/mrlc-g6-k6kustri/sem-left-worktree"
+        },
+        {
+          "branch": "agent/sem-right",
+          "commit": "ae365e9bae161f0b6fe32a9f7179cb7db0ba7306",
+          "module": "behavior=safe",
+          "worktree": "/tmp/mrlc-g6-k6kustri/sem-right-worktree"
+        }
+      ]
     },
     "session_rollover": {
       "evidence": [

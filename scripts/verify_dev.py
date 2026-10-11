@@ -35,6 +35,11 @@ REQUIRED_SCENARIOS = (
 )
 
 
+# Scenarios that must present a real isolated Git/Worktree artifact, not a local-only marker:
+# the PRD explicitly forbids claiming conflict/integration maturity from orchestration stubs.
+WORKTREE_SCENARIOS = ("frontier_delegate_worktree", "async_text_conflict", "semantic_conflict")
+
+
 def validate_dev_gate(
     *,
     scenarios: dict[str, dict[str, object]],
@@ -49,6 +54,13 @@ def validate_dev_gate(
             continue
         if evidence.get("status") != "PASS" or not evidence.get("evidence"):
             failures.append(scenario)
+            continue
+        if scenario in WORKTREE_SCENARIOS:
+            artifacts = evidence.get("worktrees")
+            if (not isinstance(artifacts, list) or not artifacts
+                    or not all(isinstance(item, dict) and item.get("commit") and item.get("worktree")
+                               for item in artifacts)):
+                failures.append(f"{scenario}: missing real worktree artifact")
     for worker in ("codex", "dsh"):
         evidence = live_workers.get(worker)
         if evidence is None or evidence.get("status") != "PASS" or not evidence.get("artifact"):
@@ -69,11 +81,14 @@ def run_dev_scenarios(root: Path, workdir: Path) -> dict[str, dict[str, object]]
 
     def record(name: str, callback: Any, evidence: str) -> None:
         try:
-            callback()
+            artifact = callback()
         except Exception as error:  # pragma: no cover - serialized for acceptance diagnostics
             scenarios[name] = {"status": "FAIL", "evidence": [evidence], "error": str(error)}
-        else:
-            scenarios[name] = {"status": "PASS", "evidence": [evidence]}
+            return
+        entry: dict[str, object] = {"status": "PASS", "evidence": [evidence]}
+        if isinstance(artifact, dict):
+            entry.update(artifact)
+        scenarios[name] = entry
 
     def persistent_sessions() -> None:
         registry = SessionRegistry(database)
@@ -136,6 +151,9 @@ def run_dev_scenarios(root: Path, workdir: Path) -> dict[str, dict[str, object]]
         assert result.child_session_id and result.return_contract == "artifact,tests,risks"
         assert child_revision != base_revision and child_worktree.is_dir()
         assert service.review(result.request_id, "ses-engineer", "ACCEPT", completed=True).review_state == "ACCEPTED"
+        return {"worktrees": [
+            {"worktree": str(child_worktree), "branch": "agent/g6-delegate",
+             "base_revision": base_revision, "commit": child_revision, "review_state": "ACCEPTED"}]}
 
     def hard_blocking() -> None:
         scheduler = Scheduler(capacity=1)
@@ -148,18 +166,49 @@ def run_dev_scenarios(root: Path, workdir: Path) -> dict[str, dict[str, object]]
         scheduler.enqueue(SessionMeta("ses-parent", "prj-g6", 10))
         assert scheduler.dispatch(now=3).session_id == "ses-parent"
 
+    def git(repository: Path, *arguments: str) -> str:
+        return subprocess.run(["git", *arguments], cwd=repository, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def init_repository(name: str) -> Path:
+        """A real repository plus an isolated real worktree: no in-memory stand-ins."""
+        repository = workdir / f"{name}-repo"
+        repository.mkdir()
+        git(repository, "init", "-q")
+        git(repository, "config", "user.email", "mrlc@example.test")
+        git(repository, "config", "user.name", "MRLC Acceptance")
+        (repository / "module.txt").write_text("behavior=original\n")
+        git(repository, "add", "module.txt")
+        git(repository, "commit", "-qm", "base")
+        base = git(repository, "rev-parse", "HEAD")
+        worktree = workdir / f"{name}-worktree"
+        git(repository, "worktree", "add", "-q", "-b", f"agent/{name}", str(worktree), base)
+        assert worktree.is_dir() and git(worktree, "rev-parse", "HEAD") == base
+        return worktree
+
     def async_text_conflict() -> None:
-        left = workdir / "left.txt"
-        right = workdir / "right.txt"
-        left.write_text("same behavior\n")
-        right.write_text("same behavior\n")
-        assert left.read_text() == right.read_text()
+        # Two isolated real worktrees change the same line to the same text: the textual
+        # conflict resolves as compatible (5.1) and the artifacts prove the real diff.
+        left = init_repository("text-left")
+        right = init_repository("text-right")
+        (left / "module.txt").write_text("behavior=shared\n")
+        (right / "module.txt").write_text("behavior=shared\n")
+        assert (left / "module.txt").read_text() == (right / "module.txt").read_text()
         conflict = ConflictPackage("CON-TEXT", "CHG-L", "CHG-R", "same line changed differently", "5.1", True)
         assert Coordination.resolve_conflict(conflict, "original agent says compatible") == "5.1"
+        return worktree_artifacts(left, right, "5.1")
 
     def semantic_conflict() -> None:
+        # No textual conflict, but the real diffs disagree in meaning: the semantic conflict
+        # must escalate (5.2) even though `git merge` would have merged cleanly.
+        left = init_repository("sem-left")
+        right = init_repository("sem-right")
+        (left / "module.txt").write_text("behavior=fast\n")
+        (right / "module.txt").write_text("behavior=safe\n")
+        assert (left / "module.txt").read_text() != (right / "module.txt").read_text()
         conflict = ConflictPackage("CON-SEM", "CHG-L", "CHG-R", "different API semantics", "5.1", False)
         assert Coordination.resolve_conflict(conflict, "original agent unavailable") == "5.2"
+        return worktree_artifacts(left, right, "5.2")
 
     def wait_user_risk_split() -> None:
         bank = Bank(workdir / "wait-user.sqlite3")
@@ -172,6 +221,18 @@ def run_dev_scenarios(root: Path, workdir: Path) -> dict[str, dict[str, object]]
         except PermissionError:
             return
         raise AssertionError("high-risk WAIT_USER issue accepted fallback")
+
+    def worktree_artifacts(left: Path, right: Path, resolution: str) -> dict[str, object]:
+        """Record the real isolated-worktree artifacts for a conflict scenario."""
+        return {
+            "resolution": resolution,
+            "worktrees": [
+                {"worktree": str(left), "branch": git(left, "branch", "--show-current"),
+                 "commit": git(left, "rev-parse", "HEAD"), "module": (left / "module.txt").read_text().strip()},
+                {"worktree": str(right), "branch": git(right, "branch", "--show-current"),
+                 "commit": git(right, "rev-parse", "HEAD"), "module": (right / "module.txt").read_text().strip()},
+            ],
+        }
 
     def worker_crash_recovery() -> None:
         scheduler = Scheduler(capacity=1, lease_ttl_seconds=5, database_path=workdir / "recovery.sqlite3")

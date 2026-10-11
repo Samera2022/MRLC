@@ -19,7 +19,7 @@
       "status": "PASS"
     },
     "cross_process_replay": {
-      "database": "/tmp/mrlc-foundation-51o24toj/cross-process.sqlite",
+      "database": "/tmp/mrlc-foundation-drdvyozu/cross-process.sqlite",
       "event_types": [
         "PROJECT_CREATED",
         "SESSION_CREATED",
@@ -27,46 +27,50 @@
         "TASK_CREATED"
       ],
       "processes": 2,
-      "project_id": "prj_bbc59fa14530451c8a2e6e32269f1601",
+      "project_id": "prj_347775a698884510a56edaa0134ee9ba",
       "replay_equal": true,
       "status": "PASS"
     },
     "regression": {
-      "result": "202 passed in 10.31s",
+      "result": "373 passed, 1 skipped in 70.69s (0:01:10)",
       "status": "PASS"
     },
     "snapshot_restore": {
       "replay_equal": true,
       "restored_files": 2,
       "rpo_events": 2,
-      "rto_seconds": 0.001342,
+      "rto_seconds": 0.001317,
       "status": "PASS",
-      "workdir": "/tmp/mrlc-foundation-51o24toj/snapshot"
+      "workdir": "/tmp/mrlc-foundation-drdvyozu/snapshot"
     },
     "writer_audit": {
-      "approved_non_authoritative": [
-        "adapters/worker_state.py"
-      ],
-      "audit_status": "APPROVED_ADAPTER_WRITERS",
+      "approved_non_authoritative": [],
+      "audit_status": "INFRA_ONLY",
       "authoritative_root": "infra",
       "legacy_writers": [],
       "status": "PASS",
       "writers": [
+        "infra/a2cm_plugin.py",
         "infra/artifacts.py",
         "infra/consistency.py",
+        "infra/console_commands.py",
+        "infra/console_operations.py",
         "infra/continuity.py",
+        "infra/conversation_store.py",
+        "infra/cutover.py",
+        "infra/delegation_store.py",
         "infra/events.py",
         "infra/history.py",
         "infra/mcp.py",
         "infra/memory.py",
-        "infra/model_gateway.py",
         "infra/project_bank.py",
         "infra/projects.py",
+        "infra/runtime.py",
         "infra/scheduler.py",
         "infra/sessions.py",
         "infra/skills.py",
         "infra/tasks.py",
-        "adapters/worker_state.py"
+        "infra/worker_runtime_state.py"
       ]
     }
   },
@@ -84,10 +88,10 @@
   },
   "gate": "PASS",
   "gate_id": "G1",
-  "generated_at": "2026-10-07T14:42:45.467609+00:00",
+  "generated_at": "2026-10-11T10:49:08.175922+00:00",
   "requirements": [
     "R-001",
     "R-002"
   ],
-  "source_commit": "99b545706d4e52f8af3eca7d0826dae071afd7ea"
+  "source_commit": "aaaa856ecc87aea85cf4af207383a706f580983a"
 }

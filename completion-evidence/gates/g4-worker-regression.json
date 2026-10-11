@@ -2,7 +2,7 @@
   "checks": {
     "adapter_contracts": {
       "command": "/usr/bin/python3 -m pytest -q tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py tests/test_worker_integration.py",
-      "result": "20 passed in 1.35s",
+      "result": "20 passed in 1.31s",
       "status": "PASS",
       "workflow_events": [
         "NEED_EXPERT",
@@ -45,12 +45,12 @@
   ],
   "gate": "PASS",
   "gate_id": "G4",
-  "generated_at": "2026-10-07T14:31:53.606191+00:00",
+  "generated_at": "2026-10-11T11:04:14.425976+00:00",
   "requirements": [
     "R-013",
     "R-014",
     "R-015",
     "R-016"
   ],
-  "source_commit": "4bf086f1a769bf0c91b4403f6d9721cec51b7ee3"
+  "source_commit": "aaaa856ecc87aea85cf4af207383a706f580983a"
 }
