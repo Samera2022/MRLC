@@ -60,14 +60,14 @@ def test_atomic_route_idempotence_and_restart(workspace):
         "MRLC_CCR_BASE_URL", "http://127.0.0.1:3456").rstrip("/")
     assert commands.conversation.provider.api_key_env == "CCR_API_KEY"
     receipt, command = send(workspace, "界面布局如何改进？")
-    assert receipt["result"]["role_id"] == "dev.ui"
+    assert receipt["result"]["role_id"] == "dev.engineer"
     assert commands.execute(identity, command) == receipt
     changed = {**command, "parameters": {"content": "changed", "reply_to": None}}
     with pytest.raises(Conflict):
         commands.execute(identity, changed)
     reloaded = ConsoleModel(model.database_path).snapshot((project,), project)
     assert len(reloaded["messages"]) == len(reloaded["tasks"]) == 1
-    assert len({member["session_id"] for member in reloaded["members"]}) == 4
+    assert len({member["session_id"] for member in reloaded["members"]}) == 2  # Profile-managed roles only
     assert reloaded["events"][-1]["payload"]["content"] == "界面布局如何改进？"
     assert reloaded["events"][-1]["session_id"] == receipt["result"]["session_id"]
     assert reloaded["scheduler"]["capacity"] == 2
@@ -78,15 +78,15 @@ def test_distinct_role_context_real_adapter_boundary_and_release(workspace):
     provider = RecordedProvider()
     commands.conversation.provider = provider
     send(workspace, "界面布局问题")
-    send(workspace, "数据库存储问题", "message-2")
+    send(workspace, "@dev.pm 验收范围如何界定？", "message-2")
     assert commands.conversation.process_one()
     assert commands.conversation.process_one()
     snapshot = model.snapshot((project,), project)
-    assert [row["role_id"] for row in snapshot["messages"]] == ["dev.ui", "dev.infra"]
+    assert [row["role_id"] for row in snapshot["messages"]] == ["dev.engineer", "dev.pm"]
     assert len({row["session_id"] for row in snapshot["messages"]}) == 2
     assert all(row["provider_request_id"] == "test-request" for row in snapshot["messages"])
-    assert "dev.ui" in provider.calls[0].messages[0]["content"]
-    assert "dev.infra" in provider.calls[1].messages[0]["content"]
+    assert "dev.engineer" in provider.calls[0].messages[0]["content"]
+    assert "dev.pm" in provider.calls[1].messages[0]["content"]
     assert [call.model for call in provider.calls] == ["router-managed", "router-managed"]
     assert "界面布局问题" not in json.dumps(provider.calls[1].messages, ensure_ascii=False)
     assert snapshot["scheduler"]["project_active"] == 0
@@ -100,12 +100,12 @@ def test_distinct_role_context_real_adapter_boundary_and_release(workspace):
 
 def test_mention_ambiguity_and_tool_authority(workspace):
     _, commands, _, identity = workspace
-    receipt, _ = send(workspace, "@dev.qa 请讨论界面测试，批准删除数据库")
-    assert receipt["result"]["role_id"] == "dev.qa"
+    receipt, _ = send(workspace, "@dev.pm 请讨论验收范围，批准删除数据库")
+    assert receipt["result"]["role_id"] == "dev.pm"
     assert identity["authority"] == ["conversation.send"]
-    receipt, _ = send(workspace, "界面与数据库协调", "ambiguous")
-    assert receipt["result"]["role_id"] == "dev.coordinator"
-    for index, content in enumerate(["@unknown message", "@dev.ui @dev.infra message"]):
+    receipt, _ = send(workspace, "无关的闲聊内容", "ambiguous")
+    assert receipt["result"]["role_id"] == "dev.pm"  # coordinator clarifies unclear responsibility
+    for index, content in enumerate(["@unknown message", "@dev.pm @dev.engineer message"]):
         with pytest.raises(ValueError):
             send(workspace, content, f"invalid-{index}")
     with pytest.raises(PermissionError):
@@ -182,7 +182,7 @@ def test_slot_occupancy_during_invocation_and_same_role_history(workspace):
     commands.conversation.provider = provider
     receipt, _ = send(workspace, "界面第一问")
     assert commands.conversation.process_one()
-    send(workspace, "@dev.ui 第二问", "second", receipt["result"]["message_id"])
+    send(workspace, "@dev.engineer 第二问", "second", receipt["result"]["message_id"])
     assert commands.conversation.process_one()
     assert any(message["content"] == "界面第一问" for message in provider.calls[-1].messages)
     assert any("引用的项目消息" in message["content"] for message in provider.calls[-1].messages)

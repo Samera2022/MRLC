@@ -151,7 +151,8 @@ class ConversationService:
             self._event(conn, row, "PROJECT_REPLY_STARTED", {"invocation_id": invocation})
         messages = [{"role": "system", "content": member["responsibility"] +
                      " 你的角色是 " + row["role_id"] + "。这是只读咨询，不具有工具执行、审批、合并或写入正式信念权限。"
-                     "不要宣称已执行操作。仅对自己的模块负责，其他模块请明确说明需协调。"}]
+                     "不要宣称已执行操作。仅对自己的模块负责，其他模块请明确说明需协调。"
+                     " 回答保持简洁：先给结论，再给要点，控制在 200 字以内，不使用工具调用格式。"}]
         for previous in context:
             messages.extend([{"role": "user", "content": previous["content"]},
                              {"role": "assistant", "content": previous["reply"]}])
