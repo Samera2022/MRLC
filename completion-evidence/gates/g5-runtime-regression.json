@@ -8,12 +8,12 @@
       "content": "FAST_SLOT_OK",
       "fencing_token": 1,
       "model": "strata/qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-e23d3dd8d82e4df5ae49c826",
+      "provider_request_id": "chatcmpl-1a3373db67764146ab8d8df4",
       "resource_domain": "local_176b",
       "session_id": "fast:ses-owner:inv-fast-slot",
       "slot_state": "NONE",
       "task_state": "COMPLETED",
-      "usage_total": 89
+      "usage_total": 90
     },
     "frontier": {
       "consult": true,
@@ -31,15 +31,15 @@
     },
     "rollover": {
       "archived": true,
-      "checkpoint_id": "chk_591b401eedac4693875b8f3f9ba2ff61",
+      "checkpoint_id": "chk_d9793f609c6d4ae7af4e92ffcf7d487e",
       "context_preserved": true,
-      "new_session_id": "ses_1e46a66acd0141efbd32bf6755003e74",
-      "old_session_id": "ses_57a073f1e1824f459c317c53ac6e795b",
+      "new_session_id": "ses_5bc2951b19104ea2b135a3151d22f867",
+      "old_session_id": "ses_19b4eb746b714a44bb992bef64c00089",
       "replacement_active": true
     },
     "runtime_tests": {
       "command": "/usr/bin/python3 -m pytest -q tests/test_runtime_delegation.py tests/test_scheduler.py tests/test_frontier.py tests/test_worker_integration.py tests/test_project_bank.py tests/test_runtime_rollover.py tests/test_fast_cognition_runtime.py tests/chaos/test_scheduler_crash_matrix.py",
-      "result": "37 passed in 0.59s",
+      "result": "37 passed in 0.62s",
       "status": "PASS"
     },
     "scheduler": {
@@ -74,12 +74,12 @@
   },
   "gate": "PASS",
   "gate_id": "G5",
-  "generated_at": "2026-10-11T12:03:21.690761+00:00",
+  "generated_at": "2026-10-11T14:48:33.396541+00:00",
   "requirements": [
     "R-017",
     "R-018",
     "R-019",
     "R-020"
   ],
-  "source_commit": "978b27d4e8f723af84e0f649c63b9d24891fdc6a"
+  "source_commit": "bb13adebebc6ec5d8964c6a914ba1c25f420eda2"
 }

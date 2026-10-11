@@ -1,7 +1,7 @@
 {
   "prd_version": "2.0",
-  "generated_at": "2026-10-08",
-  "commit": "345135caa7b2a53c3e2c8e2f393dcc4ca4000ec4",
+  "generated_at": "2026-10-11",
+  "commit": "3316c082215cb873174f669311324359e2fdfd4f",
   "gates": {
     "G0": "PASS",
     "G1": "PASS",
@@ -24,7 +24,7 @@
         "completion-evidence/gates/g1-infra-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g1-infra-regression.json": "f540e2dd359dffc399431082ba36817582e52d67ed127be64290ceece10bb34d"
+        "completion-evidence/gates/g1-infra-regression.json": "b676991a34b87a317169a2e3f4b5e14f2563ec03af7c33e2e0d5e5434fda99cf"
       }
     },
     "R-002": {
@@ -33,7 +33,7 @@
         "completion-evidence/gates/g1-infra-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g1-infra-regression.json": "f540e2dd359dffc399431082ba36817582e52d67ed127be64290ceece10bb34d"
+        "completion-evidence/gates/g1-infra-regression.json": "b676991a34b87a317169a2e3f4b5e14f2563ec03af7c33e2e0d5e5434fda99cf"
       }
     },
     "R-003": {
@@ -42,7 +42,7 @@
         "completion-evidence/gates/g2-consistency-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+        "completion-evidence/gates/g2-consistency-regression.json": "9fb8be5cbe2bf3a0d7e72d30b59a68d8546401fc32ed0fe8f34575c47ef0c7b6"
       }
     },
     "R-004": {
@@ -51,7 +51,7 @@
         "completion-evidence/gates/g2-consistency-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+        "completion-evidence/gates/g2-consistency-regression.json": "9fb8be5cbe2bf3a0d7e72d30b59a68d8546401fc32ed0fe8f34575c47ef0c7b6"
       }
     },
     "R-005": {
@@ -60,7 +60,7 @@
         "completion-evidence/gates/g2-consistency-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+        "completion-evidence/gates/g2-consistency-regression.json": "9fb8be5cbe2bf3a0d7e72d30b59a68d8546401fc32ed0fe8f34575c47ef0c7b6"
       }
     },
     "R-006": {
@@ -69,7 +69,7 @@
         "completion-evidence/gates/g2-consistency-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g2-consistency-regression.json": "aa1776c8dad66b27f669adeefac8ad712870e82fef3c3cab10901b7dd0244c2d"
+        "completion-evidence/gates/g2-consistency-regression.json": "9fb8be5cbe2bf3a0d7e72d30b59a68d8546401fc32ed0fe8f34575c47ef0c7b6"
       }
     },
     "R-007": {
@@ -78,7 +78,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-008": {
@@ -87,7 +87,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-009": {
@@ -96,7 +96,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-010": {
@@ -105,7 +105,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-011": {
@@ -114,7 +114,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-012": {
@@ -123,7 +123,7 @@
         "completion-evidence/gates/g3-provider-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g3-provider-regression.json": "cde55fae3fd38de40484db88e3987c88b6a4451be96edd15dce15411799ed795"
+        "completion-evidence/gates/g3-provider-regression.json": "cbf405ac09d670bfa576689c176f0c1a9f0a512d630c56e95ed482077e5c8e25"
       }
     },
     "R-013": {
@@ -132,7 +132,7 @@
         "completion-evidence/gates/g4-worker-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+        "completion-evidence/gates/g4-worker-regression.json": "96ea602dd23bd855ef1f1ddbedcd9ad543471f7ba9932709834db669c6593734"
       }
     },
     "R-014": {
@@ -141,7 +141,7 @@
         "completion-evidence/gates/g4-worker-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+        "completion-evidence/gates/g4-worker-regression.json": "96ea602dd23bd855ef1f1ddbedcd9ad543471f7ba9932709834db669c6593734"
       }
     },
     "R-015": {
@@ -150,7 +150,7 @@
         "completion-evidence/gates/g4-worker-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+        "completion-evidence/gates/g4-worker-regression.json": "96ea602dd23bd855ef1f1ddbedcd9ad543471f7ba9932709834db669c6593734"
       }
     },
     "R-016": {
@@ -159,7 +159,7 @@
         "completion-evidence/gates/g4-worker-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g4-worker-regression.json": "f5c5dad4557d3e1e3b9065d11a3abc3c0214366e78df28eab2371223888a1f55"
+        "completion-evidence/gates/g4-worker-regression.json": "96ea602dd23bd855ef1f1ddbedcd9ad543471f7ba9932709834db669c6593734"
       }
     },
     "R-017": {
@@ -168,7 +168,7 @@
         "completion-evidence/gates/g5-runtime-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g5-runtime-regression.json": "33e63b4c010c90b29f49a7fc9b35164b27236787d49cca3af7c8e46508aedadf"
+        "completion-evidence/gates/g5-runtime-regression.json": "adaf2062d84bbe44c89c63232fc3c609b531539b872c97c599084bd9fb57bcbb"
       }
     },
     "R-018": {
@@ -177,7 +177,7 @@
         "completion-evidence/gates/g5-runtime-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g5-runtime-regression.json": "33e63b4c010c90b29f49a7fc9b35164b27236787d49cca3af7c8e46508aedadf"
+        "completion-evidence/gates/g5-runtime-regression.json": "adaf2062d84bbe44c89c63232fc3c609b531539b872c97c599084bd9fb57bcbb"
       }
     },
     "R-019": {
@@ -186,7 +186,7 @@
         "completion-evidence/gates/g5-runtime-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g5-runtime-regression.json": "33e63b4c010c90b29f49a7fc9b35164b27236787d49cca3af7c8e46508aedadf"
+        "completion-evidence/gates/g5-runtime-regression.json": "adaf2062d84bbe44c89c63232fc3c609b531539b872c97c599084bd9fb57bcbb"
       }
     },
     "R-020": {
@@ -195,7 +195,7 @@
         "completion-evidence/gates/g5-runtime-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g5-runtime-regression.json": "33e63b4c010c90b29f49a7fc9b35164b27236787d49cca3af7c8e46508aedadf"
+        "completion-evidence/gates/g5-runtime-regression.json": "adaf2062d84bbe44c89c63232fc3c609b531539b872c97c599084bd9fb57bcbb"
       }
     },
     "R-021": {
@@ -204,7 +204,7 @@
         "completion-evidence/gates/g6-dev-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g6-dev-regression.json": "0079dc5796936fcaf635ca1cde8d593e4b391a858c9e92f77ca6ed289f83677d"
+        "completion-evidence/gates/g6-dev-regression.json": "f7da0228c26bffdcb1a523a03a57c5cdc967a0999f505b87bacaa4027b44b4b6"
       }
     },
     "R-022": {
@@ -249,7 +249,7 @@
         "completion-evidence/gates/g8-control-plane-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g8-control-plane-regression.json": "2f78914fe8b3566d60ad865a0224480be39a6586a06b3bc923ab61b8b6003833"
+        "completion-evidence/gates/g8-control-plane-regression.json": "294e0ace3357655cf6ea1e72617c5c8b1f57b741f7ea60bf5005f55a6e6fb0c5"
       }
     },
     "R-027": {
@@ -258,7 +258,7 @@
         "completion-evidence/gates/g8-control-plane-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g8-control-plane-regression.json": "2f78914fe8b3566d60ad865a0224480be39a6586a06b3bc923ab61b8b6003833"
+        "completion-evidence/gates/g8-control-plane-regression.json": "294e0ace3357655cf6ea1e72617c5c8b1f57b741f7ea60bf5005f55a6e6fb0c5"
       }
     },
     "R-028": {
@@ -267,7 +267,7 @@
         "completion-evidence/gates/g8-control-plane-regression.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g8-control-plane-regression.json": "2f78914fe8b3566d60ad865a0224480be39a6586a06b3bc923ab61b8b6003833"
+        "completion-evidence/gates/g8-control-plane-regression.json": "294e0ace3357655cf6ea1e72617c5c8b1f57b741f7ea60bf5005f55a6e6fb0c5"
       }
     },
     "R-029": {
@@ -276,7 +276,7 @@
         "completion-evidence/contracts/g9-cross-repo-contracts.json"
       ],
       "sha256": {
-        "completion-evidence/contracts/g9-cross-repo-contracts.json": "2f20aadbfe186e84fe6122c8c32273554a42586dfc4627558f2984a31cba975b"
+        "completion-evidence/contracts/g9-cross-repo-contracts.json": "50440e1da7d52484f815dcd8febc04c524c4395598163794f6a1aa1cb882a2a0"
       }
     },
     "R-030": {
@@ -285,7 +285,7 @@
         "completion-evidence/migration/g10-legacy-removal.json"
       ],
       "sha256": {
-        "completion-evidence/migration/g10-legacy-removal.json": "a5e2b3303537d565d4dd05a4c6df7c07f2b64c49c8aa8cb1ad81f49eb4f89493"
+        "completion-evidence/migration/g10-legacy-removal.json": "b6d18ec9816b369064013af1c11f2f9456e43874a86ddb127f1d384d918b353e"
       }
     },
     "R-031": {
@@ -294,7 +294,7 @@
         "completion-evidence/recovery/g11-recovery-regression.json"
       ],
       "sha256": {
-        "completion-evidence/recovery/g11-recovery-regression.json": "447b43c0d9b023e107faeed409221a535a03cb81dd88f9b12e69906c7ddcf8ca"
+        "completion-evidence/recovery/g11-recovery-regression.json": "e7561bceae4c16dcca003b4bf48ce32960ad4214d6f7c419fbe3f545674adf3a"
       }
     },
     "R-032": {
@@ -303,7 +303,7 @@
         "completion-evidence/recovery/g11-recovery-regression.json"
       ],
       "sha256": {
-        "completion-evidence/recovery/g11-recovery-regression.json": "447b43c0d9b023e107faeed409221a535a03cb81dd88f9b12e69906c7ddcf8ca"
+        "completion-evidence/recovery/g11-recovery-regression.json": "e7561bceae4c16dcca003b4bf48ce32960ad4214d6f7c419fbe3f545674adf3a"
       }
     },
     "R-033": {
@@ -312,7 +312,7 @@
         "completion-evidence/recovery/g11-recovery-regression.json"
       ],
       "sha256": {
-        "completion-evidence/recovery/g11-recovery-regression.json": "447b43c0d9b023e107faeed409221a535a03cb81dd88f9b12e69906c7ddcf8ca"
+        "completion-evidence/recovery/g11-recovery-regression.json": "e7561bceae4c16dcca003b4bf48ce32960ad4214d6f7c419fbe3f545674adf3a"
       }
     },
     "R-034": {
@@ -321,7 +321,7 @@
         "completion-evidence/gates/g12-final-acceptance.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g12-final-acceptance.json": "976ec5527adf7cbce4f3d9dd19c0de509be01ff87fdc5503ff4fba1009b17498"
+        "completion-evidence/gates/g12-final-acceptance.json": "c9e1b3eedc990b60e8ff2f618b50b23f88f647afd635b7f1cddb83f6fccbf5c2"
       }
     },
     "R-035": {
@@ -330,7 +330,7 @@
         "completion-evidence/gates/g12-final-acceptance.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g12-final-acceptance.json": "976ec5527adf7cbce4f3d9dd19c0de509be01ff87fdc5503ff4fba1009b17498"
+        "completion-evidence/gates/g12-final-acceptance.json": "c9e1b3eedc990b60e8ff2f618b50b23f88f647afd635b7f1cddb83f6fccbf5c2"
       }
     },
     "R-036": {
@@ -339,7 +339,7 @@
         "completion-evidence/gates/g12-final-acceptance.json"
       ],
       "sha256": {
-        "completion-evidence/gates/g12-final-acceptance.json": "976ec5527adf7cbce4f3d9dd19c0de509be01ff87fdc5503ff4fba1009b17498"
+        "completion-evidence/gates/g12-final-acceptance.json": "c9e1b3eedc990b60e8ff2f618b50b23f88f647afd635b7f1cddb83f6fccbf5c2"
       }
     }
   }

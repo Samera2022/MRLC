@@ -32,15 +32,15 @@
       "worktrees": [
         {
           "branch": "agent/text-left",
-          "commit": "746bd5b8eeafc533ae8120473e962c0824e7c49b",
+          "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
           "module": "behavior=shared",
-          "worktree": "/tmp/mrlc-g6-nk8oygqk/text-left-worktree"
+          "worktree": "/tmp/mrlc-g6-n56l8ohb/text-left-worktree"
         },
         {
           "branch": "agent/text-right",
-          "commit": "746bd5b8eeafc533ae8120473e962c0824e7c49b",
+          "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
           "module": "behavior=shared",
-          "worktree": "/tmp/mrlc-g6-nk8oygqk/text-right-worktree"
+          "worktree": "/tmp/mrlc-g6-n56l8ohb/text-right-worktree"
         }
       ]
     },
@@ -63,11 +63,11 @@
       "status": "PASS",
       "worktrees": [
         {
-          "base_revision": "511295c1ce841759dfc7105a265a3f14e5c4fb03",
+          "base_revision": "3f17a2368244f3316dfea255036219f3c7c7ee7d",
           "branch": "agent/g6-delegate",
-          "commit": "cbdab940e19ba788c096c42630b80b30e5000c4a",
+          "commit": "de1e824162c7b3003df92abe6fcf705c323601d2",
           "review_state": "ACCEPTED",
-          "worktree": "/tmp/mrlc-g6-nk8oygqk/delegate-child"
+          "worktree": "/tmp/mrlc-g6-n56l8ohb/delegate-child"
         }
       ]
     },
@@ -104,15 +104,15 @@
       "worktrees": [
         {
           "branch": "agent/sem-left",
-          "commit": "746bd5b8eeafc533ae8120473e962c0824e7c49b",
+          "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
           "module": "behavior=fast",
-          "worktree": "/tmp/mrlc-g6-nk8oygqk/sem-left-worktree"
+          "worktree": "/tmp/mrlc-g6-n56l8ohb/sem-left-worktree"
         },
         {
           "branch": "agent/sem-right",
-          "commit": "746bd5b8eeafc533ae8120473e962c0824e7c49b",
+          "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
           "module": "behavior=safe",
-          "worktree": "/tmp/mrlc-g6-nk8oygqk/sem-right-worktree"
+          "worktree": "/tmp/mrlc-g6-n56l8ohb/sem-right-worktree"
         }
       ]
     },

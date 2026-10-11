@@ -11,7 +11,7 @@
       "finish_reason": "stop",
       "invocation_id": "inv-fast",
       "model": "deepseek-v4.1-flash",
-      "provider_request_id": "cmb-52eeff09c57011f1a2d862838611c97b",
+      "provider_request_id": "cmb-6ed31106c58711f1ab820ab7ca62b1b1",
       "usage_input": 10,
       "usage_output": 5,
       "usage_total": 15
@@ -28,16 +28,16 @@
       "finish_reason": "stop",
       "invocation_id": "inv-consult",
       "model": "deepseek-v4.1-flash",
-      "provider_request_id": "cmb-54f0c0a9c57011f1a29fa2c4e3c4adda",
+      "provider_request_id": "cmb-707585bbc58711f1ad6daea56bc02289",
       "usage_input": 10,
       "usage_output": 4,
       "usage_total": 14
     },
     "frontier_delegate": {
-      "child_session_id": "ses_85e5da7e190546739127c867826f182d",
+      "child_session_id": "ses_613afb1f669a4e81818001d3f0d255dd",
       "model": "deepseek-v4.1-flash",
       "provider_content": "DELEGATE_RESULT_OK",
-      "provider_request_id": "cmb-575dba2bc57011f1ae4422dd4a9ae3a2",
+      "provider_request_id": "cmb-7271090bc58711f1b7716e9d7f534a74",
       "return_contract": "artifact,tests,risks",
       "review_state": "ACCEPTED",
       "task_owner_session_id": "ses-owner",
@@ -48,19 +48,19 @@
       "finish_reason": "stop",
       "invocation_id": "inv-local-176b",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-2568a7447cf8434a9dd92e2e",
+      "provider_request_id": "chatcmpl-c93061e6c5f947f8b9c018fc",
       "usage_input": 62,
-      "usage_output": 48,
-      "usage_total": 110
+      "usage_output": 47,
+      "usage_total": 109
     },
     "local_stream": {
       "content": "STRATA_STREAM_OK",
       "finish_reason": "stop",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-6e0bb5fd04d0492c904eeb64",
+      "provider_request_id": "chatcmpl-5da6206f2b354d49b6122715",
       "usage_input": 58,
-      "usage_output": 36,
-      "usage_total": 94
+      "usage_output": 35,
+      "usage_total": 93
     },
     "strata_health": {
       "api_key": true,
@@ -106,7 +106,7 @@
           "finish_reason": "stop",
           "measured": true,
           "observed": "STRATA_176B_OK",
-          "usage_total": 110
+          "usage_total": 109
         },
         "local_stream": {
           "exact": true,
@@ -114,7 +114,7 @@
           "finish_reason": "stop",
           "measured": true,
           "observed": "STRATA_STREAM_OK",
-          "usage_total": 94
+          "usage_total": 93
         }
       },
       "checks": {
@@ -143,7 +143,7 @@
   },
   "gate": "PASS",
   "gate_id": "G3",
-  "generated_at": "2026-10-11T12:36:17.881734+00:00",
+  "generated_at": "2026-10-11T15:21:43.033628+00:00",
   "requirements": [
     "R-007",
     "R-008",
@@ -169,5 +169,5 @@
       "selected": "qwen3.8-flash-next-iq3_s"
     }
   },
-  "source_commit": "978b27d4e8f723af84e0f649c63b9d24891fdc6a"
+  "source_commit": "28689af93fd222e9b9d33a62b10d9bcb44f79e21"
 }

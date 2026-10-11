@@ -2,52 +2,52 @@
   "crash_point_evidence": {
     "after_business_outbox_commit": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-      "result": "1 passed in 0.30s",
+      "result": "1 passed in 0.21s",
       "status": "PASS"
     },
     "after_inbox_before_ack": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-      "result": "1 passed in 0.43s",
+      "result": "1 passed in 0.21s",
       "status": "PASS"
     },
     "after_publish_before_marker": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_publish_before_mark_is_redelivered_without_duplicate_effect",
-      "result": "1 passed in 0.31s",
+      "result": "1 passed in 0.14s",
       "status": "PASS"
     },
     "before_business_write": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-      "result": "1 passed in 0.30s",
+      "result": "1 passed in 0.21s",
       "status": "PASS"
     },
     "before_inbox_commit": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-      "result": "1 passed in 0.38s",
+      "result": "1 passed in 0.21s",
       "status": "PASS"
     },
     "git_commit_before_change_record": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_git_commit_before_change_record_can_be_reconciled",
-      "result": "1 passed in 0.23s",
+      "result": "1 passed in 0.18s",
       "status": "PASS"
     },
     "migration_mid_batch": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_migration_batch_crash_rolls_back",
-      "result": "1 passed in 0.11s",
+      "result": "1 passed in 0.10s",
       "status": "PASS"
     },
     "provider_after_accept_before_token": {
       "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-      "result": "1 passed in 0.10s",
+      "result": "1 passed in 0.04s",
       "status": "PASS"
     },
     "return_package_persistence_boundary": {
       "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py::test_runtime_crash_reconciles_completed_managed_worker",
-      "result": "2 passed in 1.08s",
+      "result": "2 passed in 1.07s",
       "status": "PASS"
     },
     "snapshot_mid_write": {
       "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_corrupt_backup_restore_rejects_partial_destination",
-      "result": "1 passed in 0.11s",
+      "result": "1 passed in 0.07s",
       "status": "PASS"
     },
     "streaming_mid_response": {
@@ -84,7 +84,7 @@
   "recorded_at": "2026-10-07",
   "regression": {
     "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py tests/chaos/test_scheduler_crash_matrix.py tests/recovery/test_worker_crash_reattach.py tests/recovery/test_backup_restore.py tests/recovery/test_snapshot_restore_verification.py tests/test_model_gateway_unknown.py tests/contract/providers/test_openai_compatible_provider.py tests/test_cutover.py tests/chaos/test_soak_runner.py",
-    "result": "25 passed in 6.26s",
+    "result": "26 passed in 5.24s",
     "status": "PASS"
   },
   "remaining": [],
@@ -97,65 +97,71 @@
     "new_instance": true,
     "replay_equal": true,
     "rpo_seconds": 0.0,
-    "rto_seconds": 0.00276
+    "rto_seconds": 0.001279
   },
   "runbooks": {
     "count": 14,
     "drilled": 14
   },
   "soak": {
-    "duration_seconds": 1800.0061483669997,
-    "end_memory_bytes": 744,
+    "duration_seconds": 1800.2550279309944,
+    "end_memory_bytes": 1517976,
     "errors": 0,
-    "iterations": 177641,
-    "peak_memory_bytes": 776,
+    "iterations": 4338,
+    "peak_memory_bytes": 5797791,
     "qualification": "FULL_SOAK",
     "samples": [
       {
-        "current_memory_bytes": 0,
-        "elapsed_seconds": 0.010122812003828585,
+        "current_memory_bytes": 9686,
+        "elapsed_seconds": 0.057168989995261654,
         "errors": 0,
         "iterations": 1,
-        "peak_memory_bytes": 48
+        "peak_memory_bytes": 28931
       },
       {
-        "current_memory_bytes": 136,
-        "elapsed_seconds": 360.0158794290037,
+        "current_memory_bytes": 756822,
+        "elapsed_seconds": 360.4086233220005,
         "errors": 0,
-        "iterations": 35527,
-        "peak_memory_bytes": 168
+        "iterations": 1908,
+        "peak_memory_bytes": 2524477
       },
       {
-        "current_memory_bytes": 240,
-        "elapsed_seconds": 720.0178127090039,
+        "current_memory_bytes": 992602,
+        "elapsed_seconds": 720.6193346289947,
         "errors": 0,
-        "iterations": 71056,
-        "peak_memory_bytes": 272
+        "iterations": 2706,
+        "peak_memory_bytes": 3640424
       },
       {
-        "current_memory_bytes": 376,
-        "elapsed_seconds": 1080.0178703660058,
+        "current_memory_bytes": 1228788,
+        "elapsed_seconds": 1081.0117303400039,
         "errors": 0,
-        "iterations": 106586,
-        "peak_memory_bytes": 408
+        "iterations": 3334,
+        "peak_memory_bytes": 4578599
       },
       {
-        "current_memory_bytes": 544,
-        "elapsed_seconds": 1440.0202405040036,
+        "current_memory_bytes": 1381194,
+        "elapsed_seconds": 1441.0641364790063,
         "errors": 0,
-        "iterations": 142116,
-        "peak_memory_bytes": 576
+        "iterations": 3878,
+        "peak_memory_bytes": 5036869
       },
       {
-        "current_memory_bytes": 744,
-        "elapsed_seconds": 1800.0061079279985,
+        "current_memory_bytes": 1517976,
+        "elapsed_seconds": 1800.2550072669983,
         "errors": 0,
-        "iterations": 177641,
-        "peak_memory_bytes": 776
+        "iterations": 4338,
+        "peak_memory_bytes": 5797791
       }
     ],
     "start_memory_bytes": 0,
-    "unbounded_growth": false
+    "unbounded_growth": false,
+    "workload": {
+      "business_writes": 17352,
+      "events_appended": 26028,
+      "iterations": 4338,
+      "scheduler_cycles": 4338
+    }
   },
   "summary": "Recovery regression, crash matrix, new-instance restore, reconnect and runbook evidence are aggregated. A run shorter than 30 minutes is only a precheck and cannot close G11.",
   "validation": {
