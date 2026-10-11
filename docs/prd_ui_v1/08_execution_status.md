@@ -51,6 +51,8 @@
 - 2026-10-10 Child 取消：`cancel_child` 对运行中 Child 返回 `CANCEL_REQUESTED` 并终止进程组，执行器确认 `CANCELLED`/`UNKNOWN` 后才显示终态（DEC-0158）。
 - 2026-10-10 A2CM 候选 Primary 审查：Web/TUI 支持 PROMOTE/REJECT/DEFER，记录 Policy 版本、反证、不确定性（DEC-0154）。
 - 2026-10-10 用量账本：群聊与 Frontier CONSULT 的每次网关调用都写入 `gateway_invocations`（成功为真实 token，失败/中断为 `UNKNOWN`），控制台“预算与用量”视图有统一数据源（ISS-0148 RESOLVED，DEC-0150）。
+- 2026-10-11 G3 验收真实性：`verify_provider` 恢复精确 token 断言并把观测内容写入证据；`MRLC_VERIFY_MODEL_BINDING` 允许显式绑定可靠路由，默认仍 `router-managed`。现场实测 `router-managed` 当前全局路由（第三方 `kedaya.ai` 中继）在 `temperature=0` 下 12/12 截断，属外部上游缺陷，见 ISS-0167、DEC-0168。
+- 2026-10-11 部署态进程落后：`mrlc-console.service` 运行进程早于网关目录/管理页/证据链提交，部署态 `/api/resources` 仍返回 `gateway=null`；新代码经同工作区临时实例（`gateway.status=ONLINE`、17 个模型）与真实 Chromium（7 passed）验证通过，部署态需 root 重启，见 ISS-0168、DEC-0169。
 
 ## 历史与外部条件
 
