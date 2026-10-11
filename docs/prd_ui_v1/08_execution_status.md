@@ -4,13 +4,13 @@
 
 ## 当前结论
 
-- Overall：IN_PROGRESS；本轮补上 Strata 原生遥测适配和 CCR 群聊路由，但不代表 UI-025–028 或 UI-G4/G5 全部验收通过。
+- Overall：UI-G0–UI-G4 本地验收 PASS；UI-G5 仅剩外部设备条件（`ISS-0138` `BLOCKED_EXTERNAL`）。
 - UI-G0：PASS（分册、来源审计、设计/字段映射已落盘）。
 - UI-G1：PASS（认证、项目隔离、快照/游标、CAS、幂等、审计与重连合同测试通过）。
-- UI-G2：本地自动化 PASS（电脑/手机 Web 仿真、真实 PTY、resize、中文、无色和退出恢复；新增 Chromium 回归通过快捷导航、项目总览资源、Debug 检查器和手机资源展开）。物理设备仍未验。
+- UI-G2：本地自动化 PASS（电脑/手机 Web 仿真、真实 PTY、resize、中文、无色和退出恢复；真实 Chromium 回归覆盖快捷导航、两级导航分组展开、精确名定位、项目总览资源、Debug 检查器、手机资源展开与新增可访问性断言）。物理设备仍未验。
 - UI-G3：PASS（项目/任务/Session/优先级/Issue/Review/高风险授权的真实事务命令与权限拒绝测试通过）。
 - UI-G4：本地自动化 PASS（证据齐备）。Frontier CONSULT/DELEGATE（Codex 与 DSH Child、硬预算网关计量器、Parent Review 合并）、A2CM 候选审查、只读证据链、网关与 Strata 双源资源、两个不同角色（`dev.pm`/`dev.engineer`）的真实群聊回复及 Session/Task/usage 追溯、真实 Chromium E2E 均已通过。未验证：systemd 部署态与物理设备仍属外部条件，见 UI-G5。
-- UI-G5：仍未通过（真实手机、屏幕阅读器和 G4 领域链路尚未具备验收条件）。
+- UI-G5：本地可完成部分全部通过（真实 Chromium 业务链路、桌面/移动仿真、真实 PTY）；**唯一未满足要素是外部物理设备**——物理手机浏览器与屏幕阅读器。该外部条件已按 `BLOCKED_EXTERNAL`（hard）记录为 `ISS-0138`，不伪造 PASS。
 
 ## 本轮已实现
 
@@ -55,6 +55,12 @@
 - 2026-10-11 部署态进程落后：`mrlc-console.service` 运行进程早于网关目录/管理页/证据链提交，部署态 `/api/resources` 仍返回 `gateway=null`；新代码经同工作区临时实例（`gateway.status=ONLINE`、17 个模型）与真实 Chromium（7 passed）验证通过，部署态需 root 重启，见 ISS-0168、DEC-0169。
 
 - 2026-10-11 群聊读法与导航（ISS-0173 / DEC-0173）：群聊改为“一轮 = 一条用户请求 + 系统同步 + 一条角色回复气泡”，展示层按 `turn_id` 折叠，角色气泡正文只取 `reply`，不再把用户 `content` 重复渲染；分派与委派进展是独立系统行并回帖到发起它的那一轮。交织对话按 `turn_complete`/`conversation_turns.phase` 判定可切割，先完整显示先开始的 turn，后一个 turn 延后并按原时间顺序补齐，所有行恰好渲染一次。左栏导航两级化：4 个置顶常驻项 + 4 个可折叠分组（一次只开一组、当前分组不可关闭）、项目上下文二级子导航，折叠状态只存 `localStorage`；投影新增 `messages[].turn_phase`。验证：`tests/e2e/orderTimeline.cjs`（块与委派断言）、`tests/e2e/consoleRows.cjs`（真实 `snapshot` 渲染行模型）、根测试 `373 passed, 1 skipped`、真实 Chromium 临时实例群聊 2 行且页面无 JS 错误（证据 `completion-evidence/e2e/ui/chat-timeline-20261011.json` 与两张截图）。未验证：systemd 部署态需 root 重启才加载本轮前端改动。
+
+- 2026-10-11 产品线 Gate 据实重跑（DEC-0174）：`scripts/mrlc acceptance dev` 在真实 Git 隔离 Worktree 上跑全 13 场景并报 PASS（`frontier_delegate_worktree`、`async_text_conflict`、`semantic_conflict` 现要求真实 `commit`+`worktree` 产物，否则判 FAIL）；`acceptance a2cm` 带真实 Strata 多轮回忆与 Primary 提升 trace（`qwen3.8-flash-next-iq3_s`，`ACK`/`ORCHID-742`、`usage_total=266`、`PROMOTED`）；`acceptance control-plane` 聚合两条产品线并报 PASS。`verify_completion --refresh` 先按依赖顺序重导出全部 Gate 再重算 manifest sha256，消除 2026-10-08 的旧哈希；G11 为真实 1800 秒 `FULL_SOAK`。最终 `verify-completion` 报 `COMPLETE`（G0–G12 PASS）。
+
+- 2026-10-11 左栏分组与可访问性（ISS-0175 / DEC-0176）：修复“分组标题点了没反应”——根因是默认视图 `projects` 属 `工作区`，`renderNavigation` 让“当前分区所在分组”无条件压过用户选择。现仅项目作用域分区（`项目工作`/`项目认知`）强制可达，用户显式选择优先（`requiredNavGroup()`/`effectiveNavGroup()`）。置顶控件从行按钮内移出为同级按钮（`.nav-group-row`），消除非法嵌套按钮对可访问名的污染。`#connection`/`#sync-time` 增补 `role="status"` 与 `aria-live="polite"`。验证：真实 Chromium 全流程通过（含新断言“图标按钮必有可访问名”）、`tests/e2e`+`tests/ui` 共 `10 passed`、根测试 `378 passed, 1 skipped`。
+
+- 2026-10-11 G11 Soak 真实负载（ISS-0174 / DEC-0175）：G11 的 30 分钟 Soak 原为 `time.sleep` 空转，现改为 `InfraSoakWorkload` 真实经过 `create_project/session/task → transition_task ×3 → enqueue → dispatch(真实 Slot) → finish`，证据新增 `workload` 计数（`business_writes`/`events_appended`/`scheduler_cycles`），`validate_recovery_gate` 要求三项均为正，虚载 Soak 判 FAIL。根测试 `378 passed, 1 skipped`。
 
 ## 历史与外部条件
 
