@@ -1,7 +1,7 @@
 {
   "commands": {
     "a2cm": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-e5obsnfb/control.sqlite3 acceptance a2cm",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-rylb_jo0/control.sqlite3 acceptance a2cm",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g7-a2cm-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -17,7 +17,7 @@
       "status": "PASS"
     },
     "control_plane": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-e5obsnfb/control.sqlite3 acceptance control-plane",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-rylb_jo0/control.sqlite3 acceptance control-plane",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g8-control-plane-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -33,7 +33,7 @@
       "status": "PASS"
     },
     "dev": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-e5obsnfb/control.sqlite3 acceptance dev",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-rylb_jo0/control.sqlite3 acceptance dev",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g6-dev-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -57,7 +57,7 @@
         "........................................................................ [ 75%]",
         "........................................................................ [ 94%]",
         ".....................                                                    [100%]",
-        "380 passed, 1 skipped in 108.93s (0:01:48)"
+        "380 passed, 1 skipped in 98.03s (0:01:38)"
       ],
       "returncode": 0,
       "status": "PASS"
@@ -95,19 +95,19 @@
         "checks": {
           "a2cm_generic_write_guard": {
             "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-            "result": "8 passed in 2.32s",
+            "result": "8 passed in 2.21s",
             "status": "PASS"
           },
           "ccr_history_write_guard": {
             "compile": {
               "command": "node build/test.mjs core --scope unit",
-              "result": "\u26a1 Done in 598ms",
+              "result": "\u26a1 Done in 672ms",
               "status": "PASS"
             },
             "status": "PASS",
             "test": {
               "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-              "result": "# duration_ms 108.399905",
+              "result": "# duration_ms 112.885168",
               "status": "PASS"
             }
           },
@@ -124,7 +124,7 @@
           },
           "root_worker_contracts": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-            "result": "34 passed in 2.00s",
+            "result": "34 passed in 1.95s",
             "status": "PASS"
           }
         },
@@ -339,7 +339,7 @@
           "finish_reason": "stop",
           "invocation_id": "inv-fast",
           "model": "deepseek-v4.1-flash",
-          "provider_request_id": "cmb-09508ba1c57a11f1bde87e1b16d4bee7",
+          "provider_request_id": "cmb-6ed31106c58711f1ab820ab7ca62b1b1",
           "usage_input": 10,
           "usage_output": 5,
           "usage_total": 15
@@ -356,16 +356,16 @@
           "finish_reason": "stop",
           "invocation_id": "inv-consult",
           "model": "deepseek-v4.1-flash",
-          "provider_request_id": "cmb-0b45f600c57a11f1adf796a7bff449a1",
+          "provider_request_id": "cmb-707585bbc58711f1ad6daea56bc02289",
           "usage_input": 10,
           "usage_output": 4,
           "usage_total": 14
         },
         "frontier_delegate": {
-          "child_session_id": "ses_c9c88e9ab9cf4762b87c03f64b679425",
+          "child_session_id": "ses_613afb1f669a4e81818001d3f0d255dd",
           "model": "deepseek-v4.1-flash",
           "provider_content": "DELEGATE_RESULT_OK",
-          "provider_request_id": "cmb-0e60706bc57a11f1b4ffce95de160261",
+          "provider_request_id": "cmb-7271090bc58711f1b7716e9d7f534a74",
           "return_contract": "artifact,tests,risks",
           "review_state": "ACCEPTED",
           "task_owner_session_id": "ses-owner",
@@ -376,16 +376,16 @@
           "finish_reason": "stop",
           "invocation_id": "inv-local-176b",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-fe92f17267484a5bbdc59cca",
+          "provider_request_id": "chatcmpl-c93061e6c5f947f8b9c018fc",
           "usage_input": 62,
-          "usage_output": 48,
-          "usage_total": 110
+          "usage_output": 47,
+          "usage_total": 109
         },
         "local_stream": {
           "content": "STRATA_STREAM_OK",
           "finish_reason": "stop",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-f0df7a9ace4241b797f5ed67",
+          "provider_request_id": "chatcmpl-5da6206f2b354d49b6122715",
           "usage_input": 58,
           "usage_output": 35,
           "usage_total": 93
@@ -434,7 +434,7 @@
               "finish_reason": "stop",
               "measured": true,
               "observed": "STRATA_176B_OK",
-              "usage_total": 110
+              "usage_total": 109
             },
             "local_stream": {
               "exact": true,
@@ -471,7 +471,7 @@
       },
       "gate": "PASS",
       "gate_id": "G3",
-      "generated_at": "2026-10-11T13:45:51.113734+00:00",
+      "generated_at": "2026-10-11T15:21:43.033628+00:00",
       "requirements": [
         "R-007",
         "R-008",
@@ -497,7 +497,7 @@
           "selected": "qwen3.8-flash-next-iq3_s"
         }
       },
-      "source_commit": "3316c082215cb873174f669311324359e2fdfd4f"
+      "source_commit": "28689af93fd222e9b9d33a62b10d9bcb44f79e21"
     },
     "g6": {
       "entrypoint": "scripts/mrlc acceptance dev",
@@ -533,15 +533,15 @@
           "worktrees": [
             {
               "branch": "agent/text-left",
-              "commit": "dd00aeace9f35892522fff6fb279caf94e5d17e3",
+              "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
               "module": "behavior=shared",
-              "worktree": "/tmp/mrlc-g6-wzflpui7/text-left-worktree"
+              "worktree": "/tmp/mrlc-g6-n56l8ohb/text-left-worktree"
             },
             {
               "branch": "agent/text-right",
-              "commit": "dd00aeace9f35892522fff6fb279caf94e5d17e3",
+              "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
               "module": "behavior=shared",
-              "worktree": "/tmp/mrlc-g6-wzflpui7/text-right-worktree"
+              "worktree": "/tmp/mrlc-g6-n56l8ohb/text-right-worktree"
             }
           ]
         },
@@ -564,11 +564,11 @@
           "status": "PASS",
           "worktrees": [
             {
-              "base_revision": "8cbe2639598ed9726b118116e2ce5883d4d47a82",
+              "base_revision": "3f17a2368244f3316dfea255036219f3c7c7ee7d",
               "branch": "agent/g6-delegate",
-              "commit": "5d2c07574427dee7a6daf484d653bed3a470f4a1",
+              "commit": "de1e824162c7b3003df92abe6fcf705c323601d2",
               "review_state": "ACCEPTED",
-              "worktree": "/tmp/mrlc-g6-wzflpui7/delegate-child"
+              "worktree": "/tmp/mrlc-g6-n56l8ohb/delegate-child"
             }
           ]
         },
@@ -605,15 +605,15 @@
           "worktrees": [
             {
               "branch": "agent/sem-left",
-              "commit": "dd00aeace9f35892522fff6fb279caf94e5d17e3",
+              "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
               "module": "behavior=fast",
-              "worktree": "/tmp/mrlc-g6-wzflpui7/sem-left-worktree"
+              "worktree": "/tmp/mrlc-g6-n56l8ohb/sem-left-worktree"
             },
             {
               "branch": "agent/sem-right",
-              "commit": "dd00aeace9f35892522fff6fb279caf94e5d17e3",
+              "commit": "3be904d3a97a7b0ec013db4e14f7610351e95e88",
               "module": "behavior=safe",
-              "worktree": "/tmp/mrlc-g6-wzflpui7/sem-right-worktree"
+              "worktree": "/tmp/mrlc-g6-n56l8ohb/sem-right-worktree"
             }
           ]
         },
@@ -768,7 +768,7 @@
     "g8": {
       "control_plane_tests": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py",
-        "result": "11 passed in 2.09s",
+        "result": "11 passed in 2.10s",
         "status": "PASS"
       },
       "entrypoint": "scripts/mrlc acceptance control-plane",
@@ -808,7 +808,7 @@
         "artifact-store-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_artifact_reference_protects_gc",
-            "result": "1 passed in 0.06s",
+            "result": "1 passed in 0.07s",
             "status": "PASS"
           },
           "drilled": true,
@@ -819,7 +819,7 @@
         "budget-misconfiguration": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_model_gateway_rejects_hard_budget_before_invocation",
-            "result": "1 passed in 0.05s",
+            "result": "1 passed in 0.04s",
             "status": "PASS"
           },
           "drilled": true,
@@ -841,7 +841,7 @@
         "event-publisher-stopped": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_consistency.py::test_outbox_claim_and_publish_are_recoverable",
-            "result": "1 passed in 0.07s",
+            "result": "1 passed in 0.14s",
             "status": "PASS"
           },
           "drilled": true,
@@ -874,7 +874,7 @@
         "migration-rollback": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_infra_foundation.py::test_event_store_reads_legacy_schema_and_migrates_new_columns",
-            "result": "1 passed in 0.10s",
+            "result": "1 passed in 0.07s",
             "status": "PASS"
           },
           "drilled": true,
@@ -885,7 +885,7 @@
         "provider-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/contract/providers/test_openai_compatible_provider.py",
-            "result": "5 passed in 2.80s",
+            "result": "5 passed in 2.82s",
             "status": "PASS"
           },
           "drilled": true,
@@ -918,7 +918,7 @@
         "secret-rotation": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_secret_redaction.py tests/test_extraction_contracts.py::test_mcp_resolution_enforces_role_and_project_acl",
-            "result": "2 passed in 0.14s",
+            "result": "2 passed in 0.10s",
             "status": "PASS"
           },
           "drilled": true,
@@ -940,7 +940,7 @@
         "worker-orphan": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py",
-            "result": "6 passed in 1.30s",
+            "result": "6 passed in 1.25s",
             "status": "PASS"
           },
           "drilled": true,
@@ -951,7 +951,7 @@
         "worktree-branch-cleanup": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_code_coordination.py",
-            "result": "6 passed in 0.05s",
+            "result": "6 passed in 0.04s",
             "status": "PASS"
           },
           "drilled": true,
@@ -971,7 +971,7 @@
         "payload": {
           "core": "http://127.0.0.1:3457",
           "status": "running",
-          "timestamp": "2026-10-11T15:19:29.280Z"
+          "timestamp": "2026-10-11T15:27:34.590Z"
         },
         "status": "PASS",
         "url": "http://127.0.0.1:3456/health"
@@ -1125,7 +1125,7 @@
           "status": "ok"
         },
         "status": "PASS",
-        "url": "http://127.0.0.1:43089"
+        "url": "http://127.0.0.1:41173"
       },
       "strata": {
         "payload": {
@@ -1143,10 +1143,8 @@
     },
     "temporary_database": true
   },
-  "failures": [
-    "dirty component: mrlc"
-  ],
-  "gate": "G12-IN_PROGRESS",
+  "failures": [],
+  "gate": "PASS",
   "gate_id": "G12",
   "recorded_at": "2026-10-11",
   "requirements": [
@@ -1161,7 +1159,7 @@
     "secret_findings": [],
     "status": "PASS"
   },
-  "summary": "Final acceptance remains incomplete.",
+  "summary": "Final acceptance used real Infra, CCR, Strata, Codex, DSH, and A2CM paths without critical mocks.",
   "versions": {
     "components": {
       "a2cm": {
@@ -1190,12 +1188,12 @@
       },
       "mrlc": {
         "branch": "feat/epic-0-infra-foundation",
-        "commit": "28689af93fd222e9b9d33a62b10d9bcb44f79e21",
-        "dirty": true,
+        "commit": "64c5228dbdb6b3f72d85ffb34e8a1c336ddc1705",
+        "dirty": false,
         "path": "."
       }
     },
-    "generated_at": "2026-10-11T15:22:18.166923+00:00",
+    "generated_at": "2026-10-11T15:30:12.910005+00:00",
     "platform": "Linux x86_64",
     "python": "3.12.3"
   }

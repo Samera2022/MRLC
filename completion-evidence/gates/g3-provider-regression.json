@@ -11,14 +11,14 @@
       "finish_reason": "stop",
       "invocation_id": "inv-fast",
       "model": "deepseek-v4.1-flash",
-      "provider_request_id": "cmb-6ed31106c58711f1ab820ab7ca62b1b1",
+      "provider_request_id": "cmb-87aa7175c58811f1bd6172094b4dec89",
       "usage_input": 10,
       "usage_output": 5,
       "usage_total": 15
     },
     "faults": {
       "client_disconnect_cancelled": true,
-      "contract_result": "5 passed in 2.82s",
+      "contract_result": "5 passed in 2.80s",
       "disconnect_result": "1 test passed",
       "rate_limited": true,
       "timeout_classified": true
@@ -28,16 +28,16 @@
       "finish_reason": "stop",
       "invocation_id": "inv-consult",
       "model": "deepseek-v4.1-flash",
-      "provider_request_id": "cmb-707585bbc58711f1ad6daea56bc02289",
+      "provider_request_id": "cmb-89e5dc37c58811f1aa1e627838cd07e9",
       "usage_input": 10,
       "usage_output": 4,
       "usage_total": 14
     },
     "frontier_delegate": {
-      "child_session_id": "ses_613afb1f669a4e81818001d3f0d255dd",
+      "child_session_id": "ses_3c2c33cc600f426b9c25c794fa2eb633",
       "model": "deepseek-v4.1-flash",
       "provider_content": "DELEGATE_RESULT_OK",
-      "provider_request_id": "cmb-7271090bc58711f1b7716e9d7f534a74",
+      "provider_request_id": "cmb-8cdc417fc58811f1918632f43e3133e4",
       "return_contract": "artifact,tests,risks",
       "review_state": "ACCEPTED",
       "task_owner_session_id": "ses-owner",
@@ -48,7 +48,7 @@
       "finish_reason": "stop",
       "invocation_id": "inv-local-176b",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-c93061e6c5f947f8b9c018fc",
+      "provider_request_id": "chatcmpl-4cb214dbabde4fa28376f1d1",
       "usage_input": 62,
       "usage_output": 47,
       "usage_total": 109
@@ -57,7 +57,7 @@
       "content": "STRATA_STREAM_OK",
       "finish_reason": "stop",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-5da6206f2b354d49b6122715",
+      "provider_request_id": "chatcmpl-bad1849653e345c39c905cde",
       "usage_input": 58,
       "usage_output": 35,
       "usage_total": 93
@@ -143,7 +143,7 @@
   },
   "gate": "PASS",
   "gate_id": "G3",
-  "generated_at": "2026-10-11T15:21:43.033628+00:00",
+  "generated_at": "2026-10-11T15:29:35.558213+00:00",
   "requirements": [
     "R-007",
     "R-008",
@@ -169,5 +169,5 @@
       "selected": "qwen3.8-flash-next-iq3_s"
     }
   },
-  "source_commit": "28689af93fd222e9b9d33a62b10d9bcb44f79e21"
+  "source_commit": "64c5228dbdb6b3f72d85ffb34e8a1c336ddc1705"
 }
