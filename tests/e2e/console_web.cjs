@@ -31,7 +31,27 @@ const path = require('node:path');
   assert.equal(await page.locator('#page-title').textContent(), '总览');
   assert.match(await page.locator('#content').textContent(), /需要你处理/);
   assert.match(await page.locator('#content').textContent(), /Strata 后端/);
-  await page.locator('#navigation').getByRole('button', {name: '任务', exact: true}).click();
+  await page.locator('#navigation').getByRole('button', {name: '项目角色', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#page-title').textContent === '项目角色');
+  assert.match(await page.locator('#content').textContent(), /dev\.pm/);
+  assert.match(await page.locator('#content').textContent(), /继承 Profile/);
+  await page.getByRole('button', {name: '新增自定义角色', exact: true}).click();
+  await page.locator('#role-field-role_id').fill('dev.qa');
+  await page.locator('#role-field-module').fill('质量验证');
+  await page.locator('#role-field-responsibility').fill('设计验收用例与 regression 覆盖度');
+  await page.locator('#role-field-keywords').fill('regression, 覆盖度');
+  await page.locator('#role-field-rationale').fill('浏览器验收新增角色');
+  await page.locator('.role-editor button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#content').textContent.includes('dev.qa'));
+  assert.match(await page.locator('#content').textContent(), /项目自定义/);
+  await page.getByRole('button', {name: '编辑', exact: true}).first().click();
+  await page.locator('#role-field-rationale').fill('浏览器验收覆盖角色职责');
+  await page.locator('.role-editor button[type=submit]').click();
+  await page.waitForFunction(() => !document.querySelector('.role-editor'));
+  await page.getByRole('button', {name: '授权配置角色', exact: true}).first().click();
+  await page.waitForFunction(() => document.querySelector('#content').textContent.includes('role.configure'));
+  assert.match(await page.locator('#content').textContent(), /授权/);
+  await page.getByRole('button', {name: '任务', exact: true}).click();
   await page.getByRole('button', {name: '新建任务', exact: true}).click();
   await page.locator('#editor-input').fill('验证三端状态与真实持久化');
   await page.locator('#submit-editor').click();
@@ -163,7 +183,7 @@ const path = require('node:path');
   assert.deepEqual(errors, []);
   fs.writeFileSync(path.join(evidence, 'browser-report.json'), JSON.stringify({
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
-    checks:['login','create-project','create-task','structured-details','debug-mode','command-palette','overview-actions',
+    checks:['login','create-project','project-roles','role-grant','create-task','structured-details','debug-mode','command-palette','overview-actions',
       'desktop-resources','mobile-resource-disclosure','responsive-overflow','offline-resync',
       'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','no-page-errors'],
     not_verified:['physical mobile device','screen reader'],

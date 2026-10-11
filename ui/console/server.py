@@ -307,7 +307,7 @@ def main():
             json.dump({secrets.token_urlsafe(32): {
                 "actor_id": "local-owner", "projects": ["*"],
                 "authority": ["project.create", "task.create", "bank.decide", "conversation.send",
-                              "frontier.consult"]}}, file)
+                              "frontier.consult", "role.configure", "role.grant"]}}, file)
     identities = json.loads(path.read_text())
     if not identities or any(not isinstance(k, str) or len(k) < 8 or not isinstance(v, dict)
                              or not isinstance(v.get("actor_id"), str)

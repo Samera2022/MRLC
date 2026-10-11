@@ -12,6 +12,7 @@ from infra.audit.redaction import redact_value
 from infra.delegation_store import DelegationStore
 from infra.evented_infra import EventedInfra
 from infra.evidence_graph import evidence_chains
+from infra.roles import load_profile, role_catalogue
 
 TASK_STATE_LABELS = {"CREATED": "待规划", "RUNNABLE": "就绪", "RUNNING": "执行中",
                      "BLOCKED": "阻塞", "COMPLETED": "执行完成", "FAILED": "失败"}
@@ -244,6 +245,25 @@ class ConsoleModel:
                                     else "[PRIVATE]" for key, value in event["payload"].items()}
         return events
 
+    @staticmethod
+    def _role_catalogue(connection, project_id):
+        """Project roles a client may see: Profile baseline plus this project's overrides.
+
+        Kept read-only; role edits go through the `configure_role` command so permissions,
+        audit, idempotency, and CAS stay on the one Infra write path.
+        """
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                  "AND name='conversation_role_overrides'").fetchone():
+            return []
+        overrides = list(connection.execute(
+            "SELECT * FROM conversation_role_overrides WHERE project_id=? ORDER BY role_id", (project_id,)))
+        grants = (list(connection.execute(
+            "SELECT * FROM conversation_role_grants WHERE project_id=? ORDER BY role_id,authority",
+            (project_id,))) if connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_role_grants'").fetchone()
+            else [])
+        return role_catalogue(load_profile(), overrides, grants)
+
     def _command_capabilities(self, overrides: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
         base = {
             "create_backup": {"available": True, "risk": "R3", "scope": "workspace"},
@@ -255,6 +275,8 @@ class ConsoleModel:
             "start_a2cm": {"available": False, "reason": "domain execution binding not configured"},
             "review_candidate": {"available": True, "risk": "R2", "scope": "project",
                                  "requires": "bound active A2CM Primary session"},
+            "configure_role": {"available": True, "risk": "R2", "scope": "project"},
+            "grant_role": {"available": True, "risk": "R2", "scope": "project"},
         }
         return base | (overrides or {})
 
@@ -315,6 +337,7 @@ class ConsoleModel:
             for session in result["sessions"]:
                 session["slot_state"] = result["scheduler"]["sessions"].get(
                     session["session_id"], {}).get("slot_state", "NONE")
+            result["role_catalogue"] = self._role_catalogue(connection, project_id)
             result["cursor"] = connection.execute(
                 "SELECT COALESCE(MAX(sequence),0) FROM events WHERE project_id=?", (project_id,)
             ).fetchone()[0]

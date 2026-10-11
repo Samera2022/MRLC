@@ -13,6 +13,8 @@ from infra.identity import new_id
 from infra.conversation_store import ConversationStore
 from infra.endpoints import ccr_base_url
 from infra.model_gateway import ModelGateway, ModelResult
+from infra.roles import (RoleDefinition, RoleDefinitionError, baseline_roles, load_profile,
+                         parse_role_definition, role_catalogue)
 from infra.scheduler import Scheduler, SessionMeta
 from infra.sessions import Session
 from infra.tasks import Task
@@ -21,16 +23,10 @@ from infra.tasks import Task
 class ConversationService:
     def __init__(self, model, provider=None, profile=None):
         self.model = model
-        self.profile = profile or json.loads(Path(os.environ.get(
-            "MRLC_CONVERSATION_PROFILE", str(Path(__file__).resolve().parents[1] /
-                                            "plugins/dev/profile/conversation.json"))).read_text())
+        self.profile = profile or load_profile()
         self.provider = provider or gateway_provider(
             "ccr-conversation", ccr_base_url(), api_key_env="CCR_API_KEY", timeout_seconds=120)
         self.model_binding = self.profile.get("model_binding", "router-managed")
-        roles = self.profile["roles"]
-        if len({role["role_id"] for role in roles}) != len(roles) or sum(
-                role["role_id"] == self.profile["coordinator"] for role in roles) != 1:
-            raise ValueError("conversation profile requires unique roles and one coordinator")
         self.gateway = ModelGateway({}, database_path=model.database_path)
         self.stop = threading.Event()
         self.thread = None
@@ -38,6 +34,92 @@ class ConversationService:
             ConversationStore.initialize(conn)
             scheduler = Scheduler.from_connection(conn)
             scheduler.save_in_connection(conn)
+
+    # -- role catalogue ---------------------------------------------------------
+
+    def baseline_roles(self) -> list[RoleDefinition]:
+        """Roles the dev Profile defines; every project starts from these."""
+        return baseline_roles(self.profile)
+
+    def resolved_roles(self, conn, project_id) -> list[RoleDefinition]:
+        """Baseline roles merged with this project's overrides and custom roles.
+
+        A project override replaces routing fields while keeping the profile baseline as the
+        source of truth for anything it does not mention; DISABLED overrides drop the role
+        without deleting its history.
+        """
+        roles: dict[str, RoleDefinition] = {role.role_id: role for role in self.baseline_roles()}
+        for row in ConversationStore.role_overrides(conn, project_id):
+            if row["status"] != "ACTIVE":
+                roles.pop(row["role_id"], None)
+                continue
+            try:
+                definition = parse_role_definition(json.loads(row["definition_json"]))
+            except (RoleDefinitionError, json.JSONDecodeError) as error:
+                raise RoleDefinitionError(
+                    f"project role {row['role_id']} is unreadable: {error}") from error
+            roles[definition.role_id] = definition
+        return list(roles.values())
+
+    def role_catalogue(self, conn, project_id) -> list[dict]:
+        return role_catalogue(self.profile, ConversationStore.role_overrides(conn, project_id),
+                              ConversationStore.role_grants(conn, project_id))
+
+    def configure_role(self, conn, project_id, actor_id, parameters):
+        """Create, override, or disable one project role; the caller owns the transaction."""
+        action = parameters["action"]
+        role_id = parameters["role_id"]
+        now = time.time()
+        existing_override = ConversationStore.role_override(conn, project_id, role_id)
+        baseline_ids = {role.role_id for role in self.baseline_roles()}
+        if action == "disable":
+            if role_id not in baseline_ids and existing_override is None:
+                raise RoleDefinitionError(f"unknown role: {role_id}")
+            definition = (parse_role_definition(json.loads(existing_override["definition_json"]))
+                          if existing_override else next(r for r in self.baseline_roles() if r.role_id == role_id))
+            if definition.coordinator and not any(
+                    r.coordinator and r.role_id != role_id for r in self.resolved_roles(conn, project_id)):
+                raise RoleDefinitionError("cannot disable the only coordinator")
+            origin = existing_override["origin"] if existing_override else "override"
+            ConversationStore.set_role_override(
+                conn, project_id, role_id=role_id, origin=origin, status="DISABLED",
+                schema_version=definition.schema_version, definition_json=definition.definition_json,
+                base_profile_version=self.profile["version"], created_by=actor_id, updated_by=actor_id, now=now)
+            return {"role_id": role_id, "status": "DISABLED", "origin": origin}, "PROJECT_ROLE_DISABLED"
+        definition = parse_role_definition({**parameters["definition"], "role_id": role_id})
+        origin = "override" if role_id in baseline_ids else "custom"
+        active = [role for role in self.resolved_roles(conn, project_id) if role.role_id != role_id]
+        if sum(1 for role in active if role.coordinator) + (1 if definition.coordinator else 0) != 1:
+            raise RoleDefinitionError("a project must keep exactly one coordinator")
+        ConversationStore.set_role_override(
+            conn, project_id, role_id=role_id, origin=origin, status="ACTIVE",
+            schema_version=definition.schema_version, definition_json=definition.definition_json,
+            base_profile_version=self.profile["version"], created_by=actor_id, updated_by=actor_id, now=now)
+        return {"role_id": role_id, "status": "ACTIVE", "origin": origin,
+                "definition": definition.to_payload()}, (
+            "PROJECT_ROLE_UPDATED" if existing_override or origin == "override" else "PROJECT_ROLE_CREATED")
+
+    def grant_role(self, conn, project_id, actor_id, parameters):
+        """Grant one project role the authority to configure/create further roles.
+
+        `role.grant` is the delegation half of DEC-0170: an owner holding it can hand a role the
+        ability to compose roles without editing the identity file or introducing a second
+        authority store. The grant itself is a stored row, audited and evented like any command.
+        """
+        role_id = parameters["role_id"]
+        authority = parameters["authority"]
+        from infra.roles import RoleLifecycle
+
+        unknown = set(authority) - RoleLifecycle.AUTHORITIES
+        if unknown:
+            raise RoleDefinitionError(f"unknown role authority: {', '.join(sorted(unknown))}")
+        if role_id not in {role.role_id for role in self.resolved_roles(conn, project_id)}:
+            raise RoleDefinitionError(f"unknown role: {role_id}")
+        now = time.time()
+        for item in authority:
+            ConversationStore.grant_role(conn, project_id, role_id=role_id, authority=item,
+                                         granted_by=actor_id, now=now)
+        return {"role_id": role_id, "authority": sorted(set(authority))}, "PROJECT_ROLE_GRANTED"
 
     def enqueue(self, conn, project_id, actor_id, content, reply_to):
         if not project_id:
@@ -47,13 +129,25 @@ class ConversationService:
                 (reply_to, project_id)).fetchone():
             raise ValueError("reply target unavailable in project")
         members = list(conn.execute("SELECT * FROM conversation_members WHERE project_id=?", (project_id,)))
-        if not members:
-            for role in self.profile["roles"]:
-                session = Session(new_id("session"), project_id, "dev", role["role_id"])
+        resolved = {role.role_id: role for role in self.resolved_roles(conn, project_id)}
+        existing = {member["role_id"]: member for member in members}
+        if set(existing) != set(resolved) or not members:
+            # Reconcile the project's members with its current role definitions so roles added,
+            # overridden, or disabled after the first message take effect on the next one.
+            for role_id, member in existing.items():
+                if role_id not in resolved:
+                    conn.execute("DELETE FROM conversation_members WHERE project_id=? AND role_id=?",
+                                 (project_id, role_id))
+                else:
+                    ConversationStore.update_member(conn, project_id, resolved[role_id].as_member(),
+                                                    resolved[role_id].coordinator)
+            for role in resolved.values():
+                if role.role_id in existing:
+                    continue
+                session = Session(new_id("session"), project_id, "dev", role.role_id)
                 self.model.infra.sessions.create_in_connection(conn, session)
-                ConversationStore.add_member(conn, project_id, role, session.session_id,
-                                             self.profile["version"],
-                                             role["role_id"] == self.profile["coordinator"])
+                ConversationStore.add_member(conn, project_id, role.as_member(), session.session_id,
+                                             self.profile["version"], role.coordinator)
             members = list(conn.execute("SELECT * FROM conversation_members WHERE project_id=?", (project_id,)))
         mentions = re.findall(r"(?<!\w)@([\w.-]+)", content)
         selected = [member for member in members if member["role_id"] in mentions]

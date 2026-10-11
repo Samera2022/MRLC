@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const sections = [
   ["conversation", "项目群聊", "messages-square"],
+  ["roles", "项目角色", "users-round"],
   ["projects", "项目", "folder"], ["overview", "总览", "layout-dashboard"],
   ["tasks", "任务", "list-todo"], ["sessions", "会话", "messages-square"],
   ["scheduler", "调度", "layers"], ["issues", "待决策", "circle-help"],
@@ -198,6 +199,7 @@ function render() {
     empty("选择一个项目", "", "folder-open"); icons(); return;
   }
   if (state.section === "conversation") renderConversation(snapshot);
+  else if (state.section === "roles") renderRoles(snapshot);
   else if (state.section === "scheduler") renderScheduler(snapshot);
   else if (state.section === "overview") renderOverview(snapshot);
   else if (state.section === "admin") renderAdmin();
@@ -482,6 +484,146 @@ function renderConversation(snapshot) {
   if (!snapshot.members?.length) disclosure.append(el("p", "发送首条消息后，从服务端 Profile 建立受管理成员。", "muted"));
   side.append(disclosure);
   layout.append(timeline, side); $("content").append(layout);
+}
+const roleOrigins = {inherited:"继承 Profile", override:"项目覆盖", custom:"项目自定义"};
+function roleDraft(entry) {
+  return {role_id: entry.role_id,
+    definition: {module: entry.module, responsibility: entry.responsibility,
+      keywords: (entry.keywords || []).join(", "), coordinator: entry.coordinator === true,
+      instructions: entry.instructions || ""},
+    action: entry.origin === "inherited" ? "update" : "update"};
+}
+function renderRoles(snapshot) {
+  const catalogue = snapshot.role_catalogue || [];
+  const canConfigure = (state.me?.authority || []).includes("role.configure")
+    || (state.me?.authority || []).includes("role.grant");
+  const canGrant = (state.me?.authority || []).includes("role.grant");
+  $("content").append(el("p", "角色来自 Dev Profile 基线，可在此按项目覆盖或新增自定义角色。角色变更经命令合同写入，只影响当前项目。", "muted"));
+  if (!canConfigure) $("content").append(el("p", "当前身份没有 role.configure 权限，角色为只读。", "muted"));
+  const actions = el("div", undefined, "operation-actions");
+  const add = el("button", "新增自定义角色"); add.append(icon("user-plus"));
+  add.disabled = !state.online || !canConfigure;
+  add.title = canConfigure ? "创建只作用于当前项目的角色" : "需要权限：role.configure";
+  add.onclick = () => openRoleEditor(null);
+  actions.append(add);
+  $("content").append(actions);
+  $("result-count").textContent = catalogue.length + " 条";
+  for (const entry of catalogue) {
+    const card = el("article", undefined, "role-card");
+    const head = el("header");
+    head.append(el("h3", entry.role_id + " · " + entry.module));
+    head.append(el("span", roleOrigins[entry.origin] || entry.origin, "status"));
+    if (entry.status === "DISABLED") head.append(el("span", "已停用", "status wait"));
+    if (entry.coordinator) head.append(el("span", "协调者", "status good"));
+    card.append(head);
+    const dl = el("dl");
+    const rows = [["职责", entry.responsibility], ["触发关键词", (entry.keywords || []).join("、")],
+      ["来源版本", "Profile " + (entry.base_profile_version || "—")],
+      ["授权", (entry.authorities || []).join("、") || "无"],
+      ["最后修改", entry.updated_by ? entry.updated_by + " · " + new Date(entry.updated_at * 1000).toLocaleString() : "—"]];
+    for (const [key, text] of rows) {
+      const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
+    }
+    card.append(dl);
+    if (canConfigure) {
+      const tools = el("div", undefined, "operation-actions");
+      const editButton = el("button", "编辑"); editButton.append(icon("pencil"));
+      editButton.disabled = !state.online; editButton.onclick = () => openRoleEditor(entry);
+      tools.append(editButton);
+      const toggle = el("button", entry.status === "DISABLED" ? "启用" : "停用");
+      toggle.append(icon(entry.status === "DISABLED" ? "toggle-right" : "toggle-left"));
+      toggle.disabled = !state.online;
+      toggle.onclick = () => submitRoleCommand(entry, entry.status === "DISABLED" ? "update" : "disable",
+        roleDraft(entry).definition, entry.status === "DISABLED" ? "重新启用角色" : "停用角色");
+      tools.append(toggle);
+      if (canGrant) {
+        const grant = el("button", "授权配置角色"); grant.append(icon("shield-check"));
+        grant.disabled = !state.online;
+        grant.onclick = () => submitGrantCommand(entry, "角色可配置项目角色");
+        tools.append(grant);
+        const revoke = el("button", "撤销授权"); revoke.append(icon("shield-off"));
+        revoke.disabled = !state.online || !(entry.authorities || []).length;
+        revoke.onclick = () => submitGrantCommand(entry, "撤销角色配置授权", []);
+        tools.append(revoke);
+      }
+      card.append(tools);
+    }
+    $("content").append(card);
+  }
+}
+function openRoleEditor(entry) {
+  const draft = entry ? roleDraft(entry) : {role_id: "", definition: {module: "", responsibility: "",
+    keywords: "", coordinator: false, instructions: ""}, action: "create"};
+  const dialog = el("dialog", undefined, "role-editor");
+  dialog.append(el("h2", entry ? "编辑角色 " + entry.role_id : "新增自定义角色"));
+  const form = el("form");
+  const fields = [["role_id", "角色 ID（小写，如 dev.qa）", draft.role_id, entry != null],
+    ["module", "模块名称", draft.definition.module, false],
+    ["responsibility", "职责说明（作为回复角色背景）", draft.definition.responsibility, false],
+    ["keywords", "触发关键词（逗号分隔）", draft.definition.keywords, false],
+    ["instructions", "附加指令（可选）", draft.definition.instructions, false],
+    ["rationale", "变更原因（审计）", "", false]];
+  const inputs = {};
+  for (const [name, label, value, locked] of fields) {
+    const input = name === "responsibility" || name === "instructions" ? el("textarea") : el("input");
+    input.id = "role-field-" + name; input.value = value || ""; input.disabled = locked;
+    if (name === "responsibility") input.rows = 3;
+    inputs[name] = input;
+    const caption = el("label", label); caption.htmlFor = input.id;
+    form.append(caption, input);
+  }
+  const coordinator = el("input"); coordinator.type = "checkbox"; coordinator.checked = draft.definition.coordinator;
+  const coordinatorLabel = el("label", "该角色为项目协调者"); coordinatorLabel.htmlFor = coordinator.id = "role-field-coordinator";
+  form.append(coordinator, coordinatorLabel);
+  const error = el("p", "", "muted"); error.id = "role-editor-error";
+  const submit = el("button", entry ? "保存角色" : "创建角色"); submit.type = "submit";
+  form.append(error, submit);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const definition = {module: inputs.module.value.trim(), responsibility: inputs.responsibility.value.trim(),
+      keywords: inputs.keywords.value.split(",").map(item => item.trim()).filter(Boolean),
+      coordinator: coordinator.checked, instructions: inputs.instructions.value.trim()};
+    submitRoleCommand(entry, entry ? "update" : "create", definition, inputs.rationale.value.trim(),
+      inputs.role_id.value.trim(), error, dialog);
+  };
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.addEventListener("close", () => dialog.remove());
+}
+async function submitGrantCommand(entry, rationale, authority = ["role.configure"]) {
+  if (!state.online || state.pending) return;
+  const project = state.project;
+  if (!project) { notice("请先选择项目"); return; }
+  const command = {operation_id: crypto.randomUUID(), expected_revision: state.snapshot.revision,
+    project_id: project, kind: "grant_role",
+    parameters: {role_id: entry.role_id, authority, rationale}};
+  try {
+    await api("/api/commands", command);
+    notice(authority.length ? "已授权：" + entry.role_id : "已撤销授权：" + entry.role_id);
+    await refresh();
+  } catch (error) { notice(error.message); }
+}
+async function submitRoleCommand(entry, action, definition, rationale, roleId, errorNode, dialog) {
+  if (!state.online || state.pending) return;
+  const project = state.project;
+  if (!project) { notice("请先选择项目"); return; }
+  const command = {operation_id: crypto.randomUUID(), expected_revision: state.snapshot.revision,
+    project_id: project, kind: "configure_role",
+    parameters: {action, role_id: roleId || entry?.role_id, definition, rationale: rationale || "项目角色变更"}};
+  state.pending = command;
+  try {
+    const receipt = await api("/api/commands", command);
+    state.pending = null;
+    if (dialog) dialog.close();
+    notice("角色已更新：" + (receipt.result?.role_id || roleId));
+    await refresh();
+  } catch (error) {
+    state.pending = null;
+    if (error.status === 409) { if (errorNode) errorNode.textContent = "状态已变化，请同步后重试。"; await refresh(); }
+    else if (errorNode) errorNode.textContent = error.message;
+    else notice(error.message);
+  }
 }
 function renderAdmin() {
   const admin = state.snapshot?.admin || {};

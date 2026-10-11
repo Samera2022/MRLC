@@ -19,7 +19,8 @@ SECTIONS = [("projects", "Projects"), ("tasks", "Tasks"), ("sessions", "Sessions
             ("frontier", "Frontier"), ("delegate_runs", "Children"), ("candidates", "A2CM"), ("artifacts", "Artifacts"),
             ("memory", "Memory"), ("usage", "Budget"), ("evidence", "Evidence"), ("audit", "Audit"), ("events", "Trace"),
             ("operations", "Operations"), ("admin", "Admin"),
-            ("messages", "Chat"), ("resources", "Strata"), ("members", "Roles")]
+            ("messages", "Chat"), ("resources", "Strata"), ("members", "Members"),
+            ("roles", "Roles")]
 CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[^\x1b]?|[\x00-\x1f\x7f-\x9f]")
 SLOT_LABELS = {"NONE": "UNCONFIRMED", "UNKNOWN": "UNKNOWN", "ACTIVE": "ACTIVE", "PARKED": "PARKED",
               "READY": "READY", "DRAINING": "DRAINING", "FAILED": "FAILED"}
@@ -99,6 +100,15 @@ class TerminalConsole:
             return [{"name": name, **value} for name, value in getattr(self, "resources", {}).items()]
         if key == "scheduler":
             rows = list(self.snapshot.get("scheduler", {}).get("sessions", {}).values())
+        elif key == "roles":
+            # Project role catalogue: profile baseline plus per-project overrides/custom roles,
+            # each row carrying its routing background and any delegated role authorities.
+            rows = [{"role_id": entry["role_id"], "title": entry["role_id"] + " · " + entry["module"],
+                     "state": "已停用" if entry.get("status") == "DISABLED" else "启用",
+                     "responsibility": entry.get("responsibility", ""),
+                     "authorities": "、".join(entry.get("authorities", [])) or "-",
+                     "origin": entry.get("origin")}
+                    for entry in self.snapshot.get("role_catalogue", [])]
         elif key == "evidence":
             # One row per stage so a missing link is visible without opening details.
             rows = [{"title": chain["request_id"][-12:] + " " + node["stage"], "status": node["status"],

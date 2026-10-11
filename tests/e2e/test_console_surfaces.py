@@ -31,7 +31,7 @@ def test_web_browser_workflows(tmp_path, monkeypatch):
                              "authority": ["project.create", "task.create", "session.create",
                                            "infra.backup", "infra.restore", "audit.export", "evidence.export",
                                            "frontier.consult", "belief.review", "frontier.delegate",
-                                           "delegation.review"],
+                                           "delegation.review", "role.configure", "role.grant"],
                              "sessions": ["ses-console", "ses-browser-primary"]}})
     server.commands.delegate.adapter = CodexAdapter(_fake_codex(tmp_path / "codex"))
     # Deterministic advisor: the browser scenario verifies the console contract,
@@ -137,6 +137,17 @@ def test_real_pty_navigation_form_resize_and_exit(tmp_path):
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
         process.send_signal(signal.SIGWINCH)
         transcript += read_pty(master, .3)
+        # Tab to the Roles section and confirm the project role background is rendered.
+        for _ in range(len(("projects", "tasks", "sessions", "scheduler", "issues", "decisions",
+                            "bank", "usage", "frontier", "delegate_runs", "candidates", "artifacts",
+                            "memory", "evidence", "audit", "events", "operations", "admin",
+                            "messages", "resources", "members"))):
+            os.write(master, b"\t")
+        transcript += read_pty(master, .4)
+        os.write(master, b"\n")
+        transcript += read_pty(master, .3)
+        os.write(master, b"\x1b")
+        transcript += read_pty(master, .2)
         os.write(master, b"\n\x1b")
         transcript += read_pty(master, .3)
         os.write(master, b"q")

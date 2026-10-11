@@ -42,7 +42,8 @@ class ConsoleCommands:
                    "export_audit": "audit.export", "export_evidence": "evidence.export",
                    "create_backup": "infra.backup", "restore_drill": "infra.restore",
                    "frontier_consult": "frontier.consult", "review_candidate": "belief.review",
-                   "frontier_delegate": "frontier.delegate", "cancel_child": "task.cancel"}
+                   "frontier_delegate": "frontier.delegate", "cancel_child": "task.cancel",
+                   "configure_role": "role.configure", "grant_role": "role.grant"}
     PARAMETERS = {"send_message": {"content", "reply_to"}, "create_project": {"name"}, "create_task": {"title"},
                   "answer_issue": {"issue_id", "rationale"},
                   "create_session": {"application_id", "role_id"},
@@ -56,7 +57,9 @@ class ConsoleCommands:
                                        "primary_session_id", "counterevidence", "uncertainty"},
                   "frontier_delegate": {"capability", "objective", "acceptance_commands", "owner_session_id",
                                         "budget", "target", "authorization_ref", "confirmation", "rationale"},
-                  "cancel_child": {"request_id", "rationale"}}
+                  "cancel_child": {"request_id", "rationale"},
+                  "configure_role": {"action", "role_id", "definition", "rationale"},
+                  "grant_role": {"role_id", "authority", "rationale"}}
 
     def __init__(self, model: ConsoleModel):
         self.model = model
@@ -128,6 +131,17 @@ class ConsoleCommands:
                 raise PermissionError("project access denied")
             return json.loads(row["receipt"])
 
+    @staticmethod
+    def _delegated(required: str, authority) -> bool:
+        """Whether a delegated authority may stand in for `required`.
+
+        A role that holds `role.grant` is authorized to configure project roles (which itself
+        includes creating them), so the future "a role creates another role" flow is expressed
+        as the same `configure_role` command plus this delegation instead of a second schema.
+        """
+        delegated = {"role.configure": frozenset({"role.grant"})}
+        return bool(delegated.get(required, frozenset()) & set(authority))
+
     def execute(self, identity, command):
         try:
             return self._execute(identity, command)
@@ -169,7 +183,9 @@ class ConsoleCommands:
             raise ValueError("unexpected or missing command parameters")
         request_hash = hashlib.sha256(json.dumps(command, sort_keys=True).encode()).hexdigest()
         required = self.AUTHORITIES[kind]
-        if required not in identity["authority"] or (kind == "create_project" and "*" not in identity["projects"]):
+        if required not in identity["authority"] and not self._delegated(required, identity["authority"]):
+            raise PermissionError("missing console authority")
+        if kind == "create_project" and "*" not in identity["projects"]:
             raise PermissionError("missing console authority")
         if kind in {"create_backup", "restore_drill"} and "*" not in identity["projects"]:
             raise PermissionError("whole-workspace operations authority required")
@@ -194,6 +210,30 @@ class ConsoleCommands:
                 value = self.conversation.enqueue(conn, project_id, identity["actor_id"],
                                                   self._text(params, "content"), params["reply_to"])
                 event_type = "PROJECT_MESSAGE_SENT"
+            elif kind == "configure_role":
+                if not project_id:
+                    raise ValueError("project_id required")
+                action = self._text(params, "action")
+                if action not in {"create", "update", "disable"}:
+                    raise ValueError("action must be create, update, or disable")
+                definition = params["definition"]
+                if not isinstance(definition, dict):
+                    raise ValueError("definition must be an object")
+                self._text(params, "rationale")
+                value, event_type = self.conversation.configure_role(
+                    conn, project_id, identity["actor_id"],
+                    {"action": action, "role_id": self._text(params, "role_id"), "definition": definition})
+            elif kind == "grant_role":
+                if not project_id:
+                    raise ValueError("project_id required")
+                self._text(params, "rationale")
+                authority = params["authority"]
+                if not isinstance(authority, list) or not authority or any(
+                        not isinstance(item, str) for item in authority):
+                    raise ValueError("authority must be a non-empty list of strings")
+                value, event_type = self.conversation.grant_role(
+                    conn, project_id, identity["actor_id"],
+                    {"role_id": self._text(params, "role_id"), "authority": authority})
             elif kind in {"create_backup", "restore_drill", "export_audit", "export_evidence"}:
                 if not project_id:
                     raise ValueError("project_id required")
