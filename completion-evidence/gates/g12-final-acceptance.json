@@ -1,7 +1,7 @@
 {
   "commands": {
     "a2cm": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance a2cm",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-q3zkc7yd/control.sqlite3 acceptance a2cm",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g7-a2cm-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -17,7 +17,7 @@
       "status": "PASS"
     },
     "control_plane": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance control-plane",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-q3zkc7yd/control.sqlite3 acceptance control-plane",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g8-control-plane-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -33,7 +33,7 @@
       "status": "PASS"
     },
     "dev": {
-      "command": "scripts/mrlc --db /tmp/mrlc-final-iw1e_90i/control.sqlite3 acceptance dev",
+      "command": "scripts/mrlc --db /tmp/mrlc-final-q3zkc7yd/control.sqlite3 acceptance dev",
       "output_tail": [
         "{\"evidence\": \"./completion-evidence/gates/g6-dev-regression.json\", \"status\": \"PASS\"}"
       ],
@@ -51,11 +51,13 @@
     "root_tests": {
       "command": "/usr/bin/python3 -m pytest -q",
       "output_tail": [
-        "........................................................................ [ 29%]",
-        "........................................................................ [ 58%]",
-        "........................................................................ [ 87%]",
-        "..............................                                           [100%]",
-        "246 passed in 13.70s"
+        "........................................................................ [ 19%]",
+        "........................................................................ [ 38%]",
+        ".........s.............................................................. [ 57%]",
+        "........................................................................ [ 76%]",
+        "........................................................................ [ 95%]",
+        "................                                                         [100%]",
+        "375 passed, 1 skipped in 94.92s (0:01:34)"
       ],
       "returncode": 0,
       "status": "PASS"
@@ -93,19 +95,19 @@
         "checks": {
           "a2cm_generic_write_guard": {
             "command": "/usr/bin/python3 -m pytest -q -o addopts= backend/tests/infra/test_sqlite_event_store.py",
-            "result": "8 passed in 2.33s",
+            "result": "8 passed in 2.27s",
             "status": "PASS"
           },
           "ccr_history_write_guard": {
             "compile": {
               "command": "node build/test.mjs core --scope unit",
-              "result": "\u26a1 Done in 622ms",
+              "result": "\u26a1 Done in 630ms",
               "status": "PASS"
             },
             "status": "PASS",
             "test": {
               "command": "node --test .test-dist/core/test/gateway/history-service.test.js",
-              "result": "# duration_ms 117.667268",
+              "result": "# duration_ms 107.101621",
               "status": "PASS"
             }
           },
@@ -122,7 +124,7 @@
           },
           "root_worker_contracts": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_startup_scripts.py tests/contract/codex/test_adapter.py tests/contract/dsh/test_adapter.py tests/contract/test_worker_adapter_contract.py tests/contract/test_worker_recovery.py",
-            "result": "33 passed in 2.06s",
+            "result": "34 passed in 2.97s",
             "status": "PASS"
           }
         },
@@ -137,6 +139,16 @@
         "R-030"
       ],
       "summary": "G9/G10 pass: deployment contracts are versioned, real product traffic is validated, WorkerRun metadata is Infra-owned, and MRLC-managed Codex, DSH, CCR, and A2CM legacy generic writes are physically rejected or disabled.",
+      "worker_metadata_ownership": {
+        "checks": {
+          "adapters_do_not_define_store": true,
+          "adapters_import_infra_store": true,
+          "compat_shim_is_reexport_only": true,
+          "infra_defines_worker_run_store": true
+        },
+        "owner": "infra/worker_runtime_state.py",
+        "status": "PASS"
+      },
       "writer_audit": {
         "approved_non_authoritative": [],
         "legacy_writers": [],
@@ -147,52 +159,52 @@
       "crash_point_evidence": {
         "after_business_outbox_commit": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-          "result": "1 passed in 0.21s",
+          "result": "1 passed in 0.30s",
           "status": "PASS"
         },
         "after_inbox_before_ack": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-          "result": "1 passed in 0.22s",
+          "result": "1 passed in 0.43s",
           "status": "PASS"
         },
         "after_publish_before_marker": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_publish_before_mark_is_redelivered_without_duplicate_effect",
-          "result": "1 passed in 0.14s",
+          "result": "1 passed in 0.31s",
           "status": "PASS"
         },
         "before_business_write": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_business_write_before_and_after_commit_crashes",
-          "result": "1 passed in 0.22s",
+          "result": "1 passed in 0.30s",
           "status": "PASS"
         },
         "before_inbox_commit": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py::test_inbox_crashes_roll_back_or_replay_receipt",
-          "result": "1 passed in 0.22s",
+          "result": "1 passed in 0.38s",
           "status": "PASS"
         },
         "git_commit_before_change_record": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_git_commit_before_change_record_can_be_reconciled",
-          "result": "1 passed in 0.17s",
+          "result": "1 passed in 0.23s",
           "status": "PASS"
         },
         "migration_mid_batch": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_migration_batch_crash_rolls_back",
-          "result": "1 passed in 0.10s",
+          "result": "1 passed in 0.11s",
           "status": "PASS"
         },
         "provider_after_accept_before_token": {
           "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-          "result": "1 passed in 0.04s",
+          "result": "1 passed in 0.10s",
           "status": "PASS"
         },
         "return_package_persistence_boundary": {
           "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py::test_runtime_crash_reconciles_completed_managed_worker",
-          "result": "2 passed in 1.06s",
+          "result": "2 passed in 1.08s",
           "status": "PASS"
         },
         "snapshot_mid_write": {
           "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_extended_crash_matrix.py::test_corrupt_backup_restore_rejects_partial_destination",
-          "result": "1 passed in 0.06s",
+          "result": "1 passed in 0.11s",
           "status": "PASS"
         },
         "streaming_mid_response": {
@@ -229,7 +241,7 @@
       "recorded_at": "2026-10-07",
       "regression": {
         "command": "/usr/bin/python3 -m pytest -q tests/chaos/test_consistency_crash_matrix.py tests/chaos/test_scheduler_crash_matrix.py tests/recovery/test_worker_crash_reattach.py tests/recovery/test_backup_restore.py tests/recovery/test_snapshot_restore_verification.py tests/test_model_gateway_unknown.py tests/contract/providers/test_openai_compatible_provider.py tests/test_cutover.py tests/chaos/test_soak_runner.py",
-        "result": "25 passed in 5.20s",
+        "result": "25 passed in 6.26s",
         "status": "PASS"
       },
       "remaining": [],
@@ -242,60 +254,60 @@
         "new_instance": true,
         "replay_equal": true,
         "rpo_seconds": 0.0,
-        "rto_seconds": 0.00137
+        "rto_seconds": 0.00276
       },
       "runbooks": {
         "count": 14,
         "drilled": 14
       },
       "soak": {
-        "duration_seconds": 1800.0044980539824,
+        "duration_seconds": 1800.0061483669997,
         "end_memory_bytes": 744,
         "errors": 0,
-        "iterations": 177470,
+        "iterations": 177641,
         "peak_memory_bytes": 776,
         "qualification": "FULL_SOAK",
         "samples": [
           {
             "current_memory_bytes": 0,
-            "elapsed_seconds": 0.010141490987734869,
+            "elapsed_seconds": 0.010122812003828585,
             "errors": 0,
             "iterations": 1,
             "peak_memory_bytes": 48
           },
           {
             "current_memory_bytes": 136,
-            "elapsed_seconds": 360.01562132599065,
+            "elapsed_seconds": 360.0158794290037,
             "errors": 0,
-            "iterations": 35490,
+            "iterations": 35527,
             "peak_memory_bytes": 168
           },
           {
             "current_memory_bytes": 240,
-            "elapsed_seconds": 720.0241173660033,
+            "elapsed_seconds": 720.0178127090039,
             "errors": 0,
-            "iterations": 71000,
+            "iterations": 71056,
             "peak_memory_bytes": 272
           },
           {
             "current_memory_bytes": 376,
-            "elapsed_seconds": 1080.0308074610075,
+            "elapsed_seconds": 1080.0178703660058,
             "errors": 0,
-            "iterations": 106493,
+            "iterations": 106586,
             "peak_memory_bytes": 408
           },
           {
             "current_memory_bytes": 544,
-            "elapsed_seconds": 1440.0409051669994,
+            "elapsed_seconds": 1440.0202405040036,
             "errors": 0,
-            "iterations": 141991,
+            "iterations": 142116,
             "peak_memory_bytes": 576
           },
           {
             "current_memory_bytes": 744,
-            "elapsed_seconds": 1800.0044276209956,
+            "elapsed_seconds": 1800.0061079279985,
             "errors": 0,
-            "iterations": 177470,
+            "iterations": 177641,
             "peak_memory_bytes": 776
           }
         ],
@@ -320,15 +332,15 @@
           "content": "FAST_PROFILE_OK",
           "finish_reason": "stop",
           "invocation_id": "inv-fast",
-          "model": "gpt-5.6-sol",
-          "provider_request_id": "resp_0ef3b949cb718c40016ac6e44385d88199a369922ff3f4671f",
-          "usage_input": 4468,
-          "usage_output": 7,
-          "usage_total": 4475
+          "model": "kimi-k3",
+          "provider_request_id": "cmb-ca9943b8c52511f1bb9f22dd39a6837e",
+          "usage_input": 108,
+          "usage_output": 46,
+          "usage_total": 154
         },
         "faults": {
           "client_disconnect_cancelled": true,
-          "contract_result": "5 passed in 2.79s",
+          "contract_result": "5 passed in 2.81s",
           "disconnect_result": "1 test passed",
           "rate_limited": true,
           "timeout_classified": true
@@ -337,46 +349,46 @@
           "content": "CONSULT_OK",
           "finish_reason": "stop",
           "invocation_id": "inv-consult",
-          "model": "gpt-5.6-sol",
-          "provider_request_id": "resp_03a0fb0ea45a227d016ac6e44650b0819ba7df1820b8c937c6",
-          "usage_input": 4467,
-          "usage_output": 7,
-          "usage_total": 4474
+          "model": "kimi-k3",
+          "provider_request_id": "cmb-ce0b0f64c52511f18c313e09efd46df0",
+          "usage_input": 109,
+          "usage_output": 54,
+          "usage_total": 163
         },
         "frontier_delegate": {
-          "child_session_id": "ses_8888181e5b5c4cad980281c158150280",
-          "model": "gpt-5.6-sol",
+          "child_session_id": "ses_26cb859553914c2ca90d8ec385466a48",
+          "model": "kimi-k3",
           "provider_content": "DELEGATE_RESULT_OK",
-          "provider_request_id": "resp_06eedc9a19983d0a016ac6e4493eb48194a7e66a80afdaf1c9",
+          "provider_request_id": "cmb-d1ba2b02c52511f1983aea829bb253b8",
           "return_contract": "artifact,tests,risks",
           "review_state": "ACCEPTED",
           "task_owner_session_id": "ses-owner",
-          "usage_total": 4479
+          "usage_total": 155
         },
         "local_high_quality": {
           "content": "STRATA_176B_OK",
           "finish_reason": "stop",
           "invocation_id": "inv-local-176b",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-81a197beb29f4a2e8d4aac25",
+          "provider_request_id": "chatcmpl-8e8a7f672ae5408da1e0e13c",
           "usage_input": 62,
-          "usage_output": 40,
-          "usage_total": 102
+          "usage_output": 48,
+          "usage_total": 110
         },
         "local_stream": {
           "content": "STRATA_STREAM_OK",
           "finish_reason": "stop",
           "model": "qwen3.8-flash-next-iq3_s",
-          "provider_request_id": "chatcmpl-c60deb6d715942908248b157",
+          "provider_request_id": "chatcmpl-4695430444cf44ce910c7fc4",
           "usage_input": 58,
           "usage_output": 35,
           "usage_total": 93
         },
         "strata_health": {
-          "api_key": false,
+          "api_key": true,
           "images": false,
           "loaded": true,
-          "max_context": 262144,
+          "max_context": 1000000,
           "model": "qwen3.8-flash-next-iq3_s",
           "service": "strata",
           "status": "ok"
@@ -385,6 +397,48 @@
           "qwen3.8-flash-next-iq3_s"
         ],
         "validation": {
+          "assertions": {
+            "consult": {
+              "exact": true,
+              "expected": "CONSULT_OK",
+              "finish_reason": "stop",
+              "measured": true,
+              "observed": "CONSULT_OK",
+              "usage_total": 163
+            },
+            "delegate": {
+              "exact": true,
+              "expected": "DELEGATE_RESULT_OK",
+              "finish_reason": null,
+              "measured": true,
+              "observed": "DELEGATE_RESULT_OK",
+              "usage_total": 155
+            },
+            "fast": {
+              "exact": true,
+              "expected": "FAST_PROFILE_OK",
+              "finish_reason": "stop",
+              "measured": true,
+              "observed": "FAST_PROFILE_OK",
+              "usage_total": 154
+            },
+            "local": {
+              "exact": true,
+              "expected": "STRATA_176B_OK",
+              "finish_reason": "stop",
+              "measured": true,
+              "observed": "STRATA_176B_OK",
+              "usage_total": 110
+            },
+            "local_stream": {
+              "exact": true,
+              "expected": "STRATA_STREAM_OK",
+              "finish_reason": "stop",
+              "measured": true,
+              "observed": "STRATA_STREAM_OK",
+              "usage_total": 93
+            }
+          },
           "checks": {
             "consistency": true,
             "consult": true,
@@ -404,13 +458,14 @@
       },
       "environment": {
         "ccr_url": "http://127.0.0.1:3456",
+        "gateway_binding": "KDY Kimi/kimi-k3",
         "platform": "Linux x86_64",
         "python": "3.12.3",
-        "strata_url": "http://192.168.50.2:18203"
+        "strata_url": "http://127.0.0.1:18203"
       },
       "gate": "PASS",
       "gate_id": "G3",
-      "generated_at": "2026-10-08T00:31:11.750069+00:00",
+      "generated_at": "2026-10-11T03:42:53.270887+00:00",
       "requirements": [
         "R-007",
         "R-008",
@@ -422,11 +477,11 @@
       "routing": {
         "fast_profile": {
           "candidates": [
-            "CCR router-managed",
+            "CCR KDY Kimi/kimi-k3",
             "strata/qwen3.8-flash-next-iq3_s"
           ],
           "reason": "CCR-owned fast profile route",
-          "selected": "gpt-5.6-sol"
+          "selected": "kimi-k3"
         },
         "high_quality_profile": {
           "candidates": [
@@ -436,7 +491,7 @@
           "selected": "qwen3.8-flash-next-iq3_s"
         }
       },
-      "source_commit": "c09327babad5eeac4328579dd6c5fb0ab6915153"
+      "source_commit": "a157ac17d04a6a194ca2d918b5e1bba090dd3c72"
     },
     "g6": {
       "entrypoint": "scripts/mrlc acceptance dev",
@@ -467,7 +522,22 @@
           "evidence": [
             "local://g6/async_text_conflict"
           ],
-          "status": "PASS"
+          "resolution": "5.1",
+          "status": "PASS",
+          "worktrees": [
+            {
+              "branch": "agent/text-left",
+              "commit": "e7438457dcc608a94c3f244d68f0b78e60029736",
+              "module": "behavior=shared",
+              "worktree": "/tmp/mrlc-g6-u0_tcin5/text-left-worktree"
+            },
+            {
+              "branch": "agent/text-right",
+              "commit": "e7438457dcc608a94c3f244d68f0b78e60029736",
+              "module": "behavior=shared",
+              "worktree": "/tmp/mrlc-g6-u0_tcin5/text-right-worktree"
+            }
+          ]
         },
         "dual_worker_equivalence": {
           "evidence": [
@@ -485,7 +555,16 @@
           "evidence": [
             "local://g6/frontier_delegate_worktree"
           ],
-          "status": "PASS"
+          "status": "PASS",
+          "worktrees": [
+            {
+              "base_revision": "bdd810ff705a2453aa65e8b1300208063952385d",
+              "branch": "agent/g6-delegate",
+              "commit": "38504f9e7d74148593ca3d6d5ed695efbdddd4a9",
+              "review_state": "ACCEPTED",
+              "worktree": "/tmp/mrlc-g6-u0_tcin5/delegate-child"
+            }
+          ]
         },
         "hard_blocking_park_resume": {
           "evidence": [
@@ -515,7 +594,22 @@
           "evidence": [
             "local://g6/semantic_conflict"
           ],
-          "status": "PASS"
+          "resolution": "5.2",
+          "status": "PASS",
+          "worktrees": [
+            {
+              "branch": "agent/sem-left",
+              "commit": "e7438457dcc608a94c3f244d68f0b78e60029736",
+              "module": "behavior=fast",
+              "worktree": "/tmp/mrlc-g6-u0_tcin5/sem-left-worktree"
+            },
+            {
+              "branch": "agent/sem-right",
+              "commit": "e7438457dcc608a94c3f244d68f0b78e60029736",
+              "module": "behavior=safe",
+              "worktree": "/tmp/mrlc-g6-u0_tcin5/sem-right-worktree"
+            }
+          ]
         },
         "session_rollover": {
           "evidence": [
@@ -668,7 +762,7 @@
     "g8": {
       "control_plane_tests": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py",
-        "result": "11 passed in 2.02s",
+        "result": "11 passed in 2.16s",
         "status": "PASS"
       },
       "entrypoint": "scripts/mrlc acceptance control-plane",
@@ -708,7 +802,7 @@
         "artifact-store-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_artifact_reference_protects_gc",
-            "result": "1 passed in 0.07s",
+            "result": "1 passed in 0.09s",
             "status": "PASS"
           },
           "drilled": true,
@@ -730,7 +824,7 @@
         "database-restore": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_backup_restore.py::test_backup_restores_sqlite_and_artifacts_with_manifest",
-            "result": "1 passed in 0.05s",
+            "result": "1 passed in 0.08s",
             "status": "PASS"
           },
           "drilled": true,
@@ -741,7 +835,7 @@
         "event-publisher-stopped": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_consistency.py::test_outbox_claim_and_publish_are_recoverable",
-            "result": "1 passed in 0.10s",
+            "result": "1 passed in 0.07s",
             "status": "PASS"
           },
           "drilled": true,
@@ -752,7 +846,7 @@
         "infra-database-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_backup_restore.py",
-            "result": "2 passed in 0.05s",
+            "result": "2 passed in 0.06s",
             "status": "PASS"
           },
           "drilled": true,
@@ -763,7 +857,7 @@
         "memory-index-rebuild": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_retrieval_pipeline.py",
-            "result": "3 passed in 0.05s",
+            "result": "3 passed in 0.08s",
             "status": "PASS"
           },
           "drilled": true,
@@ -774,7 +868,7 @@
         "migration-rollback": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_infra_foundation.py::test_event_store_reads_legacy_schema_and_migrates_new_columns",
-            "result": "1 passed in 0.08s",
+            "result": "1 passed in 0.16s",
             "status": "PASS"
           },
           "drilled": true,
@@ -785,7 +879,7 @@
         "provider-unavailable": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/contract/providers/test_openai_compatible_provider.py",
-            "result": "5 passed in 2.81s",
+            "result": "5 passed in 2.84s",
             "status": "PASS"
           },
           "drilled": true,
@@ -796,7 +890,7 @@
         "provider-unknown": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_model_gateway_unknown.py",
-            "result": "1 passed in 0.05s",
+            "result": "1 passed in 0.08s",
             "status": "PASS"
           },
           "drilled": true,
@@ -807,7 +901,7 @@
         "scheduler-restart": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_scheduler.py::test_scheduler_state_survives_controller_restart",
-            "result": "1 passed in 0.06s",
+            "result": "1 passed in 0.05s",
             "status": "PASS"
           },
           "drilled": true,
@@ -818,7 +912,7 @@
         "secret-rotation": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/test_secret_redaction.py tests/test_extraction_contracts.py::test_mcp_resolution_enforces_role_and_project_acl",
-            "result": "2 passed in 0.10s",
+            "result": "2 passed in 0.16s",
             "status": "PASS"
           },
           "drilled": true,
@@ -829,7 +923,7 @@
         "snapshot-damaged": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_snapshot_restore_verification.py",
-            "result": "1 passed in 0.22s",
+            "result": "1 passed in 0.26s",
             "status": "PASS"
           },
           "drilled": true,
@@ -840,7 +934,7 @@
         "worker-orphan": {
           "drill": {
             "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py",
-            "result": "6 passed in 1.30s",
+            "result": "6 passed in 1.29s",
             "status": "PASS"
           },
           "drilled": true,
@@ -871,7 +965,7 @@
         "payload": {
           "core": "http://127.0.0.1:3457",
           "status": "running",
-          "timestamp": "2026-10-08T01:38:58.305Z"
+          "timestamp": "2026-10-11T12:34:21.172Z"
         },
         "status": "PASS",
         "url": "http://127.0.0.1:3456/health"
@@ -881,36 +975,14 @@
           "data": [
             {
               "created": 0,
-              "display_name": "GPT-5.6 Sol",
-              "id": "KBQ/gpt-5.6-sol",
+              "id": "KBQ/[kiro\u91cf\u9ad8\u7f13]claude-opus-5-5",
               "object": "model",
               "owned_by": "KBQ",
               "type": "model"
             },
             {
               "created": 0,
-              "id": "KBQ/gpt-6-sol",
-              "object": "model",
-              "owned_by": "KBQ",
-              "type": "model"
-            },
-            {
-              "created": 0,
-              "id": "KBQ/[0.2]deepseek-v4.1-flash-expires-on-0910",
-              "object": "model",
-              "owned_by": "KBQ",
-              "type": "model"
-            },
-            {
-              "created": 0,
-              "id": "KBQ/[\u9650\u65f6\u514d\u8d39kiro-free]claude-sonnet-4-5",
-              "object": "model",
-              "owned_by": "KBQ",
-              "type": "model"
-            },
-            {
-              "created": 0,
-              "id": "KBQ/[\u9650\u65f6]gpt-5.6-sol",
+              "id": "KBQ/[kiro\u91cf\u9ad8\u7f13]claude-opus-5",
               "object": "model",
               "owned_by": "KBQ",
               "type": "model"
@@ -986,6 +1058,42 @@
               "object": "model",
               "owned_by": "KDY Kimi",
               "type": "model"
+            },
+            {
+              "created": 0,
+              "id": "KDY C/claude-opus-5-5",
+              "object": "model",
+              "owned_by": "KDY C",
+              "type": "model"
+            },
+            {
+              "created": 0,
+              "display_name": "Claude Fable 5.1",
+              "id": "KDY C/claude-fable-5-1",
+              "object": "model",
+              "owned_by": "KDY C",
+              "type": "model"
+            },
+            {
+              "created": 0,
+              "id": "KDY C/claude-fable-5",
+              "object": "model",
+              "owned_by": "KDY C",
+              "type": "model"
+            },
+            {
+              "created": 0,
+              "id": "KDY C/claude-opus-4-8",
+              "object": "model",
+              "owned_by": "KDY C",
+              "type": "model"
+            },
+            {
+              "created": 0,
+              "id": "Qwen/qwen3.8-flash-next-iq3_s",
+              "object": "model",
+              "owned_by": "Qwen",
+              "type": "model"
             }
           ],
           "object": "list"
@@ -1003,28 +1111,30 @@
           "status": "ok"
         },
         "status": "PASS",
-        "url": "http://127.0.0.1:34425"
+        "url": "http://127.0.0.1:34953"
       },
       "strata": {
         "payload": {
-          "api_key": false,
+          "api_key": true,
           "images": false,
           "loaded": true,
-          "max_context": 262144,
+          "max_context": 1000000,
           "model": "qwen3.8-flash-next-iq3_s",
           "service": "strata",
           "status": "ok"
         },
         "status": "PASS",
-        "url": "http://192.168.50.2:18203/health"
+        "url": "http://127.0.0.1:18203/health"
       }
     },
     "temporary_database": true
   },
-  "failures": [],
-  "gate": "PASS",
+  "failures": [
+    "open project bank issue: ISS-0138\uff1aUI-G5 \u5916\u90e8\u8bbe\u5907\u9a8c\u6536\u6761\u4ef6\u7f3a\u5931"
+  ],
+  "gate": "G12-IN_PROGRESS",
   "gate_id": "G12",
-  "recorded_at": "2026-10-08",
+  "recorded_at": "2026-10-11",
   "requirements": [
     "R-034",
     "R-035",
@@ -1033,11 +1143,13 @@
   "static_audit": {
     "critical_mocks": [],
     "legacy_or_critical_stubs": [],
-    "open_project_bank_issues": [],
+    "open_project_bank_issues": [
+      "ISS-0138\uff1aUI-G5 \u5916\u90e8\u8bbe\u5907\u9a8c\u6536\u6761\u4ef6\u7f3a\u5931"
+    ],
     "secret_findings": [],
-    "status": "PASS"
+    "status": "FAIL"
   },
-  "summary": "Final acceptance used real Infra, CCR, Strata, Codex, DSH, and A2CM paths without critical mocks.",
+  "summary": "Final acceptance remains incomplete.",
   "versions": {
     "components": {
       "a2cm": {
@@ -1066,12 +1178,12 @@
       },
       "mrlc": {
         "branch": "feat/epic-0-infra-foundation",
-        "commit": "345135caa7b2a53c3e2c8e2f393dcc4ca4000ec4",
+        "commit": "978b27d4e8f723af84e0f649c63b9d24891fdc6a",
         "dirty": false,
         "path": "."
       }
     },
-    "generated_at": "2026-10-08T01:40:06.112951+00:00",
+    "generated_at": "2026-10-11T12:36:54.877164+00:00",
     "platform": "Linux x86_64",
     "python": "3.12.3"
   }

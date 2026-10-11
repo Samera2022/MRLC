@@ -1,7 +1,7 @@
 {
   "control_plane_tests": {
     "command": "/usr/bin/python3 -m pytest -q tests/test_control_plane.py tests/e2e/test_control_plane_cli.py tests/test_risk_policy.py tests/test_secret_redaction.py",
-    "result": "11 passed in 2.10s",
+    "result": "11 passed in 2.12s",
     "status": "PASS"
   },
   "entrypoint": "scripts/mrlc acceptance control-plane",
@@ -52,7 +52,7 @@
     "budget-misconfiguration": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_extraction_contracts.py::test_model_gateway_rejects_hard_budget_before_invocation",
-        "result": "1 passed in 0.05s",
+        "result": "1 passed in 0.04s",
         "status": "PASS"
       },
       "drilled": true,
@@ -74,7 +74,7 @@
     "event-publisher-stopped": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_consistency.py::test_outbox_claim_and_publish_are_recoverable",
-        "result": "1 passed in 0.07s",
+        "result": "1 passed in 0.15s",
         "status": "PASS"
       },
       "drilled": true,
@@ -85,7 +85,7 @@
     "infra-database-unavailable": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_backup_restore.py",
-        "result": "2 passed in 0.06s",
+        "result": "2 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,
@@ -107,7 +107,7 @@
     "migration-rollback": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_infra_foundation.py::test_event_store_reads_legacy_schema_and_migrates_new_columns",
-        "result": "1 passed in 0.07s",
+        "result": "1 passed in 0.08s",
         "status": "PASS"
       },
       "drilled": true,
@@ -118,7 +118,7 @@
     "provider-unavailable": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/contract/providers/test_openai_compatible_provider.py",
-        "result": "5 passed in 2.82s",
+        "result": "5 passed in 2.81s",
         "status": "PASS"
       },
       "drilled": true,
@@ -140,7 +140,7 @@
     "scheduler-restart": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_scheduler.py::test_scheduler_state_survives_controller_restart",
-        "result": "1 passed in 0.06s",
+        "result": "1 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,
@@ -173,7 +173,7 @@
     "worker-orphan": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/recovery/test_worker_crash_reattach.py",
-        "result": "6 passed in 1.29s",
+        "result": "6 passed in 1.26s",
         "status": "PASS"
       },
       "drilled": true,
@@ -184,7 +184,7 @@
     "worktree-branch-cleanup": {
       "drill": {
         "command": "/usr/bin/python3 -m pytest -q tests/test_code_coordination.py",
-        "result": "6 passed in 0.04s",
+        "result": "6 passed in 0.05s",
         "status": "PASS"
       },
       "drilled": true,

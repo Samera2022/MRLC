@@ -8,7 +8,7 @@
       "content": "FAST_SLOT_OK",
       "fencing_token": 1,
       "model": "strata/qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-b6626645413b4153be54ddec",
+      "provider_request_id": "chatcmpl-e23d3dd8d82e4df5ae49c826",
       "resource_domain": "local_176b",
       "session_id": "fast:ses-owner:inv-fast-slot",
       "slot_state": "NONE",
@@ -31,15 +31,15 @@
     },
     "rollover": {
       "archived": true,
-      "checkpoint_id": "chk_4778068bd5c546d8b51ba1f551d87ff8",
+      "checkpoint_id": "chk_591b401eedac4693875b8f3f9ba2ff61",
       "context_preserved": true,
-      "new_session_id": "ses_338fa9e0903f4ad0bb4857d49e59a153",
-      "old_session_id": "ses_12ef77cb63234fc6b853b053b38ed545",
+      "new_session_id": "ses_1e46a66acd0141efbd32bf6755003e74",
+      "old_session_id": "ses_57a073f1e1824f459c317c53ac6e795b",
       "replacement_active": true
     },
     "runtime_tests": {
       "command": "/usr/bin/python3 -m pytest -q tests/test_runtime_delegation.py tests/test_scheduler.py tests/test_frontier.py tests/test_worker_integration.py tests/test_project_bank.py tests/test_runtime_rollover.py tests/test_fast_cognition_runtime.py tests/chaos/test_scheduler_crash_matrix.py",
-      "result": "37 passed in 0.53s",
+      "result": "37 passed in 0.59s",
       "status": "PASS"
     },
     "scheduler": {
@@ -74,12 +74,12 @@
   },
   "gate": "PASS",
   "gate_id": "G5",
-  "generated_at": "2026-10-11T10:49:12.061492+00:00",
+  "generated_at": "2026-10-11T12:03:21.690761+00:00",
   "requirements": [
     "R-017",
     "R-018",
     "R-019",
     "R-020"
   ],
-  "source_commit": "aaaa856ecc87aea85cf4af207383a706f580983a"
+  "source_commit": "978b27d4e8f723af84e0f649c63b9d24891fdc6a"
 }
