@@ -24,6 +24,38 @@ from infra.endpoints import STRATA_API_KEY_ENV, strata_url as default_strata_url
 from scripts.writer_audit import audit_writers
 
 
+GATEWAY_BINDING_ENV = "MRLC_VERIFY_MODEL_BINDING"
+
+
+def gateway_binding() -> str:
+    """The CCR binding G3 acceptance must exercise.
+
+    CCR owns model selection, so the default stays `router-managed`. The override lets an
+    operator point acceptance at a specific, verified-reliable route without editing source; it
+    names a binding, never a hardcoded provider, model id, or site address.
+    """
+    return (os.environ.get(GATEWAY_BINDING_ENV) or "").strip() or "router-managed"
+
+
+def _assertion(result: dict[str, Any], token: str) -> dict[str, Any]:
+    """Judge one gateway assertion strictly while keeping the raw reply for diagnosis.
+
+    Acceptance demands the exact token. A relay that stops short (`FAST_PRO`) or splices noise
+    (`FAST_PRO##_OK`) reports `finish_reason=stop` but never produced the required answer, so a
+    substring match would hide a real gateway defect. An unmeasured reply cannot pass either.
+    """
+    content = str(result.get("content", "")).strip()
+    usage_total = int(result.get("usage_total", 0) or 0)
+    return {
+        "expected": token,
+        "observed": content,
+        "exact": content == token,
+        "measured": usage_total > 0,
+        "usage_total": usage_total,
+        "finish_reason": result.get("finish_reason"),
+    }
+
+
 def validate_provider_gate(
     *,
     local: dict[str, Any],
@@ -34,19 +66,32 @@ def validate_provider_gate(
     consistency: dict[str, Any],
     faults: dict[str, Any],
 ) -> dict[str, Any]:
+    assertions = {
+        "local": _assertion(local, "STRATA_176B_OK"),
+        "local_stream": _assertion(local_stream, "STRATA_STREAM_OK"),
+        "fast": _assertion(fast, "FAST_PROFILE_OK"),
+        "consult": _assertion(consult, "CONSULT_OK"),
+        "delegate": _assertion(
+            {"content": delegate.get("provider_content", ""), "usage_total": delegate.get("usage_total", 0)},
+            "DELEGATE_RESULT_OK",
+        ),
+    }
     checks = {
-        "local": local.get("content", "").strip() == "STRATA_176B_OK" and local.get("finish_reason") == "stop" and local.get("usage_total", 0) > 0,
-        "local_stream": local_stream.get("content", "").strip() == "STRATA_STREAM_OK" and local_stream.get("finish_reason") == "stop" and local_stream.get("usage_total", 0) > 0,
-        "fast": fast.get("content", "").strip() == "FAST_PROFILE_OK" and fast.get("usage_total", 0) > 0,
-        "consult": consult.get("content", "").strip() == "CONSULT_OK" and consult.get("usage_total", 0) > 0,
-        "delegate": delegate.get("provider_content", "").strip() == "DELEGATE_RESULT_OK" and delegate.get("review_state") == "ACCEPTED" and bool(delegate.get("child_session_id")),
+        "local": assertions["local"]["exact"] and assertions["local"]["measured"] and local.get("finish_reason") == "stop",
+        "local_stream": assertions["local_stream"]["exact"] and assertions["local_stream"]["measured"] and local_stream.get("finish_reason") == "stop",
+        "fast": assertions["fast"]["exact"] and assertions["fast"]["measured"],
+        "consult": assertions["consult"]["exact"] and assertions["consult"]["measured"],
+        "delegate": assertions["delegate"]["exact"] and assertions["delegate"]["measured"]
+        and delegate.get("review_state") == "ACCEPTED" and bool(delegate.get("child_session_id")),
         "consistency": all(consistency.get(key) is True for key in ("fallback", "budget_rejected", "unknown_reconciled")),
         "faults": all(faults.get(key) is True for key in ("rate_limited", "timeout_classified", "client_disconnect_cancelled")),
     }
     failed = [name for name, passed in checks.items() if not passed]
     if failed:
-        raise ValueError(f"provider gate checks failed: {', '.join(failed)}")
-    return {"status": "PASS", "checks": checks}
+        detail = ", ".join(f"{name}->{assertions[name]['observed']!r}" for name in failed if name in assertions)
+        suffix = f" ({detail})" if detail else ""
+        raise ValueError(f"provider gate checks failed: {', '.join(failed)}{suffix}")
+    return {"status": "PASS", "checks": checks, "assertions": assertions}
 
 
 def _response_payload(result: Any) -> dict[str, Any]:
@@ -145,11 +190,12 @@ def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path)
         }
 
         ccr = OpenAICompatibleProvider("ccr-frontier", ccr_url, api_key_env=ccr_api_key_env, timeout_seconds=120)
+        binding = gateway_binding()
         fast_result = ccr.invoke(
-            ProviderRequest("inv-fast", "router-managed", [{"role": "user", "content": "Reply exactly FAST_PROFILE_OK"}], max_tokens=128)
+            ProviderRequest("inv-fast", binding, [{"role": "user", "content": "Reply exactly FAST_PROFILE_OK"}], max_tokens=128)
         )
         consult_result = ccr.invoke(
-            ProviderRequest("inv-consult", "router-managed", [{"role": "user", "content": "Reply exactly CONSULT_OK"}], max_tokens=128)
+            ProviderRequest("inv-consult", binding, [{"role": "user", "content": "Reply exactly CONSULT_OK"}], max_tokens=128)
         )
 
         frontier = FrontierService(
@@ -160,7 +206,7 @@ def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path)
             FrontierRequest("prj-g3", "tsk-parent", "ses-owner", "deep_reasoning", FrontierMode.DELEGATE, 3)
         )
         delegate_result = ccr.invoke(
-            ProviderRequest("inv-delegate", "router-managed", [{"role": "user", "content": "Reply exactly DELEGATE_RESULT_OK"}], max_tokens=128)
+            ProviderRequest("inv-delegate", binding, [{"role": "user", "content": "Reply exactly DELEGATE_RESULT_OK"}], max_tokens=128)
         )
         reviewed = FrontierService(
             FrontierPolicy(allow_delegation=True, budget=10, max_depth=1),
@@ -250,9 +296,10 @@ def verify(*, strata_url: str, ccr_url: str, ccr_api_key_env: str, output: Path)
             "platform": f"{platform.system()} {platform.machine()}",
             "strata_url": strata_url,
             "ccr_url": ccr_url,
+            "gateway_binding": binding,
         },
         "routing": {
-            "fast_profile": {"candidates": ["CCR router-managed", f"strata/{models[0]}"], "selected": fast["model"], "reason": "CCR-owned fast profile route"},
+            "fast_profile": {"candidates": [f"CCR {binding}", f"strata/{models[0]}"], "selected": fast["model"], "reason": "CCR-owned fast profile route"},
             "high_quality_profile": {"candidates": [f"strata/{models[0]}"], "selected": local["model"], "reason": "local 176B Strata backend loaded"},
         },
         "checks": {

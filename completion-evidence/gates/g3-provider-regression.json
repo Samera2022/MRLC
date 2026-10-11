@@ -10,15 +10,15 @@
       "content": "FAST_PROFILE_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-fast",
-      "model": "claude-opus-5-5",
-      "provider_request_id": "msg_5b2654e14e644bc2805f66acbc45a454",
-      "usage_input": 12,
-      "usage_output": 5,
-      "usage_total": 17
+      "model": "kimi-k3",
+      "provider_request_id": "cmb-ca9943b8c52511f1bb9f22dd39a6837e",
+      "usage_input": 108,
+      "usage_output": 46,
+      "usage_total": 154
     },
     "faults": {
       "client_disconnect_cancelled": true,
-      "contract_result": "5 passed in 2.82s",
+      "contract_result": "5 passed in 2.81s",
       "disconnect_result": "1 test passed",
       "rate_limited": true,
       "timeout_classified": true
@@ -27,28 +27,28 @@
       "content": "CONSULT_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-consult",
-      "model": "claude-opus-5-5",
-      "provider_request_id": "msg_510cda434b3642008ec3d344b6c952da",
-      "usage_input": 12,
-      "usage_output": 5,
-      "usage_total": 17
+      "model": "kimi-k3",
+      "provider_request_id": "cmb-ce0b0f64c52511f18c313e09efd46df0",
+      "usage_input": 109,
+      "usage_output": 54,
+      "usage_total": 163
     },
     "frontier_delegate": {
-      "child_session_id": "ses_cb15f7751f424484bec8abbc8e5c5aff",
-      "model": "claude-opus-5-5",
+      "child_session_id": "ses_26cb859553914c2ca90d8ec385466a48",
+      "model": "kimi-k3",
       "provider_content": "DELEGATE_RESULT_OK",
-      "provider_request_id": "msg_023388806ab54f56b6d61db1adbfc1f8",
+      "provider_request_id": "cmb-d1ba2b02c52511f1983aea829bb253b8",
       "return_contract": "artifact,tests,risks",
       "review_state": "ACCEPTED",
       "task_owner_session_id": "ses-owner",
-      "usage_total": 23
+      "usage_total": 155
     },
     "local_high_quality": {
       "content": "STRATA_176B_OK",
       "finish_reason": "stop",
       "invocation_id": "inv-local-176b",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-6742110cc04d4cbbb88e19c2",
+      "provider_request_id": "chatcmpl-8e8a7f672ae5408da1e0e13c",
       "usage_input": 62,
       "usage_output": 48,
       "usage_total": 110
@@ -57,7 +57,7 @@
       "content": "STRATA_STREAM_OK",
       "finish_reason": "stop",
       "model": "qwen3.8-flash-next-iq3_s",
-      "provider_request_id": "chatcmpl-0b6d6df391f54d528e666ec4",
+      "provider_request_id": "chatcmpl-4695430444cf44ce910c7fc4",
       "usage_input": 58,
       "usage_output": 35,
       "usage_total": 93
@@ -75,6 +75,48 @@
       "qwen3.8-flash-next-iq3_s"
     ],
     "validation": {
+      "assertions": {
+        "consult": {
+          "exact": true,
+          "expected": "CONSULT_OK",
+          "finish_reason": "stop",
+          "measured": true,
+          "observed": "CONSULT_OK",
+          "usage_total": 163
+        },
+        "delegate": {
+          "exact": true,
+          "expected": "DELEGATE_RESULT_OK",
+          "finish_reason": null,
+          "measured": true,
+          "observed": "DELEGATE_RESULT_OK",
+          "usage_total": 155
+        },
+        "fast": {
+          "exact": true,
+          "expected": "FAST_PROFILE_OK",
+          "finish_reason": "stop",
+          "measured": true,
+          "observed": "FAST_PROFILE_OK",
+          "usage_total": 154
+        },
+        "local": {
+          "exact": true,
+          "expected": "STRATA_176B_OK",
+          "finish_reason": "stop",
+          "measured": true,
+          "observed": "STRATA_176B_OK",
+          "usage_total": 110
+        },
+        "local_stream": {
+          "exact": true,
+          "expected": "STRATA_STREAM_OK",
+          "finish_reason": "stop",
+          "measured": true,
+          "observed": "STRATA_STREAM_OK",
+          "usage_total": 93
+        }
+      },
       "checks": {
         "consistency": true,
         "consult": true,
@@ -94,13 +136,14 @@
   },
   "environment": {
     "ccr_url": "http://127.0.0.1:3456",
+    "gateway_binding": "KDY Kimi/kimi-k3",
     "platform": "Linux x86_64",
     "python": "3.12.3",
     "strata_url": "http://127.0.0.1:18203"
   },
   "gate": "PASS",
   "gate_id": "G3",
-  "generated_at": "2026-10-10T08:31:57.621463+00:00",
+  "generated_at": "2026-10-11T03:42:53.270887+00:00",
   "requirements": [
     "R-007",
     "R-008",
@@ -112,11 +155,11 @@
   "routing": {
     "fast_profile": {
       "candidates": [
-        "CCR router-managed",
+        "CCR KDY Kimi/kimi-k3",
         "strata/qwen3.8-flash-next-iq3_s"
       ],
       "reason": "CCR-owned fast profile route",
-      "selected": "claude-opus-5-5"
+      "selected": "kimi-k3"
     },
     "high_quality_profile": {
       "candidates": [
@@ -126,5 +169,5 @@
       "selected": "qwen3.8-flash-next-iq3_s"
     }
   },
-  "source_commit": "c0c1331136d2b777ee641c7fcf6838fc6e0b0c04"
+  "source_commit": "a157ac17d04a6a194ca2d918b5e1bba090dd3c72"
 }
