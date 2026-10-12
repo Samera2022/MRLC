@@ -107,8 +107,11 @@ def test_unified_cli_returns_nonzero_for_unauthorized_priority_change(tmp_path: 
 
 
 def test_unified_cli_runs_dev_acceptance(tmp_path: Path) -> None:
+    # Write evidence to a temporary root: the acceptance entrypoint must not mutate the
+    # committed completion-evidence tree as a side effect of running the test suite.
     result = subprocess.run(
-        [str(CLI), "--db", str(tmp_path / "control.sqlite3"), "acceptance", "dev"],
+        [str(CLI), "--db", str(tmp_path / "control.sqlite3"), "acceptance", "dev",
+         "--evidence-dir", str(tmp_path / "evidence")],
         cwd=ROOT,
         capture_output=True,
         text=True,

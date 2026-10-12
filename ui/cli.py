@@ -84,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     acceptance = commands.add_parser("acceptance")
     acceptance.add_argument("product", choices=("dev", "a2cm", "control-plane"))
+    # Evidence is written under this root. Defaults to the repository's completion-evidence so
+    # the real acceptance entrypoint is unchanged, while tests can point it at a temporary
+    # directory instead of mutating committed evidence.
+    acceptance.add_argument("--evidence-dir", default=str(ROOT / "completion-evidence"))
     return parser
 
 
@@ -140,9 +144,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "acceptance" and args.product == "dev":
             from scripts.verify_dev import build_evidence
 
+            evidence_dir = Path(args.evidence_dir)
+            (evidence_dir / "gates").mkdir(parents=True, exist_ok=True)
             path = build_evidence(
                 ROOT,
-                ROOT / "completion-evidence/gates/g6-dev-regression.json",
+                evidence_dir / "gates/g6-dev-regression.json",
                 user_entrypoint=True,
             )
             payload = json.loads(path.read_text())
@@ -151,8 +157,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "acceptance" and args.product == "a2cm":
             from scripts.verify_a2cm import build_evidence
 
+            evidence_dir = Path(args.evidence_dir)
+            (evidence_dir / "gates").mkdir(parents=True, exist_ok=True)
             path = build_evidence(
-                ROOT / "completion-evidence/gates/g7-a2cm-regression.json",
+                evidence_dir / "gates/g7-a2cm-regression.json",
                 root=ROOT,
                 user_entrypoint=True,
             )
@@ -162,8 +170,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "acceptance" and args.product == "control-plane":
             from scripts.verify_control_plane import verify
 
+            evidence_dir = Path(args.evidence_dir)
+            (evidence_dir / "gates").mkdir(parents=True, exist_ok=True)
             path = verify(
-                ROOT / "completion-evidence/gates/g8-control-plane-regression.json",
+                evidence_dir / "gates/g8-control-plane-regression.json",
                 user_entrypoint=True,
             )
             payload = json.loads(path.read_text())
