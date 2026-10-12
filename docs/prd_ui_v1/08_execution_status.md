@@ -62,6 +62,8 @@
 
 - 2026-10-11 G11 Soak 真实负载（ISS-0174 / DEC-0175）：G11 的 30 分钟 Soak 原为 `time.sleep` 空转，现改为 `InfraSoakWorkload` 真实经过 `create_project/session/task → transition_task ×3 → enqueue → dispatch(真实 Slot) → finish`，证据新增 `workload` 计数（`business_writes`/`events_appended`/`scheduler_cycles`），`validate_recovery_gate` 要求三项均为正，虚载 Soak 判 FAIL。根测试 `378 passed, 1 skipped`。
 
+- 2026-10-12 分组切换后图标丢失（ISS-0177 / DEC-0178）：真实 Chromium 复现确认，展开/收起任意左栏分组后 `#navigation` 的 38 个 `svg.lucide` 全部变回未渲染的 `<i data-lucide>`（图标消失、文字左移、展开标题变白，被误读为“字体变化”）。根因是 `renderNavigation()` 重建左栏后未重跑 `lucide.createIcons()`，而分组切换只走 `renderNavigation()`。修复：在 `renderNavigation()` 末尾统一调用 `icons()`；新增 e2e 断言 `nav-icons-survive-toggle`。逐元素比对确认切换前后无任何 `font-size` 变化。验证：`tests/e2e/test_console_surfaces.py::test_web_browser_workflows` 通过、根测试 `380 passed, 1 skipped`。
+
 ## 历史与外部条件
 
 - 当前根工作区无 `dev` 分支，沿用既有用户批准的功能分支，不创建或切换新分支。

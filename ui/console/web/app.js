@@ -323,6 +323,10 @@ function renderNavigation() {
     button.onclick = () => key === "more" ? $("sidebar").classList.toggle("open") : navigate(key);
     $("bottom-nav").append(button);
   }
+  // renderNavigation() rebuilds the rail with fresh <i data-lucide> placeholders. Toggling a
+  // group calls this directly (not through render()), so without re-running lucide here the
+  // rebuilt icons would never become SVG and every icon in the rail would disappear.
+  icons();
 }
 function render() {
   renderNavigation();

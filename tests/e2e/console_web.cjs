@@ -59,6 +59,14 @@ const path = require('node:path');
   assert.match(await page.locator('#content').textContent(), /Strata 后端/);
   await navTo('项目角色');
   await page.waitForFunction(() => document.querySelector('#page-title').textContent === '项目角色');
+  // Expanding a group rebuilds the rail. lucide must re-run so the rebuilt <i data-lucide>
+  // placeholders become SVG; otherwise every icon in the rail disappears after a toggle.
+  const railIcons = await page.evaluate(() => ({
+    svg: document.querySelectorAll('#navigation svg.lucide').length,
+    raw: document.querySelectorAll('#navigation i[data-lucide]').length,
+  }));
+  assert.ok(railIcons.svg > 0, 'navigation icons must survive a group toggle');
+  assert.equal(railIcons.raw, 0, 'no un-rendered lucide placeholders may remain');
   assert.match(await page.locator('#content').textContent(), /dev\.pm/);
   assert.match(await page.locator('#content').textContent(), /继承 Profile/);
   await page.getByRole('button', {name: '新增自定义角色', exact: true}).click();
@@ -219,7 +227,7 @@ const path = require('node:path');
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
     checks:['login','create-project','project-roles','role-grant','create-task','structured-details','debug-mode','command-palette','overview-actions',
       'desktop-resources','mobile-resource-disclosure','responsive-overflow','offline-resync',
-      'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','accessible-names-and-live-regions','no-page-errors'],
+      'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','accessible-names-and-live-regions','nav-icons-survive-toggle','no-page-errors'],
     not_verified:['physical mobile device','screen reader'],
   }, null, 2) + '\n');
   console.log('Browser acceptance passed');
