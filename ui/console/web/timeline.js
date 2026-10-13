@@ -30,9 +30,14 @@
 
   function isRoleMessage(message) {
     if (!message || isSystemMessage(message)) return false;
-    if (message.reply) return true;
+    // The persisted actor_type is authoritative. Falling back to actor_id is wrong: a user row
+    // carries the requester's real identity (not the literal "user"), so matching the id against
+    // a small deny-list misclassified every human message as a role reply.
     if (message.actor === "role" || message.actor_type === "role") return true;
-    return !NON_ROLE_ACTORS.has(message.actor_id == null ? "" : String(message.actor_id));
+    if (message.actor === "user" || message.actor_type === "user") return false;
+    if (message.reply) return true;
+    const role = message.role_id == null ? "" : String(message.role_id);
+    return role !== "" && !NON_ROLE_ACTORS.has(role);
   }
 
   function isSystemMessage(message) {

@@ -143,6 +143,140 @@ class ConsoleResources:
                                  "reason": reason}, "reason": reason}
 
 
+
+def _as_count(value):
+    """Telemetry counts are only trusted when they are real non-negative integers."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _as_number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _as_text(value):
+    return value if isinstance(value, str) and value else None
+
+
+def _engine_facts(engine, live):
+    """Describe the loaded engine without inventing defaults for fields it did not report."""
+    engine = engine if isinstance(engine, dict) else {}
+    facts = {
+        "model": _as_text(engine.get("model")),
+        "version": _as_text(engine.get("version")),
+        "context": _as_number(engine.get("context")) or _as_number(engine.get("max_context")),
+        "batch_slots": _as_count(engine.get("batch_slots")),
+        "kv": _as_text(engine.get("kv")),
+        "kv_resident": _as_number(engine.get("kv_resident")),
+        "expert_slots": _as_count(engine.get("expert_slots")),
+        "expert_cache_mib": _as_number(engine.get("expert_cache_mib")),
+        "spec": _as_count(engine.get("spec")),
+        "vram_free_mib": _as_number(engine.get("vram_free_mib")),
+        "arena_mib": _as_number(engine.get("arena_mib")),
+        "pool_workers": _as_count(engine.get("pool_workers")),
+        "images": engine.get("images") if isinstance(engine.get("images"), bool) else None,
+    }
+    parallel = _as_count(live.get("parallel"))
+    if parallel is not None:
+        facts["parallel"] = parallel
+    return facts if any(value is not None for value in facts.values()) else None
+
+
+def _live_progress(live, queued):
+    """In-flight generation progress; every field stays None when the backend is not reporting."""
+    return {
+        "state": _as_text(live.get("state")),
+        "phase": _as_text(live.get("phase")),
+        "prompt_tokens": _as_count(live.get("prompt_tokens")),
+        "prompt_read": _as_count(live.get("prompt_read")),
+        "generated": _as_count(live.get("generated")),
+        "max_tokens": _as_count(live.get("max_tokens")),
+        "elapsed_s": _as_number(live.get("elapsed_s")),
+        "tok_s": _as_number(live.get("tok_s")),
+        "tok_s_mean": _as_number(live.get("tok_s_mean")),
+        "prefill_tok_s_mean": _as_number(live.get("prefill_tok_s_mean")),
+        "waiting": _as_count(live.get("waiting")),
+        "queued": _as_count(queued),
+    }
+
+
+def _hardware(hardware, hardware_static):
+    """Shared host/GPU telemetry. Nothing here belongs to one logical slot."""
+    hardware = hardware if isinstance(hardware, dict) else {}
+    hardware_static = hardware_static if isinstance(hardware_static, dict) else {}
+    facts = {
+        "gpu_name": _as_text(hardware_static.get("gpu_name")),
+        "gpu_count": _as_count(hardware_static.get("gpu_count")),
+        "cpu_name": _as_text(hardware_static.get("cpu_name")),
+        "cores": _as_count(hardware_static.get("cores")),
+        "threads": _as_count(hardware_static.get("threads")),
+        "gpu_util": _as_number(hardware.get("gpu_util")),
+        "gpu_mem_used": _as_number(hardware.get("gpu_mem_used")),
+        "gpu_mem_total": _as_number(hardware.get("gpu_mem_total")),
+        "gpu_temp": _as_number(hardware.get("gpu_temp")),
+        "gpu_power": _as_number(hardware.get("gpu_power")),
+        "gpu_power_limit": _as_number(hardware.get("gpu_power_limit")),
+        "gpu_pcie_rx_mb": _as_number(hardware.get("gpu_pcie_rx_mb")),
+        "gpu_pcie_tx_mb": _as_number(hardware.get("gpu_pcie_tx_mb")),
+        "cpu": _as_number(hardware.get("cpu")),
+        "ram_used": _as_number(hardware.get("ram_used")),
+        "ram_total": _as_number(hardware.get("ram_total")),
+        "disk_read_mb": _as_number(hardware.get("disk_read_mb")),
+        "disk_write_mb": _as_number(hardware.get("disk_write_mb")),
+    }
+    return facts if any(value is not None for value in facts.values()) else None
+
+
+def _history(history):
+    """Bounded real sample series. A series with fewer than two points is not a trend and is
+    dropped, so the UI can never draw a curve that the backend did not actually record."""
+    history = history if isinstance(history, dict) else {}
+    series = {}
+    for key, values in history.items():
+        if not isinstance(values, list):
+            continue
+        points = [_as_number(value) for value in values]
+        points = [point for point in points if point is not None]
+        if len(points) >= 2:
+            series[key] = points
+    return series
+
+
+def _totals(totals):
+    totals = totals if isinstance(totals, dict) else {}
+    return {
+        "since": _as_number(totals.get("since")),
+        "requests": _as_count(totals.get("requests")),
+        "prompt_tokens": _as_count(totals.get("prompt_tokens")),
+        "reused": _as_count(totals.get("reused")),
+        "output_tokens": _as_count(totals.get("output_tokens")),
+        "prompt_ms": _as_number(totals.get("prompt_ms")),
+        "decode_ms": _as_number(totals.get("decode_ms")),
+    }
+
+
+def _recent_requests(requests, limit=20):
+    """Real finished-request history: used for the trend sparkline, never for fabricated points."""
+    if not isinstance(requests, list):
+        return []
+    rows = []
+    for entry in requests[:limit]:
+        if not isinstance(entry, dict):
+            continue
+        rows.append({
+            "time": _as_number(entry.get("time")),
+            "duration_s": _as_number(entry.get("duration_s")),
+            "prompt_tokens": _as_count(entry.get("prompt_tokens")),
+            "output_tokens": _as_count(entry.get("output_tokens")),
+            "decode_tok_s": _as_number(entry.get("decode_tok_s")),
+            "prefill_ms": _as_number(entry.get("prompt_ms")),
+            "hit_rate": _as_number(entry.get("hit_rate")),
+            "finish": _as_text(entry.get("finish")),
+            "drafts_offered": _as_count(entry.get("drafts_offered")),
+            "drafts_accepted": _as_count(entry.get("drafts_accepted")),
+        })
+    return rows
+
+
 class _StrataTelemetryClient:
     def __init__(self, base_url, api_key_env, timeout_seconds):
         self.base_url = base_url.rstrip("/")
@@ -191,6 +325,8 @@ class _StrataTelemetryClient:
         result = {"status": "UNKNOWN", "occupied": None, "capacity": None, "slots": [], "queued": None,
                   "running_requests": None, "outside_slots": None,
                   "collected_at": collected_at, "metrics_collected_at": None, "metrics_state": None,
+                  "engine": None, "progress": None, "requests": [],
+                  "hardware": None, "history": {}, "totals": None, "requests_kept": None,
                   "reason": None}
         live = metrics_payload.get("live") if metrics_payload else None
         if not isinstance(live, dict):
@@ -218,6 +354,14 @@ class _StrataTelemetryClient:
                                        and parallel >= 0 else len(states))
             result["metrics_state"] = live.get("state") if isinstance(live.get("state"), str) else None
             result["metrics_collected_at"] = metrics_payload.get("time")
+            result["engine"] = _engine_facts(metrics_payload.get("engine"), live)
+            result["progress"] = _live_progress(live, result["queued"])
+            result["requests"] = _recent_requests(metrics_payload.get("requests"))
+            result["hardware"] = _hardware(metrics_payload.get("hardware"),
+                                          metrics_payload.get("hardware_static"))
+            result["history"] = _history(metrics_payload.get("history"))
+            result["totals"] = _totals(metrics_payload.get("totals"))
+            result["requests_kept"] = _as_count(metrics_payload.get("requests_kept"))
 
         if slots_payload is not None or metrics_payload is not None:
             result["status"] = "DEGRADED" if errors or inaccessible or unsupported else "ONLINE"

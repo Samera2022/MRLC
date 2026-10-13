@@ -78,11 +78,20 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if path.startswith("/api/v1/"):
                 path = "/api/" + path[len("/api/v1/"):]
             query = parse_qs(parsed.query)
-            if not write and path in {"/", "/app.js", "/style.css", "/mark.svg", "/lucide.min.js", "/timeline.js"}:
+            # Static shell: an explicit allowlist, never a path join on the raw URL. The font
+            # route exists so the UI can use one variable font without reaching the network.
+            static_names = {"/", "/app.js", "/mark.svg", "/lucide.min.js", "/timeline.js",
+                            "/tokens.css", "/components.css", "/layout.css"}
+            if not write and (path in static_names or path.startswith("/fonts/")):
                 name = "index.html" if path == "/" else path[1:]
+                target = (ASSETS / name).resolve()
+                if ASSETS.resolve() not in target.parents or not target.is_file():
+                    self._json({"error": "not found"}, 404)
+                    return
                 types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
-                self._respond((ASSETS / name).read_bytes(), 200, types[Path(name).suffix])
+                         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+                         ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
+                self._respond(target.read_bytes(), 200, types[target.suffix])
                 return
             if not write and path == "/health":
                 self._json({"service": "mrlc-console", "status": "ok"})

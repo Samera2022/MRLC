@@ -6,7 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>MRLC · 工作台</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/components.css">
+  <link rel="stylesheet" href="/layout.css">
   <script src="/lucide.min.js" defer></script>
   <script src="/timeline.js"></script>
   <script src="/app.js" defer></script>
@@ -48,15 +50,8 @@
         <div class="page-heading"><div><p id="breadcrumb" class="eyebrow">WORKSPACE</p><h1 id="page-title">项目</h1></div>
           <button id="create" class="primary" hidden><i data-lucide="plus"></i><span>新建项目</span></button>
         </div>
-        <nav id="subnav" class="subnav" aria-label="项目分区"></nav>
-        <div class="view-toolbar"><label class="search"><i data-lucide="search"></i><input id="filter" type="search" placeholder="筛选当前列表" aria-label="筛选当前列表"></label><span id="result-count" class="muted"></span></div>
+        <div id="toolbar" class="view-toolbar"><label class="search"><i data-lucide="search"></i><input id="filter" type="search" placeholder="筛选当前列表" aria-label="筛选当前列表"></label><span class="spacer"></span><span id="result-count" class="muted"></span></div>
         <div id="content"></div>
-        <form id="message-form" class="message-composer" hidden>
-          <label for="message-input">发送给项目负责角色</label>
-          <p id="message-context" class="muted">自动按模块分派；也可使用 @角色ID。消息不授予工具执行权限。</p>
-          <textarea id="message-input" rows="3" maxlength="4000" required placeholder="描述需求、问题或反馈…"></textarea>
-          <div class="dialog-actions"><button id="clear-reference" type="button" hidden>取消引用</button><button id="send-message" type="submit" class="primary">发送消息</button></div>
-        </form>
       </main>
       <aside id="inspector" class="inspector" aria-label="对象详情" hidden>
         <div class="inspector-heading"><h2>详情</h2><button id="close-detail" class="icon" title="关闭详情" aria-label="关闭详情"><i data-lucide="x"></i></button></div>
@@ -65,6 +60,12 @@
     </div>
     <nav id="bottom-nav" class="bottom-nav" aria-label="快捷导航"></nav>
   </div>
+  <form id="message-form" class="message-composer" hidden>
+    <label for="message-input">发送给项目负责角色</label>
+    <p id="message-context" class="muted">按使用场景自动分派；也可使用 @角色ID。只读咨询，不授予工具执行权限。</p>
+    <textarea id="message-input" rows="2" maxlength="4000" required placeholder="描述需求、问题或反馈…"></textarea>
+    <div class="dialog-actions"><button id="clear-reference" type="button" hidden>取消引用</button><button id="send-message" type="submit" class="primary">发送消息</button></div>
+  </form>
   <dialog id="palette" aria-labelledby="palette-title">
     <form method="dialog" class="palette-form">
       <div class="dialog-heading"><h2 id="palette-title">快速导航</h2><button class="icon" value="cancel" aria-label="关闭快速导航">×</button></div>

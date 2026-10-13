@@ -1,0 +1,72 @@
+/* MRLC UI — design tokens.
+   The palette is the explicit product specification: a minimal dark dashboard with a small,
+   semantic accent set. Every component styles itself from these variables, so a future light
+   theme only has to override the blocks below; nothing outside this file may hardcode a colour. */
+@font-face{font-family:"Outfit";src:url("/fonts/outfit-latin-wght.woff2") format("woff2-variations");font-weight:100 900;font-display:swap;
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Outfit";src:url("/fonts/outfit-latin-ext-wght.woff2") format("woff2-variations");font-weight:100 900;font-display:swap;
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root,
+:root[data-theme="dark"]{
+  /* surfaces — near black canvas, card is its own elevated layer, rail sits between them */
+  --bg:#0d0f11;              /* page canvas */
+  --surface:#171b1e;         /* card */
+  --surface-2:#1d2226;       /* inset rows, inputs, hover */
+  --nav:#15191c;             /* navigation chrome */
+  --line:#252b30;            /* 1px hairline */
+  --line-soft:#1f2428;       /* separator inside a card */
+  --raised:#22282c;          /* controls on top of a card */
+  --raised-hover:#252c31;    /* hover for raised controls */
+  --line-strong:#333c43;     /* hover border on a raised control */
+
+  /* ink */
+  --text:#f2f4f5;            /* level 1 */
+  --text-2:#929ba4;          /* level 2 */
+  --muted:#626b74;           /* level 3 */
+
+  /* semantic state — never the only carrier of meaning */
+  --ok:#20c997;              /* running, success, healthy */
+  --ok-tint:rgba(32,201,151,.13);
+  --ok-ink:#062b21;          /* text on a solid ok surface (skip link, filled buttons) */
+  --data:#45a7e0;            /* reads, transfers, in-flight work */
+  --data-tint:rgba(69,167,224,.13);
+  --wait:#d9a441;            /* waiting, queued, degraded */
+  --wait-tint:rgba(217,164,65,.13);
+  --bad:#d26a7b;             /* real failure only */
+  --bad-tint:rgba(210,106,123,.13);
+  --review:#aa8cff;          /* human review */
+  --review-tint:rgba(170,140,255,.13);
+
+  /* compatibility aliases (existing markup keeps working) */
+  --accent:var(--ok);
+  --warning:var(--wait);
+  --danger:var(--bad);
+  --focus-ring:#7bd7ff;
+  --selection:rgba(32,201,151,.18);
+  --shadow-pop:0 12px 32px rgba(0,0,0,.45);
+
+  /* radius */
+  --r-card:15px; --r-md:14px; --r-ctl:10px; --r-sm:8px; --r-pill:9999px;
+  --radius:var(--r-ctl);     /* compatibility alias */
+
+  /* spacing (4pt) */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px; --s-10:40px;
+
+  /* type */
+  --font:"Outfit","Inter",system-ui,-apple-system,"Segoe UI","Noto Sans SC","Noto Sans CJK SC",Roboto,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-base:15px; --fs-lg:18px; --fs-xl:24px; --fs-stat:30px; --fs-display:34px;
+  --lh-tight:1.15; --lh-body:1.55;
+
+  /* motion — short and calm; no flashing */
+  --dur:160ms; --ease:cubic-bezier(.2,.7,.2,1);
+  --grid:24px;
+
+  /* layout metrics — the shell reads these so a breakpoint can retune the rail without
+     re-declaring component rules */
+  --header-h:48px;
+  --rail:232px;
+  --page-max:1560px;
+  color-scheme:dark;
+}

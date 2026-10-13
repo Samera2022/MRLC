@@ -87,4 +87,19 @@ for (const scenario of [blockWithNotices, overlapping, twoDeferred, interleaved]
   assert.equal(new Set(out).size, out.length, "no duplicate rows");
   assert.equal(out.length, scenario.length, "no dropped rows");
 }
+// (i) a user row keeps its own row even when actor_id is the real requester identity.
+// The persisted user message carries the requester id (not the literal "user"), so a classifier
+// that denies on actor_id alone misread every human message as a role reply. The explicit
+// actor_type, or the absence of a role_id, is what decides.
+const realRequester = [
+  {message_id: "u", actor_id: "local-owner", role_id: "", content: "请梳理重点", created_at: "2026-01-01T00:00:00Z", turn_id: "t1"},
+  {message_id: "s", actor_id: "system", actor_type: "system", content: "已分派给 @dev.pm", created_at: "2026-01-01T00:00:01Z", turn_id: "t1"},
+  {message_id: "r", actor_id: "dev.pm", role_id: "dev.pm", reply: "当前重点是…", created_at: "2026-01-01T00:00:02Z", turn_id: "t1", turn_complete: true},
+];
+assert.deepEqual(ids(orderTimeline(realRequester)), ["u", "s", "r"], "user identity is not a role id");
+assert.equal(require(path.join(__dirname, '..', '..', 'ui', 'console', 'web', 'timeline.js')).isRoleMessage(realRequester[0]), false,
+  "a requester row must not be classified as a role reply");
+assert.equal(require(path.join(__dirname, '..', '..', 'ui', 'console', 'web', 'timeline.js')).isRoleMessage(realRequester[2]), true,
+  "a role reply is still a role message");
+
 console.log("orderTimeline: block + delegation assertions passed");

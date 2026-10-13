@@ -86,6 +86,49 @@ def test_web_browser_workflows(tmp_path, monkeypatch):
         thread.join()
 
 
+def test_chat_row_model_keeps_user_rows_distinct(tmp_path):
+    """A persisted user message carries the requester identity, not the literal "user".
+
+    The web row model must classify it as a user row: a classifier that denies on actor_id
+    alone reads every human message as a role reply and collapses the whole turn. This drives
+    the real snapshot through the real row model (app.js + timeline.js) in node.
+    """
+    from infra.conversation_store import ConversationStore
+    from infra.sessions import Session
+
+    database = tmp_path / "chat.sqlite3"
+    server = create_server("127.0.0.1", 0, database, {
+        "chat-key": {"actor_id": "local-owner", "projects": ["*"], "authority": []}})
+    project = server.model.infra.create_project("Chat", actor_id="local-owner").project_id
+    with server.model.connect() as conn:
+        server.model.infra.sessions.create_in_connection(
+            conn, Session("ses-pm", project, "dev", "dev.pm"))
+        now = time.time()
+        ConversationStore.open_turn(conn, turn_id="turn-1", project_id=project,
+                                    message_id="msg-u", requester_id="local-owner", routing={}, now=now)
+        # The requester row: real actor id, no reply, no role. It must never look like a role.
+        ConversationStore.add_message(conn, "msg-u", project, "local-owner", "请梳理重点", "",
+                                      "", "", None, "职责匹配", turn_id="turn-1", state="COMPLETED")
+        ConversationStore.add_message(conn, "msg-s", project, "system", "已分派给 @dev.pm",
+                                      "", "", "", None, "职责匹配", turn_id="turn-1", actor_type="system")
+        ConversationStore.add_message(conn, "msg-r", project, "dev.pm", "", "dev.pm",
+                                      "ses-pm", "", None, "职责匹配", turn_id="turn-1",
+                                      state="COMPLETED", actor_type="role")
+        ConversationStore.finish(conn, "msg-r", "COMPLETED", reply="先收敛动力学约化定理。")
+    snapshot = server.model.snapshot(("*",), project)
+    (tmp_path / "snapshot.json").write_text(json.dumps(snapshot))
+    result = subprocess.run(["node", "tests/e2e/consoleRows.cjs", str(tmp_path / "snapshot.json")],
+                            cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    kinds = [row["kind"] for row in rows]
+    assert kinds.count("user") == 1, kinds
+    assert kinds.count("role") == 1, kinds
+    user = next(row for row in rows if row["kind"] == "user")
+    assert user["content"] == "请梳理重点"
+    role = next(row for row in rows if row["kind"] == "role")
+    assert role["role_id"] == "dev.pm" and role["reply"] == "先收敛动力学约化定理。"
+
 def test_terminal_injection_and_chinese_width():
     assert safe_text("OK\x1b]52;c;evil\x07\x1b[2J\x00") == "OK"
     assert fit("中文ABC", 5) == "中文A"

@@ -92,7 +92,7 @@ function togglePinnedNav(key) {
 const state = { me: null, snapshot: null, project: "", section: "projects", filter: "", online: false,
   navGroups: loadNavGroups(), navOpen: loadOpenGroup(),
   stream: null, epoch: 0, pending: null, editor: null, loading: false, lastFocus: null,
-  resources: null, reference: null, cursor: 0, debug: false, selected: null };
+  resources: null, reference: null, cursor: 0, debug: false, selected: null, selectedRole: null };
 const labels = { CREATED: "待规划", RUNNABLE: "就绪", RUNNING: "执行中", BLOCKED: "阻塞", COMPLETED: "执行完成",
   ACTIVE: "活动", PARKED: "已停泊", NONE: "资源状态未确认", UNKNOWN: "未知", WAIT_OWNER_REVIEW: "待审查", ACCEPTED: "已接受", OPEN: "待处理", RESOLVED: "已解决",
   CHILD_QUEUED: "Child 排队", CANCEL_REQUESTED: "已请求取消", CANCELLED: "已取消", CHILD_RUNNING: "Child 执行中", CANDIDATE: "待审查候选", DEFERRED: "已延期", PROMOTED: "已提升", REJECTED: "已拒绝" };
@@ -241,25 +241,6 @@ function subscribe() {
 // Level 2 navigation: inside a project, the project-scoped sections are always one tap away
 // regardless of where level 1 happens to be pointing. This is what keeps a section from being
 // lost in a collapsed group.
-function renderSubnav() {
-  const target = $("subnav");
-  if (!target) return;
-  target.replaceChildren();
-  const scoped = projectSectionGroups.flatMap(([, keys]) => keys);
-  const byKey = new Map(sections.map(section => [section[0], section]));
-  const visible = scoped.filter(key => byKey.get(key));
-  target.hidden = !state.project || !visible.includes(state.section);
-  if (target.hidden) return;
-  for (const key of visible) {
-    const section = byKey.get(key);
-    const button = el("button", undefined, "subnav-item" + (state.section === key ? " active" : ""));
-    button.type = "button";
-    if (state.section === key) button.setAttribute("aria-current", "page");
-    button.append(icon(section[2]), el("span", section[1]));
-    button.onclick = () => navigate(key);
-    target.append(button);
-  }
-}
 function navItemButton(key, label, symbol, extraClass = "") {
   const button = el("button", undefined, "nav-item" + (extraClass ? " " + extraClass : "") + (state.section === key ? " active" : ""));
   button.type = "button";
@@ -328,24 +309,50 @@ function renderNavigation() {
   // rebuilt icons would never become SVG and every icon in the rail would disappear.
   icons();
 }
+// Spec 2.3: each page keeps at most one primary action, and it belongs in the page heading
+// next to the title — never drifting into the detail area. Only actions the backend actually
+// supports and the identity is authorised for are shown.
+function renderPrimaryAction(snapshot) {
+  const button = $("create");
+  const authority = state.me?.authority || [];
+  const candidates = {
+    projects: ["project.create", "新建项目", () => edit("create_project")],
+    tasks: ["task.create", "新建任务", () => edit("create_task")],
+    sessions: ["session.create", "新建会话", () => edit("create_session")],
+    roles: ["role.configure", "新增自定义角色", () => openRoleEditor(null)],
+  };
+  const spec = state.project || ["projects", "admin", "operations"].includes(state.section) ? candidates[state.section] : null;
+  if (!spec || !authority.includes(spec[0]) || !state.online) { button.hidden = true; button.onclick = null; return; }
+  button.hidden = false;
+  button.disabled = !state.online;
+  button.title = "";
+  const label = button.querySelector("span") || button.appendChild(el("span"));
+  label.textContent = spec[1];
+  button.onclick = spec[2];
+}
 function render() {
   renderNavigation();
-  renderSubnav();
   const snapshot = state.snapshot;
   $("page-title").textContent = sections.find(s => s[0] === state.section)[1];
   $("breadcrumb").textContent = snapshot?.project?.name || "WORKSPACE";
   const select = $("project-select"); select.replaceChildren(new Option("所有项目", ""));
   for (const project of snapshot?.projects || []) select.add(new Option(project.name, project.project_id));
   select.value = state.project;
-  const createKind = state.section === "projects" ? "project.create" : state.section === "tasks" && state.project ? "task.create" : state.section === "sessions" && state.project ? "session.create" : null;
-  $("create").hidden = !createKind || !state.me?.authority.includes(createKind);
-  $("create").querySelector("span").textContent = state.section === "projects" ? "新建项目" : state.section === "sessions" ? "新建会话" : "新建任务";
+  renderPrimaryAction(snapshot);
+  // The composer is a persistent element moved into the chat column, not recreated per render.
+  // Park it back on <body> before wiping #content so the swap cannot delete it (and its listeners).
+  const composer = $("message-form");
+  document.body.append(composer);
   $("content").replaceChildren();
-  $("message-form").hidden = state.section !== "conversation" || !state.project || !snapshot;
+  composer.hidden = state.section !== "conversation" || !state.project || !snapshot;
   $("clear-reference").hidden = !state.reference;
   $("message-context").textContent = state.reference ? "引用消息：" + state.reference :
     "按使用场景自动分派；也可使用 @角色ID 指定。只读咨询，不授予工具执行权限。";
   $("result-count").textContent = "";
+  // The chat view owns its own scroll region and carries context in the page itself; the
+  // generic list filter would only compete with it for space.
+  $("toolbar").hidden = state.section === "conversation";
+  document.querySelector("main").classList.toggle("work-viewport", state.section === "conversation" && !!state.project && !!snapshot);
   if (!snapshot) { empty("尚未取得快照", "检查连接后重新同步。", "wifi-off"); icons(); return; }
   if (state.section !== "projects" && !state.project && !["admin", "operations"].includes(state.section)) {
     empty("选择一个项目", "", "folder-open"); icons(); return;
@@ -365,7 +372,9 @@ function render() {
       if (state.section === "issues") rows = rows.filter(r => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(r.status));
       rows = rows.filter(r => JSON.stringify(r).toLocaleLowerCase().includes(state.filter.toLocaleLowerCase()));
       $("result-count").textContent = rows.length + " 条";
-      renderRecords(rows, state.section);
+      const card = el("article", undefined, "card");
+      card.append(recordTable(rows, state.section));
+      $("content").append(card);
       if (state.section === "frontier") renderFrontierActions(snapshot);
       if (capability?.truncated) {
         const more = el("button", "加载更多"); more.append(icon("chevron-down"));
@@ -377,7 +386,7 @@ function render() {
             if (epoch !== state.epoch) return;
             snapshot[section].push(...page.rows); capability.cursor = page.cursor; capability.truncated = page.has_more; render();
           } catch (error) { notice(error.message); more.disabled = false; }
-        }; $("content").append(more);
+        }; card.append(more);
       }
     }
   }
@@ -387,15 +396,19 @@ function empty(title, text, symbol = "inbox") {
   const box = el("div", undefined, "empty"); box.append(icon(symbol), el("h2", title), el("p", text)); $("content").append(box);
 }
 function status(text) {
-  const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED", "PROMOTED"].includes(text);
-  const bad = ["FAILED", "DENIED", "REJECTED"].includes(text);
-  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|REWORK|CANDIDATE|DEFERRED|CHILD_/.test(text);
-  const badge = el("span", labels[text] ? labels[text] + " · " + text : text, "status " + (good ? "good" : bad ? "bad" : wait ? "wait" : ""));
-  return badge;
+  const good = ["ACCEPTED", "RESOLVED", "ALLOWED", "ACTIVE", "COMPLETED", "PROMOTED", "SUCCEEDED", "AVAILABLE", "ONLINE"].includes(text);
+  const bad = ["FAILED", "DENIED", "REJECTED", "CANCELLED", "OFFLINE", "UNAVAILABLE", "ERROR"].includes(text);
+  const review = /REVIEW|REWORK/.test(text);
+  const info = /RUNNING|READING|GENERATING|CHILD_RUNNING|STREAMING/.test(text);
+  const wait = /WAIT|BLOCK|UNKNOWN|OPEN|CANDIDATE|DEFERRED|CHILD_|PENDING|QUEUED|STALE/.test(text);
+  const tone = good ? "good" : bad ? "bad" : review ? "review" : info ? "info" : wait ? "wait" : "";
+  return el("span", labels[text] ? labels[text] + " · " + text : text, "status " + tone);
 }
 function value(row, key) { return row[key] === null || row[key] === undefined ? "—" : String(row[key]); }
-function renderRecords(rows, section) {
-  if (!rows.length) { empty("暂无记录", state.filter ? "没有匹配的记录。" : "", "inbox"); return; }
+// One renderer for both surfaces: a scrollable table on desktop and a stack of record cards on
+// mobile. Returns the nodes so a caller can drop it inside its own card instead of on #content.
+function recordTable(rows, section) {
+  if (!rows.length) return el("p", state.filter ? "没有匹配的记录。" : "暂无记录。", "muted");
   const fields = schemas[section];
   const wrapper = el("div", undefined, "table-wrap"); const table = el("table");
   const caption = el("caption", sections.find(s => s[0] === section)?.[1] || section); caption.hidden = true; table.append(caption);
@@ -418,7 +431,13 @@ function renderRecords(rows, section) {
       const text = /state|status|lifecycle|result/.test(key) ? status(value(row, key)) : el("span", label + "：" + value(row, key), "record-info"); meta.append(text);
     } item.append(meta); mobile.append(item);
   }
-  table.append(tbody); wrapper.append(table); $("content").append(wrapper, mobile);
+  table.append(tbody); wrapper.append(table);
+  const fragment = el("div", undefined, "record-block");
+  fragment.append(wrapper, mobile);
+  return fragment;
+}
+function renderRecords(rows, section) {
+  $("content").append(recordTable(rows, section));
 }
 function detail(row, section, trigger) {
   if (section === "projects") { navigate("conversation", row.project_id); return; }
@@ -489,45 +508,145 @@ function detail(row, section, trigger) {
   }
   $("inspector").hidden = false; $("close-detail").focus();
 }
-function renderOverview(snapshot) {
-  const band = el("div", undefined, "summary-band");
-  for (const [label, count] of [["任务", snapshot.tasks.length], ["活动会话", snapshot.sessions.filter(s => s.lifecycle === "ACTIVE").length],
-    ["待决策", snapshot.issues.filter(i => i.status === "OPEN").length], ["事件游标", snapshot.cursor]]) {
-    const item = el("div", undefined, "summary-item"); item.append(el("span", label, "muted"), el("strong", String(count))); band.append(item);
+// The overview headline counts use the same tile component as the monitor metrics, so the two
+// pages share one visual language for "a labelled number with a note".
+function statCard(label, value, hint, options = {}) {
+  return metricTile({label, value, sub: hint, icon: options.icon, tone: options.tone});
+}
+function pendingCard(snapshot, options = {}) {
+  // "Needs you" is a first-class overview module, but when nothing is waiting it collapses to a
+  // one-line acknowledgement instead of reserving a full-height empty column (spec 5.4/11.3).
+  const pending = options.pending || snapshot.issues.filter(row => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status));
+  const review = options.review || snapshot.delegations.filter(row => row.state === "WAIT_OWNER_REVIEW");
+  const total = pending.length + review.length;
+  if (!total) {
+    const compact = el("article", undefined, "card pending-card pending-card--empty");
+    compact.append(cardTitle("circle-check", "需要你处理"), el("p", "当前没有需要你处理的事项。", "muted"));
+    return compact;
   }
-  $("content").append(band);
-  const actions = el("section", undefined, "resource-panel");
-  actions.append(el("h2", "需要你处理"));
-  for (const [section, title, rows] of [
-    ["issues", "待决策", snapshot.issues.filter(row => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status))],
-    ["delegations", "待 Review", snapshot.delegations.filter(row => row.state === "WAIT_OWNER_REVIEW")],
-  ]) {
-    const button = el("button", `${title} · ${rows.length}`);
-    button.onclick = () => navigate(section); actions.append(button);
+  const card = el("article", undefined, "card pending-card");
+  card.append(cardTitle("circle-help", "需要你处理"));
+  const list = el("ul", undefined, "overview-list");
+  for (const [section, title, rows] of [["issues", "待决策", pending], ["delegations", "待 Review", review]]) {
+    const item = el("li");
+    const button = el("button");
+    button.append(el("span", title), el("span", String(rows.length), rows.length ? "status wait" : "status"));
+    button.onclick = () => navigate(section);
+    item.append(button); list.append(item);
   }
-  actions.append(el("p", "危险事项不自动批准；任务执行完成不等于最终验收通过。", "muted"));
-  $("content").append(actions, resourcePanel(snapshot), el("h2", "任务进展", "section-heading"));
+  card.append(list);
+  card.append(el("p", "危险事项不自动批准；任务执行完成不等于最终验收通过。", "res-note"));
+  return card;
+}
+function taskProgressCard(snapshot) {
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("list-todo", "任务进展"));
   const groups = new Map();
   for (const task of snapshot.tasks) {
     const key = task.task_state || "UNKNOWN";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(task);
   }
-  for (const [key, tasks] of groups) {
-    const heading = el("h3"); heading.append(status(key), el("span", ` · ${tasks.length}`));
-    $("content").append(heading); renderRecords(tasks, "tasks");
+  if (!groups.size) {
+    card.append(el("p", "尚无任务。", "muted"));
+    return card;
   }
-  if (!groups.size) $("content").append(el("p", "尚无任务。", "muted"));
-  if (snapshot.capabilities?.tasks?.truncated) $("content").append(el("p", "仅展示已加载任务；前往任务页加载更多。", "muted"));
-  $("content").append(el("h2", "会话与算力", "section-heading")); renderRecords(snapshot.sessions.slice(0, 8), "sessions");
-  $("content").append(el("h2", "最近活动", "section-heading"));
+  for (const [key, tasks] of groups) {
+    const head = el("div", undefined, "task-group__head");
+    head.append(status(key), el("span", "· " + tasks.length));
+    card.append(head, recordTable(tasks, "tasks"));
+  }
+  if (snapshot.capabilities?.tasks?.truncated) card.append(el("p", "仅展示已加载任务；前往任务页加载更多。", "res-note"));
+  return card;
+}
+function activityCard(snapshot) {
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("activity", "最近活动"));
   const timeline = el("ol", undefined, "activity-timeline");
   for (const event of snapshot.events.slice(-12).reverse()) {
     const item = el("li");
-    const button = el("button", event.event_type, "row-action"); button.onclick = () => detail(event, "events", button);
-    item.append(button, el("p", `${event.actor_id || "未知操作者"} · ${event.occurred_at || "时间未知"}`, "muted")); timeline.append(item);
+    // The whole row is one button. Previously a <button role="button"> sat inside a row button,
+    // which is invalid HTML and merged the inner label into the outer accessible name, so tests
+    // and assistive tech could not address the entry by its own name (same defect class as
+    // ISS-0175 on the nav rows).
+    const button = el("button", undefined, "activity-entry");
+    button.append(
+      el("span", event.event_type, "activity-entry__type"),
+      el("span", (event.actor_id || "未知操作者") + " · " + (event.occurred_at || "时间未知"), "activity-entry__meta"));
+    button.onclick = () => detail(event, "events", button);
+    item.append(button);
+    timeline.append(item);
   }
-  $("content").append(timeline);
+  if (!timeline.childElementCount) card.append(el("p", "暂无事件。", "muted"));
+  card.append(timeline);
+  return card;
+}
+function renderOverview(snapshot) {
+  // Overview answers "where is the project and does anything need me?" in a few seconds:
+  // headline counts, the two logical slots, current work vs. items awaiting the user, recent
+  // events, then a one-line health strip. Deep backend telemetry belongs to the monitor page.
+  const dash = el("div", undefined, "dashboard dashboard--overview");
+  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
+  const slots = logicalSlots(snapshot);
+  const activeSlots = slots.filter(slot => slot.state === "active").length;
+  const capacity = typeof scheduler.capacity === "number" ? scheduler.capacity : null;
+  const pending = snapshot.issues.filter(row => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status));
+  const review = snapshot.delegations.filter(row => row.state === "WAIT_OWNER_REVIEW");
+  const running = snapshot.tasks.filter(task => task.task_state === "RUNNING");
+
+  const band = el("div", undefined, "summary-band dashboard__wide");
+  band.append(
+    statCard("任务", snapshot.tasks.length, running.length + " 个执行中"),
+    statCard("运行槽位", capacity === null ? "—" : activeSlots + "/" + capacity, capacity === null ? "容量未采集" : "逻辑调度槽"),
+    statCard("待决策", pending.length, pending.length ? "需要你处理" : "当前无需处理"),
+    statCard("待 Review", review.length, review.length ? "等待你的审查" : "当前无需处理"));
+  dash.append(band);
+
+  dash.append(overviewSlotsCard(slots, scheduler));
+
+  // The right column holds what needs the user; when there is nothing to decide it collapses
+  // to a compact notice instead of reserving a full-height empty column.
+  const needs = pendingCard(snapshot, {pending, review});
+  const work = taskProgressCard(snapshot);
+  dash.append(work, needs);
+
+  dash.append(activityCard(snapshot));
+  dash.append(healthStrip(snapshot, scheduler));
+  $("content").append(dash);
+}
+function overviewSlotsCard(slots, scheduler) {
+  const card = el("article", undefined, "card dashboard__wide");
+  const head = el("div", undefined, "st-card__head");
+  const text = el("div", undefined, "st-card__headtext");
+  text.append(cardTitle("layers", "逻辑槽位"),
+    el("p", "MRLC 逻辑调度槽，可被任意角色占用、停泊或恢复；与 Strata 原生槽位、GPU 不是固定一对一。", "muted"));
+  head.append(text);
+  const link = el("button", "打开运行监控");
+  link.append(icon("activity"));
+  link.onclick = () => navigate("scheduler");
+  head.append(link);
+  card.append(head);
+  if (!slots.length) card.append(el("p", scheduler.reason || "调度容量尚未采集；不能据此推断空闲。", "muted"));
+  else card.append(slotSummaryList(slots, {compact: true}));
+  return card;
+}
+function healthStrip(snapshot, scheduler) {
+  const strata = state.resources?.strata;
+  const gateway = state.resources?.gateway;
+  const strip = el("article", undefined, "card dashboard__wide health-strip");
+  strip.append(cardTitle("heart-pulse", "系统健康"));
+  const pills = el("div", undefined, "res-meta res-meta--pills");
+  const slotPill = status("逻辑 Slot " + (scheduler.status || "UNKNOWN"));
+  slotPill.className = "status " + ({AVAILABLE: "good", DEGRADED: "wait"}[scheduler.status] || "");
+  const strataPill = status("Strata 后端 " + (strata?.status || "UNKNOWN"));
+  strataPill.className = "status " + ({ONLINE: "good", DEGRADED: "wait", STALE: "wait", OFFLINE: "bad", UNAVAILABLE: "bad"}[strata?.status] || "");
+  const gatewayPill = status("模型网关 " + (gateway?.status || "UNKNOWN"));
+  gatewayPill.className = "status " + ({ONLINE: "good", DEGRADED: "wait", STALE: "wait", OFFLINE: "bad"}[gateway?.status] || "info");
+  pills.append(slotPill, strataPill, gatewayPill);
+  strip.append(pills);
+  const collected = strata?.collected_at ? new Date(strata.collected_at).toLocaleTimeString() : null;
+  strip.append(el("p", "更多指标见运行监控；采集于 " + (collected || "未知") + "。后端在线不等于任务正在执行。", "res-note"));
+  return strip;
 }
 async function loadResources() {
   const project = state.project;
@@ -543,59 +662,467 @@ async function loadResources() {
     if (project === state.project && ["conversation", "scheduler", "overview"].includes(state.section)) render();
   }
 }
-function resourcePanel(snapshot) {
-  const panel = el("section", undefined, "resource-panel");
-  panel.setAttribute("aria-label", "Strata 与逻辑 Slot");
-  panel.append(el("h2", "资源 · 两个独立来源"));
-  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
-  panel.append(el("h3", "MRLC 逻辑 Slot"), el("p", "容量：" + (scheduler.capacity ?? "未知") +
-    " · 当前项目占用：" + (scheduler.project_active ?? "未知") + " · 全局占用：" + (scheduler.global_active ?? "未授权")));
-  if (scheduler.reason) panel.append(el("p", scheduler.reason, "muted"));
-  panel.append(el("p", "排队：" + (scheduler.queue?.length ?? "未知") + " · 来源：Infra Scheduler", "muted"));
-  const strata = state.resources?.strata;
-  panel.append(el("h3", "Strata 后端"), status(strata?.status || "UNKNOWN"));
-  panel.append(el("p", "实际发现模型：" + (strata?.models?.join("、") || "尚未取得")));
-  const native = strata?.native_slots || {};
-  panel.append(el("p", "Strata 原生槽位：" + (native.status || "UNKNOWN") +
-    " · 占用：" + (native.occupied ?? "未知") + " / " + (native.capacity ?? "未知") +
-    " · 排队：" + (native.queued ?? "未知"), "muted"));
-  if (native.metrics_state || native.running_requests != null || native.outside_slots != null) {
-    panel.append(el("p", "后端请求：" + (native.metrics_state || "未知") +
-      " · 运行中：" + (native.running_requests ?? "未知") +
-      " · Slot 外：" + (native.outside_slots ?? "未知"), "muted"));
+// --- resource dashboard ---------------------------------------------------------------
+// The occupancy panel follows the Strata monitor idiom: one wide status card, a compact
+// metric grid, then the detail/request cards. Every number comes from /api/resources; a
+// field the backend did not report stays "未知" and is never rendered as zero or as idle.
+function num(value, unit, digits) {
+  if (value === null || value === undefined) return el("span", "未知");
+  const text = typeof value === "number" ? value.toFixed(digits ?? (Number.isInteger(value) ? 0 : 1)) : String(value);
+  const node = el("span", text);
+  if (unit) node.append(el("small", " " + unit));
+  return node;
+}
+function sparkline(values, options = {}) {
+  const points = values.filter(value => typeof value === "number" && Number.isFinite(value));
+  if (points.length < 2) return null;
+  const width = 100, height = 30, pad = 2;
+  const min = Math.min(...points), max = Math.max(...points);
+  const span = max - min || 1;
+  const step = (width - pad * 2) / (points.length - 1);
+  const y = value => height - pad - ((value - min) / span) * (height - pad * 2);
+  const coords = points.map((value, index) => [pad + index * step, y(value)]);
+  const line = coords.map(([x, py], index) => (index ? "L" : "M") + x.toFixed(1) + " " + py.toFixed(1)).join(" ");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "metric__spark");
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const area = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  area.setAttribute("d", line + " L" + coords[coords.length - 1][0].toFixed(1) + " " + height + " L" + pad + " " + height + " Z");
+  area.setAttribute("fill", "currentColor");
+  area.setAttribute("opacity", "0.14");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", line);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.6");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.append(area, path);
+  if (options.label) svg.setAttribute("role", "img"), svg.setAttribute("aria-label", options.label), svg.removeAttribute("aria-hidden");
+  return svg;
+}
+function metricCard(spec) {
+  const card = el("article", undefined, "metric");
+  card.dataset.tone = spec.tone || "";
+  const label = el("div", undefined, "metric__label");
+  if (spec.icon) label.append(icon(spec.icon));
+  label.append(el("span", spec.label));
+  card.append(label);
+  const value = el("div", undefined, "metric__value");
+  value.append(spec.value instanceof Node ? spec.value : num(spec.value, spec.unit, spec.digits));
+  card.append(value);
+  if (spec.progress) {
+    const bar = el("div", undefined, "progress");
+    bar.dataset.tone = spec.tone || "";
+    const fill = el("div", undefined, "progress__bar");
+    fill.style.width = Math.max(0, Math.min(1, spec.progress)) * 100 + "%";
+    bar.append(fill);
+    card.append(bar);
   }
-  panel.append(el("p", native.reason || strata?.reason || "正在采集", "muted"));
-  if (strata?.status === "STALE" || native.status === "STALE") panel.append(el("p", "数据陈旧 · 上次观测 " +
-    (native.stale_age_seconds ?? strata?.stale_age_seconds ?? "未知") + " 秒前", "muted"));
-  else if (strata?.collected_at) panel.append(el("p", "采集于 " + new Date(strata.collected_at).toLocaleTimeString(), "muted"));
+  if (spec.spark) { const chart = sparkline(spec.spark, {label: spec.sparkLabel}); if (chart) card.append(chart); }
+  if (spec.sub) card.append(el("div", spec.sub, "metric__sub"));
+  return card;
+}
+function factGrid(pairs) {
+  const grid = el("div", undefined, "res-facts");
+  for (const [label, value] of pairs) {
+    const cell = el("div", undefined, "res-fact");
+    cell.append(el("span", label), el("b", value === null || value === undefined || value === "" ? "未知" : String(value)));
+    grid.append(cell);
+  }
+  return grid;
+}
+function metaLine(pairs) {
+  const line = el("div", undefined, "res-meta");
+  for (const [symbol, label, value] of pairs) {
+    const item = el("span");
+    item.append(icon(symbol), el("span", label + " " + (value === null || value === undefined || value === "" ? "未知" : value)));
+    line.append(item);
+  }
+  return line;
+}
+// --- shared backend & hardware (Strata) ------------------------------------------------
+// Everything below is a *shared* resource: the Strata process, its model cache and the host
+// GPU/RAM. None of it belongs to one MRLC logical slot, so it is never divided per slot. Every
+// number is a real reading; a field the backend did not report stays "未知" and a series with
+// fewer than two real samples draws nothing instead of a fabricated curve.
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
+function bytes(value, digits = 1) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  let scale = 0, size = value;
+  while (size >= 1024 && scale < BYTE_UNITS.length - 1) { size /= 1024; scale += 1; }
+  return (scale === 0 ? size : size.toFixed(digits)) + " " + BYTE_UNITS[scale];
+}
+function fmt(value, digits = 1, suffix) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const text = Number.isInteger(value) && digits === 0 ? String(value) : value.toFixed(digits);
+  return suffix ? text + " " + suffix : text;
+}
+function integer(value) {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(value).toLocaleString() : null;
+}
+// A metric tile: label + icon, one large tabular number, a small unit, a note, and a real
+// sparkline. Passing `null` renders "未知" (or the supplied fallback) — never a zero.
+function metricTile(spec) {
+  const tile = el("article", undefined, "tile");
+  if (spec.tone) tile.dataset.tone = spec.tone;
+  const label = el("div", undefined, "tile__label");
+  if (spec.icon) label.append(icon(spec.icon));
+  label.append(el("span", spec.label));
+  tile.append(label);
+  const value = el("div", undefined, "tile__value");
+  const missing = spec.value === null || spec.value === undefined || spec.value === "";
+  // A missing reading is a different *kind* of thing from a number: it is set at a smaller size
+  // and in muted ink so it never reads as a huge headline value.
+  if (missing) value.dataset.missing = "true";
+  value.append(el("span", missing ? (spec.fallback || "未知") : String(spec.value)));
+  if (spec.unit && !missing) value.append(el("small", spec.unit));
+  tile.append(value);
+  if (spec.progress != null && Number.isFinite(spec.progress)) {
+    const bar = el("div", undefined, "bar");
+    bar.dataset.tone = spec.tone || "";
+    const fill = el("div", undefined, "bar__fill");
+    fill.style.width = Math.max(0, Math.min(1, spec.progress)) * 100 + "%";
+    bar.append(fill);
+    tile.append(bar);
+  }
+  if (spec.series) { const chart = sparkline(spec.series, {label: spec.sparkLabel}); if (chart) tile.append(chart); }
+  if (spec.sub) tile.append(el("div", spec.sub, "tile__sub"));
+  return tile;
+}
+function pill(textValue, tone) {
+  const node = el("span", textValue, "status " + (tone || ""));
+  return node;
+}
+const RESOURCE_STATUS_TONE = {ONLINE: "good", AVAILABLE: "good", DEGRADED: "wait", STALE: "wait",
+  OFFLINE: "bad", UNAVAILABLE: "bad", UNSUPPORTED: "info", UNKNOWN: "info"};
+function resourcePills(scheduler, strata, native, gateway) {
+  const box = el("div", undefined, "res-pills");
+  box.append(pill("逻辑 Slot " + (scheduler.status || "UNKNOWN"), RESOURCE_STATUS_TONE[scheduler.status] || ""));
+  box.append(pill("Strata 后端 " + (strata?.status || "UNKNOWN"), RESOURCE_STATUS_TONE[strata?.status] || ""));
+  box.append(pill("原生槽位 " + (native.status || "UNKNOWN"), RESOURCE_STATUS_TONE[native.status] || "info"));
+  box.append(pill("模型网关 " + (gateway?.status || "UNKNOWN"), RESOURCE_STATUS_TONE[gateway?.status] || "info"));
+  return box;
+}
+function backendCard(strata, gateway, scheduler, engine, native) {
+  const card = el("article", undefined, "card panel-wide");
+  const head = el("div", undefined, "panel-head");
+  const text = el("div", undefined, "panel-head__text");
+  text.append(cardTitle("server", "共享后端与硬件"),
+    el("p", "Strata 后端、模型缓存与 GPU / 系统内存为全局共享资源；这些数字不对应任何一个 MRLC 逻辑槽位。", "muted"));
+  head.append(text, resourcePills(scheduler, strata, native, gateway));
+  card.append(head);
+  card.append(factGrid([
+    ["引擎模型", engine.model || (strata?.models || [])[0]],
+    ["引擎版本", engine.version],
+    ["上下文上限", engine.context ? integer(engine.context) + " tokens" : null],
+    ["KV / 并行", [engine.kv, engine.parallel ? engine.parallel + " 并行" : null].filter(Boolean).join(" · ") || null],
+    ["批处理槽位", integer(engine.batch_slots)],
+    ["推测解码", integer(engine.spec)],
+    ["池工作线程", integer(engine.pool_workers)],
+    ["原生槽位", native.capacity != null ? native.occupied + " / " + native.capacity : null],
+  ]));
+  card.append(metaLine([
+    ["database", "MRLC 容量", scheduler.capacity],
+    ["layers", "本项目占用", scheduler.project_active],
+    ["globe", "全局占用", scheduler.global_active],
+    ["list-ordered", "排队", scheduler.queue ? scheduler.queue.length : null],
+  ]));
+  const collected = strata?.collected_at ? new Date(strata.collected_at).toLocaleTimeString() : null;
+  card.append(el("p", "采集来源：" + (strata?.source || "未知") + (collected ? " · 采集于 " + collected : "") +
+    " · 数据陈旧时不会显示为空闲。", "res-note"));
+  return card;
+}
+function hardwareGrid(strata) {
+  // The tiles mirror the Strata monitor's metric row: speed, GPU load, VRAM, temperature,
+  // power, PCIe, CPU, disk. Series come from the backend's own sampling history.
+  const native = strata?.native_slots || {};
+  const hardware = native.hardware || {};
+  const history = native.history || {};
+  const progress = native.progress || {};
+  const grid = el("div", undefined, "tiles panel-wide");
+  const pct = value => (typeof value === "number" ? value + " %" : null);
+  grid.append(metricTile({
+    label: "解码速度", icon: "gauge", tone: "ok",
+    value: fmt(progress.tok_s_mean, 1),
+    unit: "tok/s", fallback: "未提供",
+    sub: "output tok/s · 后端最近窗口",
+    series: history.tok_s, sparkLabel: "解码速度趋势",
+  }));
+  grid.append(metricTile({
+    label: "GPU 占用", icon: "gauge", value: fmt(hardware.gpu_util, 0), unit: "%",
+    progress: hardware.gpu_util != null ? hardware.gpu_util / 100 : null,
+    sub: hardware.gpu_name ? String(hardware.gpu_name).replace(/^NVIDIA /, "") : "GPU 名称未上报",
+    series: history.gpu_util, sparkLabel: "GPU 占用趋势",
+  }));
+  const memUsed = hardware.gpu_mem_used, memTotal = hardware.gpu_mem_total;
+  grid.append(metricTile({
+    label: "显存占用", icon: "layers", tone: "data",
+    value: bytes(memUsed), unit: memTotal ? "/ " + bytes(memTotal, 0) : "",
+    progress: memUsed != null && memTotal ? memUsed / memTotal : null,
+    sub: memUsed != null && memTotal ? ((memUsed / memTotal) * 100).toFixed(0) + " %" : "未上报",
+    series: history.gpu_mem_used, sparkLabel: "显存占用趋势",
+  }));
+  grid.append(metricTile({
+    label: "GPU 温度", icon: "thermometer", tone: "wait", value: fmt(hardware.gpu_temp, 0), unit: "°C",
+    sub: "共享 GPU", series: history.gpu_temp, sparkLabel: "GPU 温度趋势",
+  }));
+  grid.append(metricTile({
+    label: "功耗", icon: "zap", value: fmt(hardware.gpu_power, 1), unit: "W",
+    sub: hardware.gpu_power_limit ? "上限 " + fmt(hardware.gpu_power_limit, 0) + " W" : "上限未上报",
+    progress: hardware.gpu_power != null && hardware.gpu_power_limit ? hardware.gpu_power / hardware.gpu_power_limit : null,
+    series: history.gpu_power, sparkLabel: "功耗趋势",
+  }));
+  grid.append(metricTile({
+    label: "PCIe 读取", icon: "arrow-right-left", tone: "data",
+    value: fmt(hardware.gpu_pcie_rx_mb, 2), unit: "MB/s",
+    sub: hardware.gpu_pcie_tx_mb != null ? "写入 " + fmt(hardware.gpu_pcie_tx_mb, 2) + " MB/s" : null,
+    series: history.gpu_pcie_rx_mb, sparkLabel: "PCIe 读取趋势",
+  }));
+  grid.append(metricTile({
+    label: "CPU", icon: "cpu", value: fmt(hardware.cpu, 1), unit: "%",
+    progress: hardware.cpu != null ? hardware.cpu / 100 : null,
+    sub: hardware.cores ? hardware.cores + " 核 / " + hardware.threads + " 线程" : null,
+    series: history.cpu, sparkLabel: "CPU 占用趋势",
+  }));
+  const ramUsed = hardware.ram_used, ramTotal = hardware.ram_total;
+  grid.append(metricTile({
+    label: "系统内存", icon: "memory-stick",
+    value: bytes(ramUsed), unit: ramTotal ? "/ " + bytes(ramTotal, 0) : "",
+    progress: ramUsed != null && ramTotal ? ramUsed / ramTotal : null,
+    sub: ramUsed != null && ramTotal ? ((ramUsed / ramTotal) * 100).toFixed(0) + " %" : "未上报",
+    series: history.ram_used, sparkLabel: "内存占用趋势",
+  }));
+  // Read and write share one tile: they are the same resource measured on two directions, and a
+  // ninth tile would leave an orphaned row on a four-column grid.
+  grid.append(metricTile({
+    label: "磁盘 I/O", icon: "hard-drive", tone: "data",
+    value: fmt(hardware.disk_read_mb, 2), unit: "MB/s",
+    sub: hardware.disk_write_mb != null ? "读取 · 写入 " + fmt(hardware.disk_write_mb, 2) + " MB/s" : "读取速率",
+    series: history.disk_read_mb, sparkLabel: "磁盘读取趋势",
+  }));
+  return grid;
+}
+const REQUEST_COLUMNS = [
+  ["时间", row => row.time ? new Date(row.time * 1000).toLocaleTimeString() : "未知", false],
+  ["耗时", row => row.duration_s != null ? fmt(row.duration_s, 2, "s") : "未知", true],
+  ["Input", row => integer(row.prompt_tokens) ?? "未知", true],
+  ["Output", row => integer(row.output_tokens) ?? "未知", true],
+  ["Decode tok/s", row => fmt(row.decode_tok_s, 1) ?? "未知", true],
+  ["Prefill ms", row => fmt(row.prefill_ms, 1) ?? "未知", true],
+  ["命中率", row => row.hit_rate != null ? Math.round(row.hit_rate * 100) + " %" : "未知", true],
+  ["结束", row => row.finish || "未知", false],
+];
+function requestCard(strata) {
+  const native = strata?.native_slots || {};
+  const requests = native.requests || [];
+  const totals = native.totals || {};
+  const card = el("article", undefined, "card panel-wide");
+  const head = el("div", undefined, "panel-head");
+  head.append(cardTitle("list-ordered", "最近后端请求"));
+  if (totals.requests != null || totals.output_tokens != null) {
+    head.append(el("p", "累计 " + (integer(totals.requests) ?? "未知") + " 次请求 · 输出 " +
+      (integer(totals.output_tokens) ?? "未知") + " tokens · 复用 " + (integer(totals.reused) ?? "未知") + " tokens", "muted"));
+  }
+  card.append(head);
+  if (!requests.length) {
+    card.append(el("p", "后端尚未报告请求历史。", "muted"));
+    return card;
+  }
+  const wrap = el("div", undefined, "table-wrap table-limit");
+  const table = el("table");
+  const thead = el("thead"), htr = el("tr");
+  for (const [label, , right] of REQUEST_COLUMNS) {
+    const th = el("th", label); th.scope = "col"; if (right) th.className = "num"; htr.append(th);
+  }
+  thead.append(htr); table.append(thead);
+  const tbody = el("tbody");
+  let shown = 0;
+  const draw = limit => {
+    tbody.replaceChildren();
+    for (const row of requests.slice(0, limit)) {
+      const tr = el("tr");
+      for (const [, read, right] of REQUEST_COLUMNS) {
+        tr.append(el("td", String(read(row)), right ? "num" : ""));
+      }
+      tbody.append(tr);
+    }
+    shown = Math.min(limit, requests.length);
+    more.hidden = shown >= requests.length;
+    more.textContent = "显示更多（已显示 " + shown + " / " + requests.length + "）";
+  };
+  const more = el("button", undefined, "ghost");
+  more.onclick = () => draw(shown + 20);
+  draw(12);
+  table.append(tbody); wrap.append(table); card.append(wrap, more);
+  card.append(el("p", "列表来自 Strata /metrics 的真实请求历史，按后端记录顺序显示；缺失字段显示为未知。", "res-note"));
+  return card;
+}
+function gatewayCard(strata, gateway, engine) {
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("waypoints", "模型网关（CCR）"));
+  card.append(factGrid([
+    ["已发现模型", (gateway?.models || []).length ? (gateway.models || []).length + " 个" : null],
+    ["网关状态", gateway?.gateway_status],
+    ["端点", gateway?.endpoint ? String(gateway.endpoint).replace(/^https?:\/\//, "") : null],
+    ["采集时间", gateway?.collected_at ? new Date(gateway.collected_at).toLocaleTimeString() : null],
+  ]));
+  if (gateway?.models?.length) {
+    // A gateway can expose dozens of targets; they belong behind a disclosure, not as a wall of
+    // badges competing with the live metrics.
+    const details = el("details", undefined, "disclosure");
+    const summary = el("summary");
+    summary.append(el("span", "全部 " + gateway.models.length + " 个模型"), icon("chevron-down"));
+    details.append(summary);
+    const chips = el("div", undefined, "chips");
+    const current = new Set([engine.model, ...(strata?.models || [])]);
+    for (const name of gateway.models) {
+      const chip = el("span", name, "chip chip--mono");
+      chip.title = name;
+      if (current.has(name)) chip.dataset.kind = "current";
+      chips.append(chip);
+    }
+    details.append(chips);
+    card.append(details);
+  }
+  card.append(el("p", (gateway?.reason || "网关按 router-managed 路由；模型与 Provider 由 CCR 接管。"), "res-note"));
+  return card;
+}
+function resourcePanel(snapshot) {
+  const panel = el("section", undefined, "panel panel--resources");
+  panel.setAttribute("aria-label", "共享后端与硬件遥测");
+  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
+  const strata = state.resources?.strata;
   const gateway = state.resources?.gateway;
-  panel.append(el("h3", "模型网关（CCR）"), status(gateway?.status || "UNKNOWN"));
-  panel.append(el("p", "已发现模型：" + (gateway?.models?.length ? gateway.models.length + " 个" : "尚未取得"), "muted"));
-  if (gateway?.models?.length) panel.append(el("p", gateway.models.slice(0, 6).join("、") + (gateway.models.length > 6 ? " 等" : ""), "muted"));
-  panel.append(el("p", (gateway?.reason || "网关状态 " + (gateway?.gateway_status || "未知")) + " · 采集于 " +
-    (gateway?.collected_at ? new Date(gateway.collected_at).toLocaleTimeString() : "尚未采集"), "muted"));
-  panel.append(el("p", "逻辑空闲不代表 Strata 全局空闲；外部请求可能占用后端。", "muted"));
+  const native = strata?.native_slots || {};
+  const engine = native.engine || {};
+  const stale = ["STALE", "OFFLINE", "UNAVAILABLE"].includes(strata?.status);
+  panel.append(backendCard(strata, gateway, scheduler, engine, native));
+  panel.append(hardwareGrid(strata));
+  const row = el("div", undefined, "panel-row panel-wide");
+  row.append(gatewayCard(strata, gateway, engine));
+  row.append(inFlightCard(native.progress || {}, native));
+  panel.append(row);
+  panel.append(requestCard(strata));
+  if (stale) panel.append(el("p", "遥测状态为 " + strata.status + "；下方数值为最后一次成功采集，不代表当前时刻。", "notice"));
+  if (scheduler.reason) panel.append(el("p", scheduler.reason, "res-note"));
   return panel;
 }
+function inFlightCard(progress, native) {
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("activity", "在途生成与队列"));
+  const running = typeof progress.state === "string" && !["idle", "queued"].includes(progress.state);
+  card.append(factGrid([
+    ["后端状态", progress.state || native.metrics_state],
+    ["阶段", progress.phase],
+    ["本轮进度", progress.generated != null && progress.max_tokens != null
+      ? integer(progress.generated) + " / " + integer(progress.max_tokens) : null],
+    ["排队 / 等待", progress.queued != null || progress.waiting != null
+      ? (integer(progress.queued) ?? "未知") + " / " + (integer(progress.waiting) ?? "未知") : null],
+  ]));
+  if (progress.generated != null && progress.max_tokens) {
+    const bar = el("div", undefined, "bar");
+    bar.dataset.tone = "ok";
+    const fill = el("div", undefined, "bar__fill");
+    fill.style.width = Math.max(0, Math.min(1, progress.generated / progress.max_tokens)) * 100 + "%";
+    bar.append(fill);
+    card.append(bar);
+  }
+  card.append(metaLine([
+    ["gauge", "Prefill (input tok/s)", progress.prefill_tok_s_mean != null ? progress.prefill_tok_s_mean : null],
+    ["activity", "Decode (output tok/s)", progress.tok_s_mean != null ? progress.tok_s_mean : null],
+    ["clock", "已用时", progress.elapsed_s != null ? progress.elapsed_s + " s" : null],
+  ]));
+  card.append(el("p", running
+    ? "后端正在处理一次请求；这些数值属于共享后端，不归属于某个逻辑槽位。"
+    : "当前没有在途生成；后端状态 " + (progress.state || native.metrics_state || "未知") + "。", "res-note"));
+  return card;
+}
+function cardTitle(symbol, text) {
+  const title = el("div", undefined, "st-card__title");
+  title.append(icon(symbol), el("span", text));
+  return title;
+}
+function valOrUnknown(value) { return value === null || value === undefined ? "未知" : String(value); }
+const stateLabels = {idle: "空闲", reading: "读取提示中", generating: "生成中", queued: "排队", waiting: "等待", error: "错误", failed: "失败"};
+function stateText(value) { return stateLabels[value] || value; }
+
 function renderScheduler(snapshot) {
-  $("content").append(resourcePanel(snapshot), el("h2", "项目队列与 Lease", "section-heading"));
+  // The monitor page is layered exactly like the metric ownership: MRLC logical slots first
+  // (who is working), then the shared backend/hardware resources (what the machine is doing).
+  // A logical slot is never described as a GPU, and shared VRAM/KV is never split per slot.
+  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
+  const slots = logicalSlots(snapshot);
+  const board = el("section", undefined, "slot-board");
+  board.setAttribute("aria-label", "MRLC 逻辑槽位");
+  if (!slots.length) {
+    const card = el("article", undefined, "card");
+    card.append(cardTitle("layers", "逻辑槽位"), el("p", scheduler.reason || "调度容量尚未采集；不能据此推断空闲。", "muted"));
+    $("content").append(card);
+  } else {
+    const heading = el("h2", "逻辑槽位", "section-heading");
+    $("content").append(heading);
+    for (const slot of slots) board.append(slotMonitorCard(slot));
+    $("content").append(board);
+  }
+  $("content").append(el("h2", "共享后端资源", "section-heading"));
+  $("content").append(resourcePanel(snapshot));
+  $("content").append(schedulerLeases(snapshot));
+}
+function slotMonitorCard(slot) {
+  const card = slotSummaryCard(slot);
+  card.classList.add("slot-monitor");
+  const metrics = el("div", undefined, "slot-metrics");
+  // Per-slot throughput is only shown when the backend attributes it to this slot. There is no
+  // per-slot token source today, so it is reported as unavailable rather than copied from the
+  // backend-wide average (which would silently invent an attribution).
+  metrics.append(slotMetric("Decode", "未提供"), slotMetric("Prefill", "未提供"));
+  card.append(metrics);
+  return card;
+}
+function slotMetric(label, value) {
+  const cell = el("div", undefined, "slot-metric");
+  cell.append(el("span", label, "slot-card2__label"), el("b", value));
+  return cell;
+}
+function schedulerLeases(snapshot) {
   const sessions = snapshot.scheduler?.sessions || {};
   const members = snapshot.members || [];
-  for (const session of Object.values(sessions)) {
-    const card = el("article", undefined, "slot-card");
+  const list = Object.values(sessions);
+  if (!list.length) {
+    const card = el("article", undefined, "card");
+    card.append(cardTitle("scroll-text", "项目队列与 Lease"), el("p", "本项目尚无调度记录；这不表示后端空闲。", "muted"));
+    return card;
+  }
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("scroll-text", "项目队列与 Lease"));
+  const grid = el("div", undefined, "res-grid--wide");
+  for (const session of list) {
     const member = members.find(item => item.session_id === session.session_id);
-    card.append(el("h3", member ? member.module + " · " + member.role_id : session.session_id));
+    const entry = el("div", undefined, "role-panel");
+    entry.append(el("h3", member ? member.module + " · " + member.role_id : session.session_id));
+    const facts = el("div", undefined, "res-facts");
     for (const [label, field] of [["Task State", "task_state"], ["Slot State", "slot_state"]]) {
-      const line = el("p", label + "："); line.append(status(session[field])); card.append(line);
+      const cell = el("div", undefined, "res-fact");
+      cell.append(el("span", label), status(session[field]));
+      facts.append(cell);
     }
     const lifecycle = snapshot.sessions.find(item => item.session_id === session.session_id)?.lifecycle;
-    card.append(el("p", "Session Lifecycle：" + (lifecycle || "UNKNOWN")));
-    card.append(el("p", "Lease 开始：" + (session.lease_started ? new Date(session.lease_started * 1000).toLocaleString() : "未分配") +
-      " · Fencing：" + session.fencing_token, "muted"));
-    const button = el("button", "查看会话与调度详情"); button.onclick = () => detail(session, "scheduler", button);
-    card.append(button); $("content").append(card);
+    const lease = el("div", undefined, "res-fact");
+    lease.append(el("span", "Session Lifecycle"), status(lifecycle || "UNKNOWN"));
+    facts.append(lease);
+    entry.append(facts);
+    entry.append(el("p", "Lease 开始：" + (session.lease_started ? new Date(session.lease_started * 1000).toLocaleString() : "未分配") +
+      " · Fencing：" + session.fencing_token, "res-note"));
+    const button = el("button", "查看会话与调度详情");
+    button.onclick = () => detail(session, "scheduler", button);
+    entry.append(button);
+    grid.append(entry);
   }
-  if (!Object.keys(sessions).length) $("content").append(el("p", "本项目尚无调度记录；这不表示后端空闲。", "muted"));
+  card.append(grid);
+  return card;
 }
 // Pure ordering lives in timeline.js so it can be unit-tested from node.
 const orderTimeline = window.orderTimeline || (messages => (messages || []).slice());
@@ -661,18 +1188,22 @@ function conversationRows(snapshot) {
 function roleModule(snapshot, roleId) {
   return snapshot.members?.find(item => item.role_id === roleId)?.module || "负责角色";
 }
-function chatPreamble(symbol, label, extra, className) {
+function chatPreamble(symbol, label, extra, className, when) {
   const head = el("div", undefined, "chat-head " + (className || ""));
   const avatar = el("span", undefined, "chat-avatar " + (className || ""));
   avatar.append(icon(symbol));
   head.append(avatar, el("span", label, "chat-author"));
   if (extra) head.append(extra);
+  if (when) head.append(el("time", when, "chat-time"));
   return head;
 }
-// One QQ/WeChat-style row per message. The avatar + label distinguish
-// 用户 / 系统 / 角色 so a reader can audit the stream left to right.
-// One QQ/WeChat-style row per message. A role reply is a single bubble whose text lives in
-// `reply`; `content` on those rows is the user's request, so it must not be repeated here.
+// A stable clock for the group-chat header. Rows come from persisted ISO timestamps; anything the
+// store did not report stays blank rather than showing "Invalid Date".
+function chatTime(value) {
+  if (!value) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at.toLocaleTimeString();
+}
 function messageRow(snapshot, message) {
   const card = message.role_card;
   const isSystem = !card && (message.actor_type === "system" || message.actor_id === "system" || message.role_id === "system");
@@ -680,8 +1211,11 @@ function messageRow(snapshot, message) {
   const row = el("article", undefined, "chat-row " + (isSystem ? "system" : isRole ? "role" : "user") + "-row");
   if (isRole) row.dataset.turn = message.turn_id || "";
   if (isSystem) {
-    row.append(chatPreamble("megaphone", "系统", null, "system"),
-      el("p", message.content, "message-text system-text"));
+    // Assignment / delegation / review syncs are the thread's connective tissue. They stay on
+    // their own row for auditability but read as a quiet centred line, not as a speaker bubble.
+    const line = el("p", undefined, "system-line");
+    line.append(icon("megaphone"), el("span", message.content, "message-text system-text"));
+    row.append(line);
     if (message.error) row.append(el("p", message.error, "notice"));
     return row;
   }
@@ -689,7 +1223,8 @@ function messageRow(snapshot, message) {
     const cardRole = card?.role_id || message.role_id;
     const cardModule = card?.module || roleModule(snapshot, cardRole);
     row.append(chatPreamble("bot", cardRole + " · " + cardModule,
-      card?.phase ? status(card.phase) : message.phase ? status(message.phase) : null, "role"));
+      card?.phase ? status(card.phase) : message.phase ? status(message.phase) : null, "role",
+      chatTime(card?.created_at || message.created_at)));
     const bubble = el("div", undefined, "chat-bubble role");
     bubble.append(el("p", card?.reply || message.reply || "（尚无回复）", "message-text"));
     row.append(bubble);
@@ -708,39 +1243,177 @@ function messageRow(snapshot, message) {
     if (message.error) row.append(el("p", message.error, "notice"));
     return row;
   }
-  row.append(chatPreamble("user", (message.actor_id || "用户") + " · 用户", null, "user"),
+  row.append(chatPreamble("user", (message.actor_id || "用户") + " · 用户", null, "user",
+      chatTime(message.created_at)),
     el("p", message.content, "message-text"));
   if (message.reply_to) row.append(el("p", "引用：" + message.reply_to, "muted"));
   const meta = el("div", undefined, "record-meta");
-  meta.append(el("span", "分派给 " + message.role_id + " · " + message.route_reason, "muted"), status(message.state));
-  row.append(meta);
-  const quote = el("button", "引用回复");
+  const dispatched = message.target_role_id || "";
+  if (dispatched) meta.append(el("span", "分派给 " + dispatched + (message.route_reason ? " · " + message.route_reason : ""), "muted"));
+  else if (message.route_reason) meta.append(el("span", "路由 " + message.route_reason, "muted"));
+  if (message.state) meta.append(status(message.state));
+  if (meta.childElementCount) row.append(meta);
+  const actions = el("div", undefined, "chat-actions");
+  const quote = el("button", "引用回复"); quote.type = "button";
   quote.onclick = () => { state.reference = message.message_id; render(); $("message-input").focus(); };
-  row.append(quote);
+  actions.append(quote);
   if (message.state === "FAILED") {
     const retry = el("button", "编辑后重新发送"); retry.disabled = !state.online || !!state.pending;
     retry.onclick = () => { $("message-input").value = message.content; state.reference = message.message_id; render(); $("message-input").focus(); };
-    row.append(retry);
+    actions.append(retry);
   }
+  row.append(actions);
   if (message.error) row.append(el("p", message.error, "notice"));
   return row;
 }
+
+// MRLC logical slots: scheduling capacity is a first-class object the operator reasons about.
+// A logical slot is NOT a GPU, a CUDA process, a Strata native slot or a fixed role — the mapping
+// between them is decided by the scheduler at dispatch time, so this view never invents it.
+// A slot is either occupied by a real session from the read model or shown as free/unknown;
+// occupancy is never inferred from "the backend is online".
+function logicalSlots(snapshot) {
+  const scheduler = state.resources?.scheduler || snapshot.scheduler || {};
+  const capacity = typeof scheduler.capacity === "number" ? scheduler.capacity : null;
+  const sessions = Object.values(scheduler.sessions || {});
+  const byId = new Map(snapshot.sessions.map(session => [session.session_id, session]));
+  const slots = [];
+  let index = 0;
+  // Deterministic assignment: active sessions fill slots in a stable order so a re-render does
+  // not shuffle a running role between Slot 0 and Slot 1.
+  const ordered = sessions.slice().sort((a, b) => String(a.session_id).localeCompare(String(b.session_id)));
+  for (const entry of ordered) {
+    const session = byId.get(entry.session_id);
+    const state = session?.lifecycle === "PARKED" ? "parked"
+      : ["ACTIVE", "DRAINING"].includes(entry.slot_state) ? "active"
+      : entry.slot_state === "QUEUED" ? "queued" : "idle";
+    slots.push({id: "Slot " + index, session, entry, state, task: taskFor(snapshot, session)});
+    index += 1;
+  }
+  if (capacity !== null) {
+    for (; index < capacity; index += 1) slots.push({id: "Slot " + index, session: null, entry: null, state: "idle", task: null});
+  }
+  return slots;
+}
+function taskFor(snapshot, session) {
+  // Only a task the session is actually bound to. Picking "some running task" would fabricate
+  // an ownership link the scheduler never recorded.
+  if (!session || !session.task_id) return null;
+  return snapshot.tasks.find(task => task.task_id === session.task_id) || null;
+}
+function slotStateLabel(state) {
+  return {active: "执行中", queued: "排队", parked: "已停泊", idle: "空闲", error: "错误", unknown: "未知"}[state] || state;
+}
+function slotStateTone(state) {
+  return {active: "good", queued: "wait", parked: "review", error: "bad"}[state] || "";
+}
+function slotSummaryList(slots, options = {}) {
+  // One component, one semantic tag: the board is a list of slots everywhere it appears, so a
+  // screen reader hears "n items" on the overview, the monitor page and the chat rail alike.
+  const list = el("section", undefined, "slot-board slot-board--compact slot-board--" + Math.min(slots.length, 4));
+  list.setAttribute("aria-label", options.label || "MRLC 逻辑槽位");
+  if (options.compact) list.classList.add("slot-board--compact");
+  if (slots.length > 2) list.classList.add("slot-board--3");
+  for (const slot of slots) list.append(slotSummaryCard(slot, options));
+  return list;
+}
+function slotSummaryCard(slot, options = {}) {
+  // One card component, two densities: the monitor page uses the full card, the chat context
+  // rail uses the compact one. Both read the same slot object, so they cannot disagree.
+  const compact = options.compact === true;
+  const card = el("article", undefined, "slot-card2" + (compact ? " slot-card2--compact" : ""));
+  const head = el("div", undefined, "slot-card2__head");
+  head.append(el("span", slot.id, "slot-card2__id"));
+  head.append(status(slotStateLabel(slot.state)));
+  card.append(head);
+  const role = el("div");
+  role.append(el("span", "当前角色", "slot-card2__label"));
+  role.append(el("span", slot.session ? slot.session.role_id : (slot.entry ? "未确认" : "未占用"), "slot-card2__task"));
+  card.append(role);
+  const task = el("div");
+  task.append(el("span", "当前任务", "slot-card2__label"));
+  task.append(el("span", slot.task ? slot.task.title : "—", "slot-card2__task"));
+  card.append(task);
+  if (compact) return card;
+  const open = el("div", undefined, "slot-card2__actions");
+  const link = el("button", "打开运行监控");
+  link.append(icon("activity"));
+  link.onclick = () => navigate("scheduler");
+  open.append(link);
+  card.append(open);
+  return card;
+}
+
 function renderConversation(snapshot) {
+  // Project chat is a conversation workspace, not a monitoring page: the message list is the
+  // primary scroller inside a fixed work viewport, the composer sits directly under it, and the
+  // context rail carries only actionable business context (current work, active slots, what
+  // needs the user). Deep Strata/CCR telemetry lives on the monitor page.
   const layout = el("div", undefined, "conversation-layout");
+  const column = el("div", undefined, "chat-column");
   const timeline = el("section", undefined, "message-timeline");
   timeline.setAttribute("aria-label", "项目群聊时间线");
-  if (!snapshot.messages?.length) timeline.append(el("h2", "与项目团队开始协作"),
-    el("p", "输入模块问题，Runtime 会按使用场景判断由哪个角色接手。回复为真实模型咨询，不表示已执行开发或验收。", "muted"));
+  timeline.tabIndex = 0;
+  if (!snapshot.messages?.length) {
+    const welcome = el("div", undefined, "empty chat-welcome");
+    welcome.append(icon("messages-square"), el("h2", "与项目团队开始协作"),
+      el("p", "描述需求、问题或反馈，Runtime 会按使用场景判断由哪个角色接手并在群里回复。"));
+    timeline.append(welcome);
+  }
   for (const message of orderTimeline(conversationRows(snapshot))) timeline.append(messageRow(snapshot, message));
+  column.append(timeline);
+  const composer = $("message-form");
+  composer.hidden = false;
+  column.append(composer);
+
   const side = el("aside", undefined, "conversation-resources");
-  const disclosure = el("details");
-  disclosure.open = window.matchMedia("(min-width: 1024px)").matches;
-  disclosure.append(el("summary", "角色与资源 · Strata " + (state.resources?.strata?.status || "UNKNOWN")));
-  disclosure.append(resourcePanel(snapshot), el("h2", "项目角色", "section-heading"));
-  for (const member of snapshot.members || []) disclosure.append(el("p", member.module + " · @" + member.role_id));
-  if (!snapshot.members?.length) disclosure.append(el("p", "发送首条消息后，从服务端 Profile 建立受管理成员。", "muted"));
-  side.append(disclosure);
-  layout.append(timeline, side); $("content").append(layout);
+  side.setAttribute("aria-label", "项目上下文");
+  side.append(chatContext(snapshot));
+  layout.append(column, side);
+  $("content").append(layout);
+  // Only pin to the newest message when the reader is already near the bottom; a user reading
+  // history must not be yanked back down by an arriving message.
+  const nearBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 120;
+  if (nearBottom || !snapshot.messages?.length) timeline.scrollTop = timeline.scrollHeight;
+}
+function chatContext(snapshot) {
+  const card = el("article", undefined, "card chat-context");
+  card.append(cardTitle("layers", "当前上下文"));
+  const slots = logicalSlots(snapshot);
+  if (slots.length) {
+    card.append(slotSummaryList(slots, {compact: true}));
+  } else {
+    card.append(el("p", "调度状态未取得。", "muted chat-context__empty"));
+  }
+  const pending = snapshot.issues.filter(row => !["RESOLVED", "WONT_FIX", "DUPLICATE"].includes(row.status));
+  const review = snapshot.delegations.filter(row => row.state === "WAIT_OWNER_REVIEW");
+  const needs = el("div", undefined, "chat-context__needs");
+  needs.append(el("span", "需要你处理", "section-label"));
+  const list = el("ul", undefined, "overview-list");
+  for (const [section, title, rows] of [["issues", "待决策", pending], ["delegations", "待 Review", review]]) {
+    const item = el("li");
+    const button = el("button");
+    button.append(el("span", title), el("span", String(rows.length), rows.length ? "status wait" : "status"));
+    button.onclick = () => navigate(section);
+    item.append(button); list.append(item);
+  }
+  needs.append(list);
+  card.append(needs);
+  const members = el("div", undefined, "chat-context__members");
+  members.append(el("span", "参与角色", "section-label"));
+  if (snapshot.members?.length) {
+    for (const member of snapshot.members) {
+      members.append(el("p", member.module + " · @" + member.role_id, "muted"));
+    }
+  } else {
+    members.append(el("p", "发送首条消息后，从服务端 Profile 建立受管理成员。", "muted"));
+  }
+  card.append(members);
+  const link = el("button", "打开运行监控");
+  link.append(icon("activity"));
+  link.onclick = () => navigate("scheduler");
+  card.append(link);
+  return card;
 }
 const roleOrigins = {inherited:"继承 Profile", override:"项目覆盖", custom:"项目自定义"};
 function roleDraft(entry) {
@@ -751,62 +1424,97 @@ function roleDraft(entry) {
     action: entry.origin === "inherited" ? "update" : "update"};
 }
 function renderRoles(snapshot) {
+  // Roles scale from a handful to dozens: a compact master list on the left and one detail
+  // panel on the right, with advanced fields folded. Editing/granting keeps the exact same
+  // commands, permissions and audit path as before — only the presentation changed.
   const catalogue = snapshot.role_catalogue || [];
   const canConfigure = (state.me?.authority || []).includes("role.configure")
     || (state.me?.authority || []).includes("role.grant");
   const canGrant = (state.me?.authority || []).includes("role.grant");
-  $("content").append(el("p", "角色来自 Dev Profile 基线，可在此按项目覆盖或新增自定义角色。角色变更经命令合同写入，只影响当前项目。", "muted"));
-  if (!canConfigure) $("content").append(el("p", "当前身份没有 role.configure 权限，角色为只读。", "muted"));
-  const actions = el("div", undefined, "operation-actions");
-  const add = el("button", "新增自定义角色"); add.append(icon("user-plus"));
-  add.disabled = !state.online || !canConfigure;
-  add.title = canConfigure ? "创建只作用于当前项目的角色" : "需要权限：role.configure";
-  add.onclick = () => openRoleEditor(null);
-  actions.append(add);
-  $("content").append(actions);
-  $("result-count").textContent = catalogue.length + " 条";
-  for (const entry of catalogue) {
-    const card = el("article", undefined, "role-card");
-    const head = el("header");
-    head.append(el("h3", entry.role_id + " · " + entry.module));
-    head.append(el("span", roleOrigins[entry.origin] || entry.origin, "status"));
-    if (entry.status === "DISABLED") head.append(el("span", "已停用", "status wait"));
-    if (entry.coordinator) head.append(el("span", "协调者", "status good"));
-    card.append(head);
-    const dl = el("dl");
-    const rows = [["职责", entry.responsibility], ["触发关键词", (entry.keywords || []).join("、")],
-      ["来源版本", "Profile " + (entry.base_profile_version || "—")],
-      ["授权", (entry.authorities || []).join("、") || "无"],
-      ["最后修改", entry.updated_by ? entry.updated_by + " · " + new Date(entry.updated_at * 1000).toLocaleString() : "—"]];
-    for (const [key, text] of rows) {
-      const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
-    }
-    card.append(dl);
-    if (canConfigure) {
-      const tools = el("div", undefined, "operation-actions");
-      const editButton = el("button", "编辑"); editButton.append(icon("pencil"));
-      editButton.disabled = !state.online; editButton.onclick = () => openRoleEditor(entry);
-      tools.append(editButton);
-      const toggle = el("button", entry.status === "DISABLED" ? "启用" : "停用");
-      toggle.append(icon(entry.status === "DISABLED" ? "toggle-right" : "toggle-left"));
-      toggle.disabled = !state.online;
-      toggle.onclick = () => submitRoleCommand(entry, entry.status === "DISABLED" ? "update" : "disable",
-        roleDraft(entry).definition, entry.status === "DISABLED" ? "重新启用角色" : "停用角色");
-      tools.append(toggle);
-      if (canGrant) {
-        const grant = el("button", "授权配置角色"); grant.append(icon("shield-check"));
-        grant.disabled = !state.online;
-        grant.onclick = () => submitGrantCommand(entry, "角色可配置项目角色");
-        tools.append(grant);
-        const revoke = el("button", "撤销授权"); revoke.append(icon("shield-off"));
-        revoke.disabled = !state.online || !(entry.authorities || []).length;
-        revoke.onclick = () => submitGrantCommand(entry, "撤销角色配置授权", []);
-        tools.append(revoke);
-      }
-      card.append(tools);
-    }
-    $("content").append(card);
+  if (!catalogue.length) {
+    empty("尚无项目角色", canConfigure ? "从 Profile 建立基线角色，或新增一个只作用于本项目的自定义角色。" : "当前身份没有 role.configure 权限。", "users-round");
+    return;
   }
+  const selectedId = state.selectedRole && catalogue.some(entry => entry.role_id === state.selectedRole)
+    ? state.selectedRole : catalogue[0].role_id;
+  state.selectedRole = selectedId;
+  const split = el("div", undefined, "role-split dashboard__wide");
+  const list = el("div", undefined, "role-list");
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "项目角色列表");
+  for (const entry of catalogue) {
+    const row = el("button", undefined, "role-row" + (entry.role_id === selectedId ? " active" : ""));
+    row.type = "button";
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(entry.role_id === selectedId));
+    const main = el("span", undefined, "role-row__main");
+    main.append(el("span", entry.role_id, "role-row__name"),
+      el("span", entry.responsibility || entry.module, "role-row__desc"));
+    const tags = el("span", undefined, "role-row__tags");
+    tags.append(el("span", roleOrigins[entry.origin] || entry.origin, "status"));
+    if (entry.status === "DISABLED") tags.append(el("span", "已停用", "status wait"));
+    row.append(main, tags);
+    row.onclick = () => { state.selectedRole = entry.role_id; render(); };
+    list.append(row);
+  }
+  split.append(list, roleDetail(catalogue.find(entry => entry.role_id === selectedId), {canConfigure, canGrant}));
+  $("content").append(split);
+  $("result-count").textContent = catalogue.length + " 个角色";
+}
+function roleDetail(entry, permissions) {
+  const {canConfigure, canGrant} = permissions;
+  const panel = el("section", undefined, "role-panel");
+  const head = el("div", undefined, "role-panel__head");
+  const title = el("div");
+  title.append(el("h2", entry.role_id), el("p", entry.module, "muted"));
+  head.append(title);
+  const tags = el("div", undefined, "role-row__tags");
+  tags.append(el("span", roleOrigins[entry.origin] || entry.origin, "status"));
+  if (entry.status === "DISABLED") tags.append(el("span", "已停用", "status wait"));
+  if (entry.coordinator) tags.append(el("span", "协调者", "status good"));
+  head.append(tags);
+  panel.append(head);
+  panel.append(detailList([
+    ["职责", entry.responsibility],
+    ["授权", (entry.authorities || []).join("、") || "无"],
+    ["最后修改", entry.updated_by ? entry.updated_by + " · " + new Date(entry.updated_at * 1000).toLocaleString() : "—"],
+  ]));
+  // Advanced/version metadata is folded: it is real, but not what the operator needs first.
+  const advanced = el("details", undefined, "role-panel__advanced");
+  advanced.append(el("summary", "高级信息"));
+  advanced.append(detailList([
+    ["来源版本", "Profile " + (entry.base_profile_version || "—")],
+    ["触发关键词", (entry.keywords || []).join("、") || "无"],
+    ["协调者", entry.coordinator ? "是" : "否"],
+    ["附加指令", entry.instructions || "无"],
+  ]));
+  panel.append(advanced);
+  if (!canConfigure) {
+    panel.append(el("p", "当前身份没有 role.configure 权限，角色为只读。", "muted"));
+    return panel;
+  }
+  const tools = el("div", undefined, "operation-actions");
+  const editButton = el("button", "编辑角色"); editButton.append(icon("pencil"));
+  editButton.disabled = !state.online; editButton.onclick = () => openRoleEditor(entry);
+  tools.append(editButton);
+  const toggle = el("button", entry.status === "DISABLED" ? "启用角色" : "停用角色");
+  toggle.append(icon(entry.status === "DISABLED" ? "toggle-right" : "toggle-left"));
+  toggle.disabled = !state.online;
+  toggle.onclick = () => submitRoleCommand(entry, entry.status === "DISABLED" ? "update" : "disable",
+    roleDraft(entry).definition, entry.status === "DISABLED" ? "重新启用角色" : "停用角色");
+  tools.append(toggle);
+  if (canGrant) {
+    const grant = el("button", "授权配置角色"); grant.append(icon("shield-check"));
+    grant.disabled = !state.online;
+    grant.onclick = () => submitGrantCommand(entry, "角色可配置项目角色");
+    tools.append(grant);
+    const revoke = el("button", "撤销授权"); revoke.append(icon("shield-off"));
+    revoke.disabled = !state.online || !(entry.authorities || []).length;
+    revoke.onclick = () => submitGrantCommand(entry, "撤销角色配置授权", []);
+    tools.append(revoke);
+  }
+  panel.append(tools);
+  return panel;
 }
 function openRoleEditor(entry) {
   const draft = entry ? roleDraft(entry) : {role_id: "", definition: {module: "", responsibility: "",
@@ -882,34 +1590,53 @@ async function submitRoleCommand(entry, action, definition, rationale, roleId, e
     else notice(error.message);
   }
 }
+function detailList(rows) {
+  const dl = el("dl");
+  for (const [key, text] of rows) {
+    const div = el("div", undefined, "detail-row");
+    div.append(el("dt", key), el("dd", text === null || text === undefined || text === "" ? "未知" : String(text)));
+    dl.append(div);
+  }
+  return dl;
+}
 function renderAdmin() {
   const admin = state.snapshot?.admin || {};
   const worker = admin.worker || null;
   const policy = admin.policy || {};
-  const dl = el("dl");
-  for (const [key, text] of [["身份", state.me.actor_id], ["项目范围", state.me.projects.join(", ")], ["权限", state.me.authority.join(", ")], ["Schema", "ui.v1"]]) {
-    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); dl.append(div);
-  } $("content").append(dl);
-  $("content").append(el("h2", "Profile / Policy", "section-heading"));
-  const policyList = el("dl");
-  const frontier = policy.frontier_budget_limit == null ? "未配置" : policy.frontier_budget_limit.toLocaleString() + " tokens";
-  const depth = policy.frontier_max_depth == null ? "未知" : policy.frontier_max_depth;
-  for (const [key, text] of [["Frontier 预算上限", frontier], ["DELEGATE 开关", policy.frontier_allow_delegation === true ? "已开启" : "已关闭"], ["委派最大深度", String(depth)]]) {
-    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); policyList.append(div);
-  } $("content").append(policyList);
-  $("content").append(el("h2", "Worker 能力", "section-heading"));
-  if (!worker) { $("content").append(el("p", "当前没有已注册的 Child Worker（委派执行器未运行）。", "muted")); return; }
-  const workerList = el("dl");
-  for (const [key, text] of [["Worker", worker.kind], ["模型绑定", worker.model_binding], ["权限模式", worker.permission_mode]]) {
-    const div = el("div", undefined, "detail-row"); div.append(el("dt", key), el("dd", text)); workerList.append(div);
-  } $("content").append(workerList);
-  $("content").append(el("h2", "能力清单", "section-heading"));
+  const identity = el("article", undefined, "card");
+  identity.append(cardTitle("shield-check", "当前身份"));
+  identity.append(detailList([["身份", state.me.actor_id], ["项目范围", (state.me.projects || []).join(", ")],
+    ["权限", (state.me.authority || []).join(", ")], ["Schema", "ui.v1"]]));
+  $("content").append(identity);
+
+  const policyCard = el("article", undefined, "card");
+  policyCard.append(cardTitle("sliders-horizontal", "Profile / Policy"));
+  policyCard.append(detailList([
+    ["Frontier 预算上限", policy.frontier_budget_limit == null ? "未配置" : policy.frontier_budget_limit.toLocaleString() + " tokens"],
+    ["DELEGATE 开关", policy.frontier_allow_delegation === true ? "已开启" : "已关闭"],
+    ["委派最大深度", policy.frontier_max_depth == null ? "未知" : String(policy.frontier_max_depth)]]));
+  $("content").append(policyCard);
+
+  const workerCard = el("article", undefined, "card");
+  workerCard.append(cardTitle("cpu", "Worker 能力"));
+  if (!worker) workerCard.append(el("p", "当前没有已注册的 Child Worker（委派执行器未运行）。", "muted"));
+  else workerCard.append(detailList([["Worker", worker.kind], ["模型绑定", worker.model_binding], ["权限模式", worker.permission_mode]]));
+  $("content").append(workerCard);
+
   const caps = state.snapshot?.command_capabilities || {};
+  const capsCard = el("article", undefined, "card");
+  capsCard.append(cardTitle("list-checks", "能力清单"));
+  const chips = el("div", undefined, "res-models");
   for (const [name, item] of Object.entries(caps)) {
-    const line = el("p", name + " · " + (item.available === false ? "不可用" : "可用") +
-      (item.available === false && item.reason ? " · " + item.reason : item.risk ? " · " + item.risk : ""), "muted");
-    $("content").append(line);
+    const chip = el("span", undefined, "model-chip");
+    chip.dataset.kind = item.available === false ? "" : "current";
+    chip.append(el("span", undefined, "status " + (item.available === false ? "bad" : "good")), el("span", name));
+    chip.title = item.available === false ? (item.reason || "不可用") : (item.risk || "可用");
+    chips.append(chip);
   }
+  if (!chips.childElementCount) capsCard.append(el("p", "尚未取得能力清单。", "muted"));
+  else capsCard.append(chips);
+  $("content").append(capsCard);
 }
 function renderFrontierActions(snapshot) {
   const capability = snapshot.command_capabilities?.frontier_consult || {};
@@ -952,7 +1679,10 @@ const evidenceStatus = {PRESENT:"已记录", PENDING:"尚未到达", MISSING:"�
   NOT_APPLICABLE:"不适用", COMPLETE:"链路完整", IN_PROGRESS:"进行中", BROKEN:"链路断裂"};
 async function renderEvidence() {
   const project = state.project, epoch = state.epoch;
-  $("content").append(el("p", "每个节点都来自已有 Infra 记录；缺少记录时显示“记录缺失”，不会根据后续阶段推断。", "muted"));
+  const intro = el("article", undefined, "card");
+  intro.append(cardTitle("git-commit-horizontal", "证据链"));
+  intro.append(el("p", "每个节点都来自已有 Infra 记录；缺少记录时显示“记录缺失”，不会根据后续阶段推断。", "muted"));
+  $("content").append(intro);
   let graph;
   try { graph = await api("/api/evidence?project_id=" + encodeURIComponent(project)); }
   catch (error) { if (epoch === state.epoch && project === state.project) empty("证据链不可用", error.message, "unplug"); icons(); return; }
@@ -960,8 +1690,9 @@ async function renderEvidence() {
   if (!graph.chains.length) { empty("暂无证据链", "Frontier DELEGATE 结果会在这里按阶段展示。", "git-commit-horizontal"); icons(); return; }
   $("result-count").textContent = graph.chains.length + " 条";
   for (const chain of graph.chains) {
-    const section = el("section", undefined, "resource-panel evidence-chain");
-    const heading = el("h2", "委派 " + chain.request_id + " "); heading.append(evidenceBadge(chain.chain_state));
+    const section = el("article", undefined, "card evidence-chain");
+    const heading = cardTitle("git-branch", "委派 " + chain.request_id);
+    heading.append(evidenceBadge(chain.chain_state));
     section.append(heading, el("p", "执行状态：" + (labels[chain.run_state] || chain.run_state) + " · " + chain.run_state, "muted"));
     const list = el("ol", undefined, "evidence-steps");
     for (const node of chain.nodes) {
@@ -992,7 +1723,11 @@ function renderOperations() {
     if (button.disabled) button.title = "需要权限：" + authority;
     button.onclick = () => edit(kind, {target:"infra"}); actions.append(button);
   }
-  $("content").append(actions); renderRecords(state.snapshot.operations || [], "operations");
+  $("content").append(actions);
+  const card = el("article", undefined, "card");
+  card.append(cardTitle("wrench", "运维作业"));
+  card.append(recordTable(state.snapshot.operations || [], "operations"));
+  $("content").append(card);
 }
 function primarySession(snapshot) {
   const bound = new Set(state.me?.sessions || []);

@@ -35,9 +35,10 @@ const path = require('node:path');
   await page.locator('#submit-editor').click();
   await page.waitForFunction(() => document.querySelector('#breadcrumb').textContent === '浏览器验收 / Atlas');
   await page.locator('.conversation-layout').waitFor();
-  const resources = page.locator('.conversation-resources details');
-  await resources.locator('summary').waitFor();
-  assert.match(await resources.textContent(), /Strata 后端/);
+  const chatContext = page.locator('.conversation-resources');
+  await chatContext.waitFor();
+  assert.match(await chatContext.textContent(), /当前上下文/);
+  assert.match(await chatContext.textContent(), /Slot 0/);
   // Accessibility contract that automation can actually check: live regions announce
   // connection state, the skip link is reachable, and interactive icon buttons are named.
   assert.equal(await page.locator('#connection').getAttribute('role'), 'status');
@@ -57,6 +58,38 @@ const path = require('node:path');
   assert.equal(await page.locator('#page-title').textContent(), '总览');
   assert.match(await page.locator('#content').textContent(), /需要你处理/);
   assert.match(await page.locator('#content').textContent(), /Strata 后端/);
+  // The overview leads with the two logical slots and never duplicates deep telemetry.
+  assert.match(await page.locator('#content').textContent(), /逻辑槽位/);
+  assert.equal(await page.locator('.slot-card2').count() >= 2, true);
+  assert.equal(await page.locator('#content .req-table').count(), 0);
+  // The overview headline row and the monitor metric tiles share one component, so both pages
+  // answer "what is the number" in the same visual language.
+  assert.equal(await page.locator('.summary-band .tile').count(), 4);
+  // The two logical slots are compared side by side; one stretched full-width card was the
+  // defect this guards against.
+  const slotTracks = await page.locator('.slot-board').first().evaluate(
+    node => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+  assert.equal(slotTracks >= 2, true, 'logical slots keep a multi-column board');
+
+  await navTo('调度');
+  await page.waitForFunction(() => document.querySelector('#page-title').textContent === '调度');
+  // The shared backend panel is layered: status card, a fixed metric-tile grid, then the request
+  // table. Tiles show real telemetry only, so a missing reading is drawn small and muted rather
+  // than as a headline number, and trend lines are inline SVG obtained from real samples.
+  assert.equal(await page.locator('.tiles .tile').count() >= 8, true, 'metric tiles must render');
+  // A trend line may only exist when the backend actually recorded samples. This instance has no
+  // Strata behind it, so the honest result is zero curves; the invariant to hold is that no
+  // curve is ever faked as an image, and that a tile with no telemetry says so.
+  assert.equal(await page.locator('.tiles .tile img').count(), 0,
+    'trend lines are inline SVG, never fabricated images');
+  const tileCount = await page.locator('.tiles .tile').count();
+  const missingCount = await page.locator('.tile__value[data-missing]').count();
+  assert.equal(missingCount >= 1, true,
+    'a tile without telemetry reports a missing reading instead of a fabricated number');
+  assert.equal(missingCount <= tileCount, true);
+  assert.match(await page.locator('#content').textContent(), /共享后端与硬件/);
+  assert.match(await page.locator('#content').textContent(), /最近后端请求/);
+
   await navTo('项目角色');
   await page.waitForFunction(() => document.querySelector('#page-title').textContent === '项目角色');
   // Expanding a group rebuilds the rail. lucide must re-run so the rebuilt <i data-lucide>
@@ -67,9 +100,34 @@ const path = require('node:path');
   }));
   assert.ok(railIcons.svg > 0, 'navigation icons must survive a group toggle');
   assert.equal(railIcons.raw, 0, 'no un-rendered lucide placeholders may remain');
+  // A rebuilt rail must not move the rows that were already on screen: each row keeps the same
+  // icon slot and the same label line box, so toggling a group cannot change icon geometry or
+  // type metrics (the reported "icons vanish / font changes" defect).
+  const railMetrics = () => page.evaluate(() => [...document.querySelectorAll('#navigation .nav-item')]
+    .slice(0, 4).map(row => {
+      const svg = row.querySelector('svg.lucide');
+      const label = row.querySelector('span');
+      const box = svg ? svg.getBoundingClientRect() : null;
+      return {label: label ? label.textContent : '',
+        iconWidth: box ? Math.round(box.width) : null,
+        iconLeft: box ? Math.round(box.left) : null,
+        fontSize: label ? getComputedStyle(label).fontSize : null};
+    }));
+  const railBefore = await railMetrics();
+  // Toggle a group that is currently closed. The group owning the active section is intentionally
+  // locked open, so it is not a valid control for this check.
+  const closedGroup = page.locator('#navigation .nav-group-header[aria-expanded="false"]:not([aria-disabled="true"])').first();
+  assert.equal(await closedGroup.count() >= 1, true, 'a closed group must exist to toggle');
+  await closedGroup.click();
+  const railAfter = await railMetrics();
+  assert.deepEqual(railAfter, railBefore,
+    'expanding a nav group must not move icons or change type metrics in the pinned rows');
+  assert.equal(railBefore.every(row => row.iconWidth > 0 && row.iconLeft !== null), true,
+    'every pinned row keeps a rendered icon with a stable left edge');
+  await page.locator('#navigation .nav-group-header[aria-expanded="true"]:not([aria-disabled="true"])').first().click();
   assert.match(await page.locator('#content').textContent(), /dev\.pm/);
   assert.match(await page.locator('#content').textContent(), /继承 Profile/);
-  await page.getByRole('button', {name: '新增自定义角色', exact: true}).click();
+  await page.locator('#create').getByText('新增自定义角色').click();
   await page.locator('#role-field-role_id').fill('dev.qa');
   await page.locator('#role-field-module').fill('质量验证');
   await page.locator('#role-field-responsibility').fill('设计验收用例与 regression 覆盖度');
@@ -78,7 +136,7 @@ const path = require('node:path');
   await page.locator('.role-editor button[type=submit]').click();
   await page.waitForFunction(() => document.querySelector('#content').textContent.includes('dev.qa'));
   assert.match(await page.locator('#content').textContent(), /项目自定义/);
-  await page.getByRole('button', {name: '编辑', exact: true}).first().click();
+  await page.getByRole('button', {name: '编辑角色', exact: true}).first().click();
   await page.locator('#role-field-rationale').fill('浏览器验收覆盖角色职责');
   await page.locator('.role-editor button[type=submit]').click();
   await page.waitForFunction(() => !document.querySelector('.role-editor'));
@@ -183,10 +241,12 @@ const path = require('node:path');
   await page.locator('#editor-input').fill('手机端新建');
   await page.locator('#submit-editor').click();
   await page.waitForFunction(() => document.querySelector('#breadcrumb').textContent === '手机端新建');
-  const mobileResources = page.locator('.conversation-resources details');
-  assert.equal(await mobileResources.evaluate(node => node.open), false);
-  await mobileResources.locator('summary').click();
-  await mobileResources.getByText(/Strata 原生槽位/).waitFor({state:'visible'});
+  // On a narrow screen the chat stays a single column: the composer must remain reachable
+  // without scrolling the whole document, and the context rail stacks below the timeline.
+  const mobileComposer = await page.locator('#message-form').boundingBox();
+  assert.ok(mobileComposer, 'composer must be visible on mobile');
+  assert.ok(mobileComposer.y < 844, 'composer must sit inside the mobile viewport');
+  await page.locator('.conversation-resources').waitFor({state:'attached'});
   await page.locator('#menu').click();
   await navTo('运维');
   await page.getByRole('button', {name:'备份 Infra',exact:true}).click();
@@ -226,7 +286,8 @@ const path = require('node:path');
   fs.writeFileSync(path.join(evidence, 'browser-report.json'), JSON.stringify({
     status:'PASS', environments:['desktop Chromium','mobile emulation'], screenshots,
     checks:['login','create-project','project-roles','role-grant','create-task','structured-details','debug-mode','command-palette','overview-actions',
-      'desktop-resources','mobile-resource-disclosure','responsive-overflow','offline-resync',
+      'chat-work-viewport','overview-slot-summary','nav-rail-geometry-stable','monitor-metric-tiles',
+      'responsive-overflow','offline-resync',
       'reject-wrong-target','authorized-backup','new-instance-restore','audit-download','no-local-storage-credentials','accessible-names-and-live-regions','nav-icons-survive-toggle','no-page-errors'],
     not_verified:['physical mobile device','screen reader'],
   }, null, 2) + '\n');
